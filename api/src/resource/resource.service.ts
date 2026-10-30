@@ -1,0 +1,67 @@
+import { Injectable, BadRequestException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { v4 as uuidv4 } from 'uuid';
+
+@Injectable()
+export default class ResourceService {
+  constructor(private prisma: PrismaService) {}
+
+  async createSeller(data: {
+    sellerId: string;
+    title: string;
+    course: string;
+    type: 'book' | 'notes' | 'summary';
+    condition: 'new' | 'good' | 'fair';
+    price: number;
+    isDigital?: boolean;
+    description?: string;
+  }) {
+    const resource = await this.prisma.resource.create({
+      data: {
+        id: uuidv4(),
+        sellerId: data.sellerId,
+        title: data.title,
+        course: data.course,
+        type: data.type,
+        condition: data.condition,
+        price: data.price,
+        isDigital: data.isDigital ?? true, // Phase 1: digital only
+        description: data.description,
+      },
+    });
+
+    return resource;
+  }
+
+  async findById(resourceId: string) {
+    return this.prisma.resource.findUnique({
+      where: { id: resourceId },
+    });
+  }
+
+  async findByCourse(course: string) {
+    return this.prisma.resource.findMany({
+      where: { course },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async findAll() {
+    return this.prisma.resource.findMany({
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async update(resourceId: string, data: any) {
+    return this.prisma.resource.update({
+      where: { id: resourceId },
+      data,
+    });
+  }
+
+  async delete(resourceId: string) {
+    return this.prisma.resource.delete({
+      where: { id: resourceId },
+    });
+  }
+}

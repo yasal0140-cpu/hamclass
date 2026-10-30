@@ -1,0 +1,180 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+// Amount is stored in minor units (ials for IRR/toman)
+// 1 toman = 10 rials
+// All monetary amounts stored as Integer (minor units)
+// Display conversion: amount / 10 for toman
+
+model User {
+  id            String    @id @default(uuid())
+  name          String?
+  email         String    @unique
+  username      String    @unique
+  university    String?   @default("University of Tehran")
+  major         String?
+  biography     Text?
+  photo         String?   @default("")
+  role          String    @default("user") // "user" | "tutor" | "admin"
+  emailVerified Boolean   @default(false)
+  passwordHash  String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  // Relations
+  universityId  String?
+  universityRel University? @relation(fields: [universityId], references: [id])
+  ads           Ad[]
+  bookings      Booking[]
+  reviews       Review[]
+  resources     Resource[]
+  payments      Payment[]
+}
+
+model University {
+  id        String   @id @default(uuid())
+  name      String   @unique
+  slug      String   @unique
+  city      String?
+  country   String   @default("Iran")
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users     User[]
+  courses   Course[]
+  ads       Ad[]
+}
+
+model EmailVerification {
+  id        String   @id @default(uuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
+}
+
+model Course {
+  id          String   @id @default(uuid())
+  title       String
+  code        String?
+  university  University @relation(fields: [universityId], references: [id])
+  universityId String
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([universityId, title])
+}
+
+model Ad {
+  id          String    @id @default(uuid())
+  user        User      @relation(fields: [userId], references: [id])
+  userId      String
+  university  String
+  courseTitle String
+  pricePerHour Int      // price in minor units (ials)
+  deliveryMode String   // "online" | "in_person" | "both"
+  status      String    @default("active") // "active" | "archived" | "disabled"
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  // Relations
+  bookings   Booking[]
+  reviews    Review[]
+}
+
+model Booking {
+  id           String    @id @default(uuid())
+  learner      User      @relation("Learner", fields: [learnerId], references: [id])
+  learnerId    String
+  tutor        User      @relation("Tutor", fields: [tutorId], references: [id])
+  tutorId      String
+  ad           Ad        @relation(fields: [adId], references: [id])
+  adId         String
+  status       String    // "pending" | "confirmed" | "completed" | "cancelled" | "disputed"
+  startTime    DateTime
+  endTime      DateTime
+  priceTotal   Int       // total in minor units
+  commission   Int       // 12% tutor-paid commission in minor units
+  tutorShare   Int       // priceTotal - commission
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime @updatedAt
+
+  // Relations
+  review      Review?   @relation("BookingReview", fields: [bookingId], references: [id])
+  reviewId    String?   @unique
+}
+
+model Review {
+  id        String    @id @default(uuid())
+  booking     Booking   @relation(fields: [bookingId], references: [id])
+  bookingId String
+  tutor       User      @relation("ReviewedTutor", fields: [tutorId], references: [id])
+  tutorId     String
+  rating      Int       // 1 to 5
+  comment     Text?
+  createdAt   DateTime  @default(now())
+
+  @@unique(bookingId)
+}
+
+model Resource {
+  id          String    @id @default(uuid())
+  seller      User      @relation("ResourceSeller", fields: [sellerId], references: [id])
+  sellerId    String
+  title       String
+  course      String
+  type        String    // "book" | "notes" | "summary"
+  condition   String    // "new" | "good" | "fair"
+  price       Int       // price in minor units
+  stock       Int       // number of copies available
+  description Text?
+  isDigital   Boolean   @default(true) // Phase 1: digital only
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Payment {
+  id           String    @id @default(uuid())
+  booking      Booking?  @relation(fields: [bookingId], references: [id])
+  bookingId    String?   @unique
+  type         String    // "class" | "resource"
+  amount       Int       // amount in minor units
+  commission   Int       // platform commission in minor units
+  tutorShare   Int       // amount paid to tutor
+  status       String    // "pending" | "held" | "released" | "refunded"
+  gatewayFee   Int?      // gateway fee in minor units
+  provider     String    // payment provider name
+  providerRef  String?   // gateway reference ID
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model LedgerEntry {
+  id         String    @id @default(uuid())
+  user       User      @relation("LedgerUser", fields: [userId], references: [id])
+  userId     String
+  type       String    // "commission" | "payout" | "refund" | "gateway_fee"
+  amount     Int       // amount in minor units (can be negative for refunds)
+  description String
+  relatedId  String?   // references booking, payment, etc.
+  relatedType String?   // "Booking" | "Payment" | "Refund"
+  createdAt  DateTime  @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model Notification {
+  id         String    @id @default(uuid())
+  user       User      @relation("NotificationUser", fields: [userId], references: [id])
+  userId     String
+  type       String    // "booking" | "payment" | "review" | "system"
+  title      String
+  message    Text
+  read       Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+}

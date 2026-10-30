@@ -1,0 +1,236 @@
+# Phase 1 MVP Delivery Checklist
+
+Aligned with `prd.md`. An item is done only after its acceptance check, tests, and staging verification pass.
+
+## 0. Decisions from PRD Section 13
+
+- [x] **Market:** Iran, Persian-first/RTL, launching at University of Tehran. Store integer IRR, display toman, store UTC instants, and show Asia/Tehran time.
+- [x] **Gateway:** NextPay behind a `PaymentProvider` adapter, subject to written approval for collection, delayed release, refunds, and payouts. Never independently custody funds or make unapproved transfers.
+- [x] **Commission:** tutor pays 12%; no learner service fee. `gross = hourly price × hours`; `commission = 12% × gross`; `tutor share = gross − commission`. Gateway cost is a separate platform expense.
+- [x] **Cancellation:** learner cancellation >=24 hours before start gets full refund; later cancellation gets 50% refund and 50% tutor release, without commission. Tutor cancellation/verified no-show gets full refund. After class start, use dispute only.
+- [x] **Authentication:** email/password with verified email for all write/payment actions. No magic link or Google sign-in in MVP.  _(Implementation: bcrypt password hashing + JWT access token complete in api/src/user/.)_
+- [x] **Release:** learner confirmation releases funds; otherwise release 48 hours after scheduled end if no dispute. Release must be idempotent and auditable.
+- [x] **Resources:** digital original/rights-cleared study material only; no physical listings, shipping, or handover. Prohibit scans, leaked exams, unauthorized answer keys, and infringement.
+- [x] **University catalogue:** seed University of Tehran plus reviewed aliases; suggestions need admin approval. Ads must reference approved university IDs, never free text.
+- [ ] **Age/policies:** browsing is public; users who transact, post, sell, or receive payout must confirm 18+. Publish Terms, Privacy, Content, Refund/Dispute, Seller, and Copyright-Takedown policies before beta; obtain Iranian legal/tax review before live payments.
+
+### Definition of done and scope boundary
+
+- [ ] Every item has named-owner acceptance, passing CI tests, staging proof, Persian/RTL/mobile/error-state coverage, and audit/metrics/runbook changes where money, security, or moderation changes.
+- [ ] Exclude video calls, real-time chat, native apps, student-ID verification, coupons, referrals, group classes, physical-resource logistics, and public contact details before payment.
+
+### Documentation baseline
+
+- [x] Review all six project documents and create the pre-implementation improvement register in `improvements.md`. This is a documentation-only task; implementation tests and staging verification do not apply.
+
+### Implementation Progress (code)
+
+- [x] Created missing `api/src/auth/auth.guard.ts` (JWT Passport guard)
+- [x] Created missing `api/src/user/dto/create-user.dto.ts` (class-validator DTO)
+- [x] Created missing `api/src/user/dto/login.dto.ts` (class-validator DTO)
+- [x] Implemented bcrypt password hashing in `api/src/user/user.service.ts` (replaced plain-text placeholder)
+- [x] Implemented JWT access token generation in `api/src/user/user.controller.ts` (replaced TODO)
+- [x] Registered JwtModule in `api/src/user/user.module.ts` with JWT_SECRET/JWT_EXPIRATION config
+- [x] Wired up frontend ad creation API call in `web/src/app/ad/create/page.tsx` (replaced TODO with fetch POST to /api/ads)
+
+## 1. Discovery, Compliance, and Planning
+
+- [ ] Define University of Tehran pilot hypothesis, cohort size, recruitment channels, incentives, launch owner, and support hours.
+- [ ] Interview at least five tutors and five learners; validate course aliases, demand, pricing, availability, trust, and cancellation expectations.
+- [ ] Define baselines/owners for active ads, conversion, rating rate, successful transactions, and ad-posting time. Create privacy-reviewed event schema/dashboard.
+- [ ] Maintain risk register for payment, illegal content, privacy, supply/demand, gateway, and support risks. Convert checklist to owned/estimated epics with PR/release/incident policies.
+- [ ] Confirm legal entity, tax profile, registrations, merchant documents, and written provider approval for the proposed financial model.
+- [ ] Define KYC responsibility, limits, suspicious-activity escalation, and support identity verification. Version/publish all policies and record policy/licence consent.
+- [ ] Document retention/deletion exceptions for finance, disputes, security logs, backups, and consent.
+
+## 2. Architecture and Environments
+
+- [ ] Create TypeScript monorepo: Next.js SSR web app, NestJS REST API, PostgreSQL, Redis workers, and S3-compatible private storage.
+- [ ] Create shared schemas/types, money/time/normalization utilities, permission names, and design tokens. Publish versioned `/api/v1` OpenAPI contract.
+- [ ] Use PostgreSQL as source of truth and full-text/trigram search for MVP; defer external search service until measured need.
+- [ ] Use Redis for queues, locks, limits, and cache only; no correctness dependency. Use migrations; prohibit ad-hoc production schema changes.
+- [ ] Document reproducible setup and safe environment examples. Provide local PostgreSQL/Redis/object-storage/mail-catcher containers and deterministic seed data.
+- [ ] Create payment fake for success, cancel, failure, delayed/duplicate callback, refund, and payout. Provide format/lint/typecheck/test/migrate/seed/build/start commands.
+
+### 2.1 CI, deployment, and operations
+
+- [ ] Run format/lint/typecheck/tests/build, migration validation, dependency/image/secret scan on every pull request; block required-check failures.
+- [ ] Provision isolated development, staging, production databases, buckets, email senders, analytics, and payment credentials. Prove staging cannot access production financial services.
+- [ ] Configure domain, TLS, HTTPS redirects, secure DNS, HSTS, immutable CI-tested deployment, migration preflight, health checks, backward-compatible migrations, and rollback.
+- [ ] Configure encrypted daily backups, retention, recovery targets, and quarterly restore drills.
+- [ ] Log request ID, actor, route, latency, outcome, and error code; redact credentials, payment data, session URLs, and private data. Alert on API/queue/provider/refund/release/payout/email/backup failures.
+
+## 3. UX, Content, Localization, and Accessibility
+
+- [ ] Map guest, learner, tutor, seller, moderator, finance-admin, and super-admin journeys. Approve mobile-first wireframes for every public, dashboard, booking, payment, resource, and admin screen.
+- [ ] Define consistent status labels plus loading, empty, error, deleted, suspended, and no-permission states; retain intended action through guest login.
+- [ ] Build semantic design tokens and components. Keep copy in localization files; make Persian/RTL default and test bidi text, numbers, icons, tables, modals, truncation, and focus order.
+- [ ] Use Jalali-capable input while persisting timezone-aware UTC timestamps. Display an explicit timezone and clear toman formatting.
+- [ ] Write clear Persian copy for commission, payment verification, release, cancellation, dispute, reporting, and material rights. Block public pre-payment contact/off-platform payment prompts.
+- [ ] Meet WCAG 2.2 AA on critical paths: keyboard, focus, contrast, labels, errors, zoom, and screen reader names.
+
+## 4. Data Model, Integrity, and State Machines
+
+- [ ] Model users/sessions/roles/status/tokens/consents/audit events; universities/aliases/moderation; profiles; ads; bookings; payment attempts; transactions; ledger; payout accounts/requests; reviews/revisions; reports; resources/files/orders/entitlements.
+- [ ] Include immutable IDs, UTC timestamps, actor attribution, soft-delete/moderation fields, provider reference/payload hash, and historical pricing/policy/user/ad snapshots.
+- [ ] Use append-only double-entry ledger for provider clearing, tutor pending/withdrawable balance, commission, provider costs, refunds, holds, and payouts.
+- [ ] Enforce unique normalized email/username, positive money, rating 1–5, non-negative stock, one review per booking, foreign keys, deletion policy, indexes, and unique idempotency keys.
+- [ ] Use database transactions/locks for stock, booking acceptance/payment, ledger, release, refund, and payout reservation.
+- [ ] Specify and test allowed actors/transitions/side effects for booking (`PENDING`, `COUNTER_PROPOSED`, `ACCEPTED`, `PAYMENT_PENDING`, `PAID`, `COMPLETED`, `CANCELLED`, `DECLINED`, `EXPIRED`, `DISPUTED`), payment, payout, and resource-order states.
+
+## 5. Authentication, Accounts, and Authorization
+
+- [ ] Build sign-up with name, email, username, password, age confirmation, Terms, and Privacy acceptance. Normalize email/username, reserve protected names, and prevent enumeration.
+- [ ] Validate password strength and hash with Argon2id. Build one-time expiring rate-limited verification/resend; verified email gates posting, booking, buying, selling, downloads, and payouts.
+- [ ] Build email-or-username/password login with generic errors, identity/IP throttling, and validated same-origin return URL.
+- [ ] Use `HttpOnly`, `Secure`, `SameSite` cookies with session rotation/revocation and absolute/inactivity expiry. Build current/all-device logout.
+- [ ] Build reset request, expiring one-time reset token, password update, session revocation, and security email.
+- [ ] Enforce guest/user/moderator/finance-admin/super-admin permissions in API/services, not UI alone. Block protected activity for suspended users while preserving required evidence.
+- [ ] Implement account export/deletion requests with identity confirmation, retention exceptions, and audit record. Test every endpoint as owner, non-owner, guest, suspended user, and each admin role.
+
+## 6. Profiles and University Directory
+
+- [ ] Build profile editing for name, username, optional avatar, university, optional major, and 500-character bio. Validate/sanitize all text.
+- [ ] Validate avatar MIME/magic bytes/size/dimensions; strip metadata, create safe variants, and store privately.
+- [ ] Build public profile with bio, active ads, aggregate rating, count, and visible reviews; never expose email/private finance data.
+- [ ] Build dashboard navigation: My Ads, Requests Sent/Received, My Classes, My Resources, Purchases, Transactions, Settings. Do not force role switching.
+- [ ] Seed University of Tehran with reviewed Persian/English aliases. Build accessible searchable picker that stores university ID and normalizes Persian/Arabic variants, whitespace, and digits.
+- [ ] Build university suggestion plus admin approve/reject/merge queue with reason. Prove server-side that ads cannot publish with free-text or unapproved university.
+
+## 7. Tutoring Ads
+
+- [ ] Require verified user to create an ad. Required: approved university, course title, hourly price, online/in-person/both delivery mode. Optional: description, topics, city, availability, level.
+- [ ] Validate server-side length, price bounds/currency, delivery mode, and city for in-person. Preserve author course wording plus normalized search field; snapshot pricing settings.
+- [ ] Implement draft/published/paused/hidden/rejected/deleted states. Owner can edit, pause/resume, and soft-delete without destroying booking/finance history.
+- [ ] Build My Ads list with status, views, requests, moderation reason, and next action. Notify owner of visibility changes.
+- [ ] Build SSR ad detail with course, price/hour, university, delivery/location, tutor summary, ratings/reviews, related ads, metadata, canonical URL, and report action.
+- [ ] Show Request Class to guests with login return; hide it for ad owner. Filter contact/payment-bypass content and never expose private contact details.
+
+## 8. Discovery, Search, and SEO
+
+- [ ] Build public paginated tutor-ad list for guests/users. Search normalized course, topics, university aliases, and permitted public tutor data only.
+- [ ] Normalize Persian/Arabic characters, ZWNJ/space, and Persian/Arabic/Latin digits at query/index time. Implement bounded PostgreSQL full-text/trigram typo tolerance with indexed execution.
+- [ ] Add university/delivery/price/minimum-rating filters and newest/cheapest/highest-rated sorts with stable tie-breaker; preserve state in shareable URLs.
+- [ ] Provide useful empty state, term guidance, clear filters, and analytics for search, result count, filters, impression, detail view, and request click.
+- [ ] Reuse public discovery for resources with course/university/price/newest/availability filters. SSR public pages with metadata, canonical links, sitemap/robots; do not index dashboards/private routes.
+- [ ] Measure production-like p95 list load under 2 seconds and search response under 500 ms.
+
+## 9. Requests, Scheduling, and Class Management
+
+- [ ] Require verified learner to request class; block own-ad requests in UI/service. Form includes future date/time, timezone, duration increments, optional message, server price preview.
+- [ ] Validate time/duration/ad state and snapshot ad/tutor/price. Build tutor inbox and learner sent-request list with status and allowed actions.
+- [ ] Tutor may accept, decline, or counter-propose. Learner may accept/decline counter-proposal. Notify both parties after every transition.
+- [ ] Auto-expire unanswered/countered requests after configured period and accepted unpaid bookings after payment window.
+- [ ] Use Phase 1 availability text plus server rejection of overlapping accepted/payment-pending/paid intervals. Recheck conflict/ad state just before payment.
+- [ ] Build My Classes with time, price, policy link, payment, and booking state. Tutor may add HTTPS session link only for paid online/hybrid booking; expose only to parties and redact logs.
+- [ ] Send class reminder. Learner can confirm completion only after scheduled end and once per booking.
+- [ ] Either party may open a dispute before release; freeze release and alert admins. Admin resolution atomically records decision, ledger action, reason, and notifications.
+- [ ] Implement 24-hour cancellation boundary exactly; cover learner early/late cancellation, tutor cancellation, no-show dispute, provider refund failure, repeat click, and release collision.
+
+## 10. Payments, Ledger, and Payouts
+
+- [ ] Define `PaymentProvider` methods for create, verify, refund, status inquiry, payout/split settlement, and normalized error mapping. Implement approved NextPay adapter from current official documentation with secret-managed credentials and sandbox use.
+- [ ] Create an internal payment attempt before redirect; calculate immutable booking amount server-side only. Redirect only to provider checkout; never collect card PAN/CVV/expiry/PIN.
+- [ ] Treat return parameters as untrusted. Server-verify every payment before paid status/access/release; verify signature if supported and store provider reference plus redacted payload hash.
+- [ ] Handle success, cancel, failure, timeout, invalid amount, outage, repeated return, duplicate callback, and already-verified result without duplicate charge, access, or ledger entry.
+- [ ] Reconcile verified payments with provider reports daily; hold automated payouts for unreconciled payments.
+- [ ] Calculate gross/commission/tutor share in integer rials using documented deterministic rounding and boundary tests. Show learner gross, tutor share, commission, and provider fee before checkout.
+- [ ] On verification, atomically post immutable ledger entries for provider clearing, tutor pending balance, and platform commission. Record processor fee, refund fee, cancellation release, adjustment, and reversal separately; never edit prior entries.
+- [ ] Prohibit direct balance changes; derive balance from ledger or one audited ledger-posting service. Provide learner receipt and tutor earnings history without confidential payment data.
+- [ ] Release tutor share exactly once on learner confirmation; otherwise run idempotent 48-hour release when no dispute/hold/refund/reconciliation issue exists. Make funds withdrawable only after settlement confirmation.
+- [ ] Display pending, withdrawable, paid-out, held, and reversed categories. Verify payout account/identity, reserve balance atomically, and build finance review/submission/success/failure/retry/reject actions with audit and notification.
+- [ ] Refund through approved provider only; enforce refund cap and reason. Build dispute workspace and daily reconciliation for gross, refunds, commission, fees, liabilities, payouts, failures, and variance.
+- [ ] Test callbacks/jobs under retry, out-of-order delivery, provider outage, and concurrent finance actions. Restrict and audit finance exports.
+
+## 11. Ratings, Reviews, Reports, and Moderation
+
+- [ ] Permit 1–5-star rating plus optional text only to booking learner after paid/completed eligibility; enforce one review per booking in database.
+- [ ] Allow seven-day edit window, preserve revisions for moderation, and safely recompute aggregates. Associate review with booking/tutor/ad-course snapshot/status.
+- [ ] Compute tutor/ad average, count, and distribution from visible reviews only. Show eligibility/edit deadline and send reminder after class/release; stop after rating, dispute, or opt-out.
+- [ ] Defer tutor replies until Phase 2; do not expose inactive UI.
+- [ ] Build generic ad/user/review/resource report with target snapshot, category, explanation, status, duplicate protection, resolution, and reporter privacy.
+- [ ] Build severity/age ordered moderation queue with history. Authorized admins may hide/restore/remove content and suspend/reactivate users with documented reason; update search/rating aggregates after action.
+- [ ] Define SLA and alert on age for safety, copyright, fraud, and normal-report queues.
+
+## 12. Digital Resource Marketplace
+
+- [ ] Restrict Phase 1 to digital original/rights-cleared materials. Require verified seller to provide title, course, optional university, price, description, file(s), and rights attestation.
+- [ ] Prohibit pirated/scanned textbooks, leaked exam content, unauthorized answer keys, malware, personal data, and deceptive claims. Validate metadata, file count/type/magic bytes/size/archive policy; malware-scan and quarantine before publication.
+- [ ] Store private original and safe preview metadata. Implement draft/published/hidden/rejected/sold-out/deleted states, moderation reason, and atomic stock. Do not show physical/shipping UI.
+- [ ] Make browsing/search public; verified login required to buy; prevent self-purchase. Configure/show resource commission before checkout.
+- [ ] Recheck listing status/owner/stock/price immediately before payment. On verified payment atomically decrement stock, create order/ledger/entitlement, then mint short-lived buyer-only signed download URL.
+- [ ] Log entitlement, URL issue, and download outcome without file contents. Never deliver from browser return alone.
+- [ ] Build buyer purchases/downloads and seller listings/orders/earnings dashboards. Implement report/takedown/refund/dispute and revoke future URLs when required while retaining evidence.
+- [ ] Use private buckets, expiring signed URLs, safe content-disposition/security headers, and tests for last-unit race, repeat callback, expired link, unauthorized download, malware, and takedown.
+
+## 13. Admin Console and Operations
+
+- [ ] Create protected admin routes/API guards. Require MFA for production admins and re-authentication for sensitive actions.
+- [ ] Define least-privilege moderator, support, finance-admin, super-admin roles; write immutable audit events for login, sensitive data view, moderation, suspension, settings, financial action, export, and role change.
+- [ ] Build user search/profile/suspension/internal-note/audit views; ad/resource/review/report queues; university suggestion/merge/alias management.
+- [ ] Build versioned settings for commissions, currency display, price bounds, booking/payment expiry, reminder offsets, release delay. Require dual confirmation, effective date, and audit record for finance settings; preserve historical transactions.
+- [ ] Build finance transaction/reconciliation/ledger/dispute/balance/refund/payout views. Limit/audit exports and minimize personal data.
+- [ ] Document runbooks for payment verification/duplicate/delayed callback, variance, refund/release/payout failure, dispute, illegal resource, account takeover, and provider outage.
+- [ ] Document safe checkout-pause, support identity-check, and provider/hosting/email/security/finance/legal escalation procedures. Rehearse finance and content-safety incidents in staging.
+
+## 14. Email, Notifications, and Analytics
+
+- [ ] Configure verified transactional sender domain and DNS authentication. Build Persian templates for verification, reset, booking changes, payment, reminders, cancellation/refund, session update, release, dispute, review, resource delivery, reports, payouts, and security.
+- [ ] Send after committed domain events through transactional outbox/queue; use idempotent sends, message ID/status, retry/backoff, bounce/complaint suppression, and failure alerting.
+- [ ] Offer preference/unsubscribe controls only for non-essential notices; never permit opt-out of account/security/payment notices.
+- [ ] Track privacy-reviewed funnel: sign-up/verify, profile, ad, search, view, request, acceptance, payment, release, review, listing, resource purchase/delivery.
+- [ ] Track operational outcomes separately: provider errors/retries, release/refund failures, moderation age, download failures, support tickets. Never send passwords, tokens, payment data, session links, private notes, or file URLs to analytics/errors.
+
+## 15. Security, Privacy, Reliability, and Performance
+
+- [ ] Enforce TLS, secure headers, appropriate CSP, clickjacking/MIME-sniffing defenses, CSRF protection, and origin validation for cookie-authenticated state changes.
+- [ ] Use parameterized queries/ORM, server schema validation, output escaping/sanitization, service-level authorization, and rate limits for auth, search, upload, payments, reports, and downloads.
+- [ ] Rotate/isolate secrets, scan source/images, restrict log access, and use least-privilege production infrastructure.
+- [ ] Validate MIME/magic bytes/dimensions/filenames, scan every upload, keep files out of web root, and prevent unsafe SVG/HTML/script execution.
+- [ ] Publish privacy notice, data inventory, access matrix, processor list, retention schedule, and request log. Minimize public data and encrypt sensitive personal/payout fields appropriately.
+- [ ] Define SLOs, readiness/liveness checks, dead-letter queues, retry/backoff/idempotency, incident communication, RPO/RTO, and protected append-only finance audit logs.
+- [ ] Test database/object-storage restore, incompatible-deploy rollback, and migration recovery outside production.
+- [ ] Load-test lists/search, booking, callback, release, and download authorization at pilot peak plus margin; maintain p95 page/search PRD targets.
+- [ ] Conduct focused security review of auth/session/IDOR/uploads/callbacks/refunds/payouts/admin functions; remediate critical/high findings or document accepted risk.
+
+## 16. Test Plan and Acceptance Traceability
+
+- [ ] Unit-test money conversion/rounding/commission/cancellation/refund cap/ledger/release, normalization, permissions, and state machines.
+- [ ] Integration-test constraints, stock race, tutor conflict, idempotency, verification/refund, payout reservation, and ledger atomicity.
+- [ ] E2E-test guest search → login return → verification → ad → request → accept → payment fake → completion → review.
+- [ ] E2E-test listing → publish → purchase → verified payment → authorized download; cancellation boundaries, tutor cancellation, dispute/admin resolution, callbacks, suspension, moderation, and finance-setting audit.
+- [ ] Run provider sandbox contract tests and approved low-value production smoke test. Test browsers/mobile/RTL/LTR/keyboard/screen reader/contrast/zoom/form recovery.
+- [ ] Attach test result, staging proof, owner, and sign-off to each PRD Must criterion.
+- [ ] Demonstrate guest browse/search with login return; no ad without approved university; correct immutable 12% commission; one eligible learner review; and audited admin moderation/settings action.
+
+## 17. Beta, Launch, and Ongoing Operations
+
+### 17.1 Beta readiness
+
+- [ ] Complete merchant/payment/legal onboarding and attach approval evidence to launch record.
+- [ ] Verify production domain/TLS/callbacks/email DNS/support mailbox/policy links/monitoring/backups/analytics/provider configuration.
+- [ ] Seed approved University of Tehran, course aliases, and reviewed real pilot ads; remove all demo content from production.
+- [ ] Recruit/onboard initial tutors; confirm profile, payout readiness, content rules, and availability before inviting learners.
+- [ ] Train support, moderation, and finance operators on policies, console, tone, escalation, and runbooks.
+- [ ] Perform provider-approved low-value production transaction, reconciliation, and refund/reversal smoke test.
+- [ ] Obtain product, engineering, security, finance, support, and legal launch approval.
+
+### 17.2 Controlled launch and expansion
+
+- [ ] Launch only to defined University of Tehran cohort. Monitor sign-up, search, request, payment, callback, release, refund, email, error, and moderation dashboards during launch windows.
+- [ ] Publish support route and concise FAQ for booking, payments, cancellation, reviews, digital resources, and reports.
+- [ ] Hold daily triage in week one; reconcile payments/payouts daily and review reports/disputes/contact-bypass attempts daily.
+- [ ] Interview first-loop tutors/learners; resolve proven usability blockers.
+- [ ] Review conversion, reconciliation, dispute, support-SLA, security, and supply/demand gates at weeks two and four.
+- [ ] Expand only if no critical financial/security issue remains, reconciliation is reliable, support SLA is met, and pilot supply/conversion justify another university.
+- [ ] Run weekly finance review; monthly access/backup/dependency/moderation review; quarterly restore, incident, provider-failure, and privacy-request drills.
+- [ ] Maintain Phase 2 backlog: university verification, chat, push/SMS, group classes, then physical resources only after legal/operational readiness.
+
+## 18. Final Release Sign-off
+
+- [ ] Trace every PRD Must requirement to completed checklist item, test evidence, and staging/production demonstration.
+- [ ] Record every deferred Should/Could with owner, rationale, and Phase 2 destination; silently omitting work is not allowed.
+- [ ] Confirm excluded features are absent from production UI, APIs, public schemas, and marketing.
+- [ ] Confirm no unresolved critical/high security, financial, privacy, or data-loss issue remains.
+- [ ] Record signed approval by product, engineering, finance, support, security, and legal owners.
+- [ ] Record production release version, schema version, policy versions, provider configuration, environment configuration, and tested rollback target.

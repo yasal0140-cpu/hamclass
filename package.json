@@ -1,0 +1,14 @@
+{
+  "name": "student-tutoring-platform",
+  "private": true,
+  "workspaces": [
+    "packages/*",
+    "web",
+    "api"
+  ],
+  "scripts": {
+    "lint": "pnpm -w run lint",
+    "test": "pnpm -w run test",
+    "build": "pnpm -w run build"
+  }
+}

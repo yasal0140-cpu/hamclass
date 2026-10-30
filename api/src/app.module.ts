@@ -1,0 +1,25 @@
+import { Module } from '@nestjs/common';
+import ConfigModule from './config/config.module';
+import UserModule from './user/user.module';
+import AdModule from './ad/ad.module';
+import BookingModule from './booking/booking.module';
+import PaymentModule from './payment/payment.module';
+import ReviewModule from './review/review.module';
+import ResourceModule from './resource/resource.module';
+import NotificationModule from './notification/notification.module';
+import EmailVerificationModule from './email-verification/email-verification.module';
+
+@Module({
+  imports: [
+    ConfigModule,
+    UserModule,
+    AdModule,
+    BookingModule,
+    PaymentModule,
+    ReviewModule,
+    ResourceModule,
+    NotificationModule,
+    EmailVerificationModule,
+  ],
+})
+export class AppModule {}
