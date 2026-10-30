@@ -20,7 +20,6 @@ export default class AdController {
   }
 
   @Get()
-  @UseGuards(AuthGuard)
   async findAll() {
     return this.adService.findAll();
   }

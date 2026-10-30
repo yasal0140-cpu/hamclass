@@ -21,6 +21,10 @@ export default class UserService {
     return this.prisma.user.findUnique({ where: { username } });
   }
 
+  async findById(id: string) {
+    return this.prisma.user.findUnique({ where: { id } });
+  }
+
   async create(data: {
     name: string;
     email: string;

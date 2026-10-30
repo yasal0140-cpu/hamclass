@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import ConfigModule from './config/config.module';
+import AuthModule from './auth/auth.module';
 import UserModule from './user/user.module';
 import AdModule from './ad/ad.module';
 import BookingModule from './booking/booking.module';
@@ -12,6 +13,7 @@ import EmailVerificationModule from './email-verification/email-verification.mod
 @Module({
   imports: [
     ConfigModule,
+    AuthModule,
     UserModule,
     AdModule,
     BookingModule,

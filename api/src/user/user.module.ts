@@ -4,6 +4,7 @@ import UserController from './user.controller';
 import UserService from './user.service';
 import PrismaService from '../prisma/prisma.service';
 import JwtStrategy from '../auth/jwt.strategy';
+import EmailVerificationModule from '../email-verification/email-verification.module';
 
 @Module({
   controllers: [UserController],
@@ -14,6 +15,7 @@ import JwtStrategy from '../auth/jwt.strategy';
       secret: process.env.JWT_SECRET || 'default-jwt-secret',
       signOptions: { expiresIn: process.env.JWT_EXPIRATION || '1d' },
     }),
+    EmailVerificationModule,
   ],
 })
 export default class UserModule {}

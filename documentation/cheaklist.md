@@ -32,6 +32,23 @@ Aligned with `prd.md`. An item is done only after its acceptance check, tests, a
 - [x] Implemented JWT access token generation in `api/src/user/user.controller.ts` (replaced TODO)
 - [x] Registered JwtModule in `api/src/user/user.module.ts` with JWT_SECRET/JWT_EXPIRATION config
 - [x] Wired up frontend ad creation API call in `web/src/app/ad/create/page.tsx` (replaced TODO with fetch POST to /api/ads)
+- [x] Added `emailVerified` and `passwordHash` fields to `User` model in Prisma schema
+- [x] Added `University`, `Course`, `EmailVerification` models to Prisma schema
+- [x] Filled in empty migration `api/prisma/migrations/202610301000_init/up.sql` with all tables and indexes
+- [x] Implemented email verification module (create, verify token, resend) with token expiry (24h)
+- [x] Wired `EmailVerificationModule` into `UserModule` and `AppModule`
+- [x] Registered `AuthModule` in `AppModule` so JWT strategy is available to guards
+- [x] Added `findById` method to `UserService`
+- [x] Fixed `AdController`: `findAll()` public (guest read-only), `findMyAds()` uses `req.user.id`, `create()` uses `req.user.id`, `update`/`delete` with ownership checks
+- [x] Fixed `AdService`: UUID IDs instead of base64 timestamps, `findAll()` method, `NotFoundException`/`ForbiddenException` handling
+- [x] Removed hardcoded `'temp-user-id'` from frontend ad creation; sends JWT from `localStorage`
+- [x] Updated seed file: hashed passwords with bcrypt, `emailVerified: true` for seed users
+- [x] Added `nodemailer` dependency to `api/package.json`
+- [ ] Fix `user.controller.ts` login: uses `(user as any).passwordHash` cast (type-safe access pending Prisma client regeneration)
+- [ ] Add `SESSION`, `PasswordReset` models (from `database.md`) for AUTH-4 password recovery
+- [ ] Install dependencies (`pnpm install`) and create `.env` files
+- [ ] Run Prisma migration and seed against test database
+- [ ] Write and run unit/integration tests for auth, ads, email verification
 
 ## 1. Discovery, Compliance, and Planning
 
