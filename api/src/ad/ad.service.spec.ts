@@ -1,0 +1,135 @@
+import { NotFoundException, ForbiddenException } from '@nestjs/common';
+import AdService from './ad.service';
+import PrismaService from '../prisma/prisma.service';
+
+const mockPrismaService = {
+  ad: {
+    findUnique: jest.fn(),
+    findMany: jest.fn(),
+    create: jest.fn(),
+    update: jest.fn(),
+    delete: jest.fn(),
+  },
+};
+
+describe('AdService', () => {
+  let service: AdService;
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    service = new AdService(mockPrismaService as any);
+  });
+
+  it('should be defined', () => {
+    expect(service).toBeDefined();
+  });
+
+  describe('findById', () => {
+    it('should return an ad when found', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', title: 'Test Ad' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+
+      const result = await service.findById('ad_1');
+      expect(result).toEqual(ad);
+    });
+
+    it('should throw NotFoundException when ad not found', async () => {
+      mockPrismaService.ad.findUnique.mockResolvedValue(null);
+
+      await expect(service.findById('nonexistent')).rejects.toThrow(NotFoundException);
+    });
+  });
+
+  describe('findAll', () => {
+    it('should return active ads', async () => {
+      const ads = [{ id: 'ad_1', status: 'active' }];
+      mockPrismaService.ad.findMany.mockResolvedValue(ads);
+
+      const result = await service.findAll();
+      expect(result).toEqual(ads);
+      expect(mockPrismaService.ad.findMany).toHaveBeenCalledWith({
+        where: { status: 'active' },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+  });
+
+  describe('findByUser', () => {
+    it('should return ads for a user', async () => {
+      const ads = [{ id: 'ad_1', userId: 'user_1' }];
+      mockPrismaService.ad.findMany.mockResolvedValue(ads);
+
+      const result = await service.findByUser('user_1');
+      expect(result).toEqual(ads);
+      expect(mockPrismaService.ad.findMany).toHaveBeenCalledWith({
+        where: { userId: 'user_1' },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+  });
+
+  describe('create', () => {
+    it('should create an ad with active status', async () => {
+      const createData = {
+        userId: 'user_1',
+        university: 'University of Tehran',
+        courseTitle: 'Calculus II',
+        pricePerHour: 500000,
+        deliveryMode: 'online',
+      };
+      const createdAd = { id: 'ad_1', ...createData, status: 'active' };
+      mockPrismaService.ad.create.mockResolvedValue(createdAd);
+
+      const result = await service.create(createData);
+      expect(result).toEqual(createdAd);
+      expect(mockPrismaService.ad.create).toHaveBeenCalledWith({
+        data: {
+          ...createData,
+          status: 'active',
+        },
+      });
+    });
+  });
+
+  describe('update', () => {
+    it('should update an ad owned by the user', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', courseTitle: 'Old Title' };
+      const updatedAd = { id: 'ad_1', userId: 'user_1', courseTitle: 'New Title' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+      mockPrismaService.ad.update.mockResolvedValue(updatedAd);
+
+      const result = await service.update('ad_1', { courseTitle: 'New Title' }, 'user_1');
+      expect(result).toEqual(updatedAd);
+    });
+
+    it('should throw ForbiddenException when user does not own the ad', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', courseTitle: 'Old Title' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+
+      await expect(
+        service.update('ad_1', { courseTitle: 'New Title' }, 'user_2')
+      ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('delete', () => {
+    it('should delete an ad owned by the user', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+      mockPrismaService.ad.delete.mockResolvedValue(ad);
+
+      await service.delete('ad_1', 'user_1');
+      expect(mockPrismaService.ad.delete).toHaveBeenCalledWith({ where: { id: 'ad_1' } });
+    });
+
+    it('should throw ForbiddenException when user does not own the ad', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+
+      await expect(
+        service.delete('ad_1', 'user_2')
+      ).rejects.toThrow(ForbiddenException);
+    });
+  });
+});

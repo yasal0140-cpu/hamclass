@@ -1,0 +1,207 @@
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+
+@Injectable()
+export default class PaymentService {
+  constructor(private prisma: PrismaService) {}
+
+  async createPayment(data: {
+    bookingId?: string;
+    resourceOrderId?: string;
+    type: 'class' | 'resource';
+    amount: number;
+    commission: number;
+    tutorShare: number;
+    provider: string;
+  }) {
+    const payment = await this.prisma.payment.create({
+      data: {
+        bookingId: data.bookingId,
+        type: data.type,
+        amount: data.amount,
+        commission: data.commission,
+        tutorShare: data.tutorShare,
+        status: 'pending',
+        provider: data.provider,
+      },
+      include: {
+        booking: {
+          include: {
+            learner: { select: { id: true, name: true, email: true } },
+            tutor: { select: { id: true, name: true, email: true } },
+            ad: true,
+          },
+        },
+      },
+    });
+
+    return payment;
+  }
+
+  async findById(paymentId: string) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: paymentId },
+      include: {
+        booking: {
+          include: {
+            learner: { select: { id: true, name: true, username: true } },
+            tutor: { select: { id: true, name: true, username: true } },
+            ad: true,
+          },
+        },
+      },
+    });
+
+    if (!payment) {
+      throw new NotFoundException('Payment not found');
+    }
+
+    return payment;
+  }
+
+  async findByBooking(bookingId: string) {
+    return this.prisma.payment.findUnique({
+      where: { bookingId },
+      include: {
+        booking: {
+          include: {
+            learner: { select: { id: true, name: true, username: true } },
+            tutor: { select: { id: true, name: true, username: true } },
+            ad: true,
+          },
+        },
+      },
+    });
+  }
+
+  async confirmPayment(paymentId: string, providerRef: string, gatewayFee?: number) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: paymentId },
+      include: { booking: true },
+    });
+
+    if (!payment) {
+      throw new NotFoundException('Payment not found');
+    }
+
+    if (payment.status !== 'pending') {
+      throw new BadRequestException('Payment already processed');
+    }
+
+    const updated = await this.prisma.payment.update({
+      where: { id: paymentId },
+      data: {
+        status: 'held',
+        providerRef,
+        gatewayFee,
+        updatedAt: new Date(),
+      },
+    });
+
+    // Create ledger entry for the commission
+    await this.prisma.ledgerEntry.create({
+      data: {
+        userId: payment.booking.tutorId,
+        type: 'commission',
+        amount: -payment.commission,
+        description: `Commission for booking ${payment.bookingId}`,
+        relatedId: payment.id,
+        relatedType: 'Payment',
+      },
+    });
+
+    return updated;
+  }
+
+  async releasePayment(paymentId: string) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: paymentId },
+      include: { booking: true },
+    });
+
+    if (!payment) {
+      throw new NotFoundException('Payment not found');
+    }
+
+    if (payment.status !== 'held') {
+      throw new BadRequestException('Payment is not in held status');
+    }
+
+    const updated = await this.prisma.payment.update({
+      where: { id: paymentId },
+      data: {
+        status: 'released',
+        updatedAt: new Date(),
+      },
+    });
+
+    // Create ledger entry for tutor share release
+    await this.prisma.ledgerEntry.create({
+      data: {
+        userId: payment.booking.tutorId,
+        type: 'payout',
+        amount: payment.tutorShare,
+        description: `Payout for booking ${payment.bookingId}`,
+        relatedId: payment.id,
+        relatedType: 'Payment',
+      },
+    });
+
+    return updated;
+  }
+
+  async refundPayment(paymentId: string, refundAmount: number) {
+    const payment = await this.prisma.payment.findUnique({
+      where: { id: paymentId },
+      include: { booking: true },
+    });
+
+    if (!payment) {
+      throw new NotFoundException('Payment not found');
+    }
+
+    const updated = await this.prisma.payment.update({
+      where: { id: paymentId },
+      data: {
+        status: 'refunded',
+        updatedAt: new Date(),
+      },
+    });
+
+    // Create ledger entry for refund
+    await this.prisma.ledgerEntry.create({
+      data: {
+        userId: payment.booking.learnerId,
+        type: 'refund',
+        amount: refundAmount,
+        description: `Refund for booking ${payment.bookingId}`,
+        relatedId: payment.id,
+        relatedType: 'Payment',
+      },
+    });
+
+    return updated;
+  }
+
+  async handleWebhook(provider: string, providerRef: string, status: string, gatewayFee?: number) {
+    const payment = await this.prisma.payment.findFirst({
+      where: { provider, providerRef },
+      include: { booking: true },
+    });
+
+    if (!payment) {
+      throw new NotFoundException('Payment not found for this provider reference');
+    }
+
+    if (status === 'success' || status === 'completed' || status === 'paid') {
+      return this.confirmPayment(payment.id, providerRef, gatewayFee);
+    } else if (status === 'failed' || status === 'cancelled') {
+      return this.prisma.payment.update({
+        where: { id: payment.id },
+        data: { status: 'refunded', updatedAt: new Date() },
+      });
+    }
+
+    throw new BadRequestException(`Unknown payment status: ${status}`);
+  }
+}

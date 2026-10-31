@@ -9,6 +9,7 @@ export default function SearchPage() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const pathname = usePathname();
 
   const { register, handleSubmit, reset } = useForm();
@@ -23,18 +24,25 @@ export default function SearchPage() {
     course: string;
   }) => {
     setLoading(true);
-    // TODO: Implement actual search API call
-    const mockResults = [
-      {
-        id: '1',
-        user: { name: 'Ali', username: 'ali_math', university: 'University of Tehran' },
-        courseTitle: data.course,
-        pricePerHour: 500000, // 500,000 rials = 50,000 toman
-        deliveryMode: 'both',
-      },
-    ];
-    setResults(mockResults);
-    setLoading(false);
+    setError(null);
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const response = await fetch(
+        `${apiUrl}/api/ads?university=${encodeURIComponent(data.university)}&courseTitle=${encodeURIComponent(data.course)}`
+      );
+
+      if (!response.ok) {
+        throw new Error('Search failed');
+      }
+
+      const results = await response.json();
+      setResults(results);
+    } catch (err) {
+      setError('Search failed. Please try again.');
+      setResults([]);
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -115,7 +123,7 @@ export default function SearchPage() {
                     </div>
                     <div className="text-right">
                       <p className="text-2xl font-bold">
-                        {Math.round(ad.pricePerHour / 10)} تومان{/IF}
+                        {Math.round(ad.pricePerHour / 10)} تومان
                       </p>
                       <p className="text-xs text-muted-foreground">
                         per hour

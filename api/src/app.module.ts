@@ -9,6 +9,7 @@ import ReviewModule from './review/review.module';
 import ResourceModule from './resource/resource.module';
 import NotificationModule from './notification/notification.module';
 import EmailVerificationModule from './email-verification/email-verification.module';
+import AdminModule from './admin/admin.module';
 
 @Module({
   imports: [
@@ -22,6 +23,7 @@ import EmailVerificationModule from './email-verification/email-verification.mod
     ResourceModule,
     NotificationModule,
     EmailVerificationModule,
+    AdminModule,
   ],
 })
 export class AppModule {}

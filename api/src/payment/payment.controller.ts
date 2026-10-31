@@ -1,0 +1,59 @@
+import { Controller, Post, Body, Get, Param, UseGuards, Request, Query } from '@nestjs/common';
+import { PaymentService } from './payment.service';
+import { AuthGuard } from '../auth/auth.guard';
+
+@Controller('api/payments')
+export default class PaymentController {
+  constructor(private paymentService: PaymentService) {}
+
+  @Post()
+  @UseGuards(AuthGuard)
+  async create(@Body() body: any, @Request() req: any) {
+    return this.paymentService.createPayment({
+      bookingId: body.bookingId,
+      resourceOrderId: body.resourceOrderId,
+      type: body.type,
+      amount: body.amount,
+      commission: body.commission,
+      tutorShare: body.tutorShare,
+      provider: body.provider,
+    });
+  }
+
+  @Get(':id')
+  @UseGuards(AuthGuard)
+  async findOne(@Param('id') paymentId: string) {
+    return this.paymentService.findById(paymentId);
+  }
+
+  @Get('booking/:bookingId')
+  @UseGuards(AuthGuard)
+  async findByBooking(@Param('bookingId') bookingId: string) {
+    return this.paymentService.findByBooking(bookingId);
+  }
+
+  @Post(':id/confirm')
+  @UseGuards(AuthGuard)
+  async confirm(@Param('id') paymentId: string, @Body() body: { providerRef: string; gatewayFee?: number }) {
+    return this.paymentService.confirmPayment(paymentId, body.providerRef, body.gatewayFee);
+  }
+
+  @Post(':id/release')
+  @UseGuards(AuthGuard)
+  async release(@Param('id') paymentId: string) {
+    return this.paymentService.releasePayment(paymentId);
+  }
+
+  @Post(':id/refund')
+  @UseGuards(AuthGuard)
+  async refund(@Param('id') paymentId: string, @Body() body: { refundAmount: number }) {
+    return this.paymentService.refundPayment(paymentId, body.refundAmount);
+  }
+
+  @Post('webhook')
+  async webhook(
+    @Body() body: { provider: string; providerRef: string; status: string; gatewayFee?: number },
+  ) {
+    return this.paymentService.handleWebhook(body.provider, body.providerRef, body.status, body.gatewayFee);
+  }
+}

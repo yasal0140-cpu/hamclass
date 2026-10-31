@@ -2,6 +2,11 @@ generator client {
   provider = "prisma-client-js"
 }
 
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
 // Amount is stored in minor units (ials for IRR/toman)
 // 1 toman = 10 rials
 // All monetary amounts stored as Integer (minor units)
@@ -14,7 +19,7 @@ model User {
   username      String    @unique
   university    String?   @default("University of Tehran")
   major         String?
-  biography     Text?
+  biography     String?
   photo         String?   @default("")
   role          String    @default("user") // "user" | "tutor" | "admin"
   emailVerified Boolean   @default(false)
@@ -23,13 +28,20 @@ model User {
   updatedAt     DateTime  @updatedAt
 
   // Relations
-  universityId  String?
-  universityRel University? @relation(fields: [universityId], references: [id])
-  ads           Ad[]
-  bookings      Booking[]
-  reviews       Review[]
-  resources     Resource[]
-  payments      Payment[]
+  universityId        String?
+  universityRel       University? @relation(fields: [universityId], references: [id])
+  ads                 Ad[]
+  learnerBookings     Booking[] @relation("Learner")
+  tutorBookings       Booking[] @relation("Tutor")
+  tutorReviews        Review[] @relation("ReviewedTutor")
+  resources           Resource[] @relation("ResourceSeller")
+  emailVerifications  EmailVerification[]
+  ledgerEntries       LedgerEntry[] @relation("LedgerUser")
+  notifications       Notification[] @relation("NotificationUser")
+  reports             Report[]
+  resourceOrders      ResourceOrder[]
+  sessions            Session[]
+  passwordResets      PasswordReset[]
 }
 
 model University {
@@ -75,6 +87,8 @@ model Ad {
   user        User      @relation(fields: [userId], references: [id])
   userId      String
   university  String
+  universityId String?
+  universityRel University? @relation(fields: [universityId], references: [id])
   courseTitle String
   pricePerHour Int      // price in minor units (ials)
   deliveryMode String   // "online" | "in_person" | "both"
@@ -101,22 +115,26 @@ model Booking {
   priceTotal   Int       // total in minor units
   commission   Int       // 12% tutor-paid commission in minor units
   tutorShare   Int       // priceTotal - commission
+  refundAmount Int?      // refund amount for cancelled bookings
+  tutorRelease Int?      // tutor release amount for cancelled bookings
   createdAt    DateTime  @default(now())
   updatedAt    DateTime @updatedAt
 
   // Relations
-  review      Review?   @relation("BookingReview", fields: [bookingId], references: [id])
-  reviewId    String?   @unique
+  review     Review?  @relation("ReviewBooking")
+  payment    Payment?
 }
 
 model Review {
   id        String    @id @default(uuid())
-  booking     Booking   @relation(fields: [bookingId], references: [id])
+  booking     Booking   @relation("ReviewBooking", fields: [bookingId], references: [id])
   bookingId String
+  ad        Ad?       @relation(fields: [adId], references: [id])
+  adId      String?
   tutor       User      @relation("ReviewedTutor", fields: [tutorId], references: [id])
   tutorId     String
   rating      Int       // 1 to 5
-  comment     Text?
+  comment     String?
   createdAt   DateTime  @default(now())
 
   @@unique(bookingId)
@@ -132,10 +150,11 @@ model Resource {
   condition   String    // "new" | "good" | "fair"
   price       Int       // price in minor units
   stock       Int       // number of copies available
-  description Text?
+  description String?
   isDigital   Boolean   @default(true) // Phase 1: digital only
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
+  resourceOrders ResourceOrder[]
 }
 
 model Payment {
@@ -174,7 +193,55 @@ model Notification {
   userId     String
   type       String    // "booking" | "payment" | "review" | "system"
   title      String
-  message    Text
+  message    String
   read       Boolean   @default(false)
   createdAt  DateTime  @default(now())
+}
+
+model Settings {
+  key   String @id
+  value String
+}
+
+model Report {
+  id        String   @id @default(uuid())
+  reporter  User     @relation(fields: [reporterId], references: [id])
+  reporterId String
+  targetType String  // "ad" | "review" | "user" | "resource"
+  targetId   String
+  reason     String
+  status     String   @default("open") // "open" | "resolved" | "dismissed"
+  createdAt  DateTime @default(now())
+}
+
+model ResourceOrder {
+  id          String   @id @default(uuid())
+  buyer       User     @relation(fields: [buyerId], references: [id])
+  buyerId     String
+  resource    Resource @relation(fields: [resourceId], references: [id])
+  resourceId  String
+  status      String   @default("pending") // "pending" | "completed" | "cancelled"
+  price       Int      // amount in minor units
+  paymentId   String?  @unique
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Session {
+  id        String   @id @default(uuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+}
+
+model PasswordReset {
+  id        String   @id @default(uuid())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  token     String   @unique
+  expiresAt DateTime
+  used      Boolean  @default(false)
+  createdAt DateTime @default(now())
 }

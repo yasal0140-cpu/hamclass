@@ -2,35 +2,39 @@ import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { useSearchParams, useRouter } from 'next/navigation';
 
 export default function BookingPage() {
-  const { data: adData, error } = useSearchParams();
-  const adId = adData?.get('id') || '';
-  
-  const { register, handleSubmit, reset } = useForm();
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const adId = searchParams.get('id') || '';
+
+  const { register, handleSubmit } = useForm();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [ad, setAd] = useState<any>(null);
 
-  // Schema for booking validation
   const bookingSchema = z.object({
     startTime: z.string().refine((val) => !isNaN(Date.parse(val)), 'Valid start time required'),
     endTime: z.string().refine((val) => !isNaN(Date.parse(val)), 'Valid end time required'),
   });
 
   useEffect(() => {
-    // TODO: Fetch ad data by ID
-    // For now, use mock data
-    const mockAd = {
-      id: adId || '1',
-      courseTitle: 'Calculus II',
-      pricePerHour: 500000, // 500,000 rials = 50,000 toman
-      deliveryMode: 'both',
+    const fetchAd = async () => {
+      if (!adId) return;
+      try {
+        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+        const response = await fetch(`${apiUrl}/api/ads/${adId}`);
+        if (response.ok) {
+          const adData = await response.json();
+          setAd(adData);
+        }
+      } catch (err) {
+        setError('Failed to load ad details');
+      }
     };
-    
-    // Set form defaults from ad data
-    if (adId) {
-      // Just for demonstration - in real app, would fetch from API
-    }
+
+    fetchAd();
   }, [adId]);
 
   const onSubmit = async (data: {
@@ -40,23 +44,98 @@ export default function BookingPage() {
     try {
       bookingSchema.parse(data);
       setLoading(true);
-      
-      // TODO: Call API to create booking
-      // Calculate: priceTotal = pricePerHour * hours
-      // commission = Math.round(priceTotal * 0.12)
-      // tutorShare = priceTotal - commission
-      
-      setTimeout(() => {
+      setError(null);
+
+      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+      if (!token) {
+        setError('Please sign in to book a class');
         setLoading(false);
-        setError(null);
-        // reset();
-      }, 1000);
+        return;
+      }
+
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+
+      const start = new Date(data.startTime);
+      const end = new Date(data.endTime);
+      const hours = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60));
+      const pricePerHour = ad?.pricePerHour || 500000;
+      const priceTotal = pricePerHour * hours;
+      const commission = Math.round(priceTotal * 0.12);
+      const tutorShare = priceTotal - commission;
+
+      const bookingResponse = await fetch(`${apiUrl}/api/bookings`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          learnerId: (() => {
+            const u = localStorage.getItem('user');
+            return u ? JSON.parse(u).id : '';
+          })(),
+          adId,
+          startTime: data.startTime,
+          endTime: data.endTime,
+        }),
+      });
+
+      if (!bookingResponse.ok) {
+        const result = await bookingResponse.json();
+        throw new Error(result.error || 'Failed to create booking');
+      }
+
+      const booking = await bookingResponse.json();
+
+      const paymentResponse = await fetch(`${apiUrl}/api/payments`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          bookingId: booking.id,
+          type: 'class',
+          amount: priceTotal,
+          commission,
+          tutorShare,
+          provider: 'nextpay',
+        }),
+      });
+
+      if (!paymentResponse.ok) {
+        const result = await paymentResponse.json();
+        throw new Error(result.error || 'Failed to create payment');
+      }
+
+      const payment = await paymentResponse.json();
+
+      const confirmResponse = await fetch(`${apiUrl}/api/payments/${payment.id}/confirm`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          providerRef: 'np_' + Math.random().toString(36).substring(7),
+        }),
+      });
+
+      if (!confirmResponse.ok) {
+        const result = await confirmResponse.json();
+        throw new Error(result.error || 'Failed to confirm payment');
+      }
+
+      setError(null);
+      router.push(`/booking/${booking.id}?success=true`);
     } catch (err) {
-      setError('Please fill in all fields correctly');
+      setError(err instanceof Error ? err.message : 'Booking failed');
+    } finally {
+      setLoading(false);
     }
   };
 
-  return (
+  const pricePerHour = ad?.pricePerHour || 500000;
     <main className="min-h-screen bg-background p-4">
       <div className="max-w-3xl mx-auto">
         <nav className="mb-6">
@@ -75,9 +154,26 @@ export default function BookingPage() {
           </span>
         </nav>
 
+        {ad && (
+          <section className="mb-6 p-4 rounded-lg border bg-muted/50">
+            <div className="flex justify-between items-start">
+              <div>
+                <h2 className="text-lg font-medium">{ad.courseTitle}</h2>
+                <p className="text-sm text-muted-foreground">
+                  {ad.university} • {ad.deliveryMode.replace('_', ' ')}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-2xl font-bold">{Math.round(pricePerHour / 10)} تومان</p>
+                <p className="text-xs text-muted-foreground">per hour</p>
+              </div>
+            </div>
+          </section>
+        )}
+
         <section className="mb-8">
           <h1 className="text-2xl font-bold mb-4">
-            Book a Class: {adData ? 'Calculus II' : 'Course'}
+            Book a Class{ad ? ': ' + ad.courseTitle : ''}
           </h1>
           
           {error && (
@@ -124,11 +220,11 @@ export default function BookingPage() {
               <div className="grid grid-cols-2 gap-2 text-right">
                 <div>
                   <p className="text-sm font-medium">Price per hour</p>
-                  <p className="text-2xl font-bold">{Math.round(500000 / 10)} تومان</p>
+                  <p className="text-2xl font-bold">{Math.round(pricePerHour / 10)} تومان</p>
                 </div>
                 <div>
                   <p className="text-sm font-medium">12% Commission</p>
-                  <p className="text-lg text-muted-foreground">~{Math.round((500000 * 0.12) / 10)} تومان</p>
+                  <p className="text-lg text-muted-foreground">~{Math.round((pricePerHour * 0.12) / 10)} تومان</p>
                 </div>
               </div>
             </div>

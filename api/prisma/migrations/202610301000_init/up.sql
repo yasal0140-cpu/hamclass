@@ -75,6 +75,8 @@ CREATE TABLE "Booking" (
   priceTotal   INTEGER NOT NULL,
   commission   INTEGER NOT NULL,
   tutorShare   INTEGER NOT NULL,
+  refundAmount INTEGER,
+  tutorRelease INTEGER,
   createdAt    TIMESTAMPTZ NOT NULL DEFAULT now(),
   updatedAt    TIMESTAMPTZ NOT NULL DEFAULT now(),
   reviewId     UUID UNIQUE
@@ -140,6 +142,32 @@ CREATE TABLE "Notification" (
   createdAt  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE TABLE "Settings" (
+  key   VARCHAR(255) PRIMARY KEY,
+  value VARCHAR(255) NOT NULL
+);
+
+CREATE TABLE "Report" (
+  id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  reporterId UUID NOT NULL REFERENCES "User"(id),
+  targetType VARCHAR(50) NOT NULL,
+  targetId   UUID NOT NULL,
+  reason     TEXT NOT NULL,
+  status     VARCHAR(50) NOT NULL DEFAULT 'open',
+  createdAt  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE "ResourceOrder" (
+  id          UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  buyerId     UUID NOT NULL REFERENCES "User"(id),
+  resourceId  UUID NOT NULL REFERENCES "Resource"(id),
+  status      VARCHAR(50) NOT NULL DEFAULT 'pending',
+  price       INTEGER NOT NULL,
+  paymentId   UUID UNIQUE REFERENCES "Payment"(id),
+  createdAt   TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updatedAt   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
 -- Indexes
 CREATE INDEX idx_ledgerentry_userid_createdat ON "LedgerEntry"(userId, createdAt);
 CREATE INDEX idx_ad_userid ON "Ad"(userId);
@@ -154,3 +182,29 @@ CREATE INDEX idx_user_email ON "User"(email);
 CREATE INDEX idx_user_username ON "User"(username);
 CREATE INDEX idx_emailverification_userid ON "EmailVerification"(userId);
 CREATE INDEX idx_emailverification_token ON "EmailVerification"(token);
+CREATE INDEX idx_report_reporterid ON "Report"(reporterId);
+CREATE INDEX idx_report_target ON "Report"(targetType, targetId);
+CREATE INDEX idx_resourceorder_buyerid ON "ResourceOrder"(buyerId);
+CREATE INDEX idx_resourceorder_resourceid ON "ResourceOrder"(resourceId);
+-- Create Session and PasswordReset tables (AUTH-4: password recovery)
+CREATE TABLE "Session" (
+  id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  userId    UUID NOT NULL REFERENCES "User"(id),
+  token     VARCHAR(255) NOT NULL UNIQUE,
+  expiresAt TIMESTAMPTZ NOT NULL,
+  createdAt TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE TABLE "PasswordReset" (
+  id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  userId    UUID NOT NULL REFERENCES "User"(id),
+  token     VARCHAR(255) NOT NULL UNIQUE,
+  expiresAt TIMESTAMPTZ NOT NULL,
+  used      BOOLEAN NOT NULL DEFAULT false,
+  createdAt TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_session_userid ON "Session"(userId);
+CREATE INDEX idx_session_token ON "Session"(token);
+CREATE INDEX idx_passwordreset_userid ON "PasswordReset"(userId);
+CREATE INDEX idx_passwordreset_token ON "PasswordReset"(token);

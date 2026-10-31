@@ -4,12 +4,14 @@ import { CreateUserDto } from './dto/create-user.dto';
 import { LoginDto } from './dto/login.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { JwtService } from '@nestjs/jwt';
+import { PrismaService } from '../prisma/prisma.service';
 
 @Controller('api/users')
 export default class UserController {
   constructor(
     private userService: UserService,
     private jwtService: JwtService,
+    private prisma: PrismaService,
   ) {}
 
   @Post('register')
@@ -26,9 +28,10 @@ export default class UserController {
   }
 
   @Post('login')
-  @UseGuards(AuthGuard)
   async login(@Body() dto: LoginDto) {
-    const user = await this.userService.findByEmail(dto.email);
+    const user = await this.prisma.user.findUnique({
+      where: { email: dto.email },
+    });
     if (!user) {
       return { error: 'Invalid credentials' };
     }
@@ -39,7 +42,7 @@ export default class UserController {
 
     const isValid = await this.userService.validateUser(
       dto.password,
-      (user as any).passwordHash,
+      user.passwordHash,
     );
 
     if (!isValid) {
