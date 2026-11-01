@@ -7,8 +7,7 @@
     "start:dev": "ts-node src/main.ts",
     "build": "nest build",
     "watch": "nest watch",
-    "test": "jest --runInBand",
-    "lint": "nest lint"
+    "test": "jest --runInBand"
   },
   "prisma": {
     "seed": "ts-node prisma/seed/seed.ts"
