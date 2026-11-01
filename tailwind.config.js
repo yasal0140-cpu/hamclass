@@ -1,11 +1,12 @@
 /** @type {import('tailwindcss').Config} */
 const path = require("path");
+const contentPath = path
+  .join(__dirname, "web/src/**/*.{js,ts,jsx,tsx}")
+  .replace(/\\/g, "/");
 
 module.exports = {
   darkMode: ["class"],
-  content: [
-    path.join(__dirname, "web/src/**/*.{js,ts,jsx,tsx}"),
-  ],
+  content: [contentPath],
   theme: {
     extend: {
       fontFamily: {
