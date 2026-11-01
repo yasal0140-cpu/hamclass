@@ -1,6 +1,15 @@
-import { Controller, Post, Body, Get, Param, UseGuards } from '@nestjs/common';
-import { ResourceService } from './resource.service';
-import { CreateResourceDto } from './dto/create-resource.dto';
+import {
+  Controller,
+  Post,
+  Body,
+  Get,
+  Param,
+  UseGuards,
+  Patch,
+  Delete,
+} from '@nestjs/common';
+import ResourceService from './resource.service';
+import CreateResourceDto from './dto/create-resource.dto';
 import { AuthGuard } from '../auth/auth.guard';
 
 @Controller('api/resources')

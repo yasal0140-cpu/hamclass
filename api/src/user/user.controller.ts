@@ -1,6 +1,14 @@
-import { Controller, Post, Body, Get, Param, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Get,
+  Param,
+  UseGuards,
+  Request,
+} from '@nestjs/common';
 import UserService from './user.service';
-import { CreateUserDto } from './dto/create-user.dto';
+import { ConfirmAdultDto, CreateUserDto } from './dto/create-user.dto';
 import { LoginDto } from './dto/login.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { JwtService } from '@nestjs/jwt';
@@ -24,7 +32,14 @@ export default class UserController {
       major: dto.major,
       biography: dto.biography,
       password: dto.password,
+      adultConfirmed: dto.adultConfirmed,
     });
+  }
+
+  @Post('confirm-age')
+  @UseGuards(AuthGuard)
+  async confirmAdult(@Body() dto: ConfirmAdultDto, @Request() request: any) {
+    return this.userService.confirmAdult(request.user.id, dto.adultConfirmed);
   }
 
   @Post('login')

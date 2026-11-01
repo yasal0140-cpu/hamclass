@@ -1,4 +1,8 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { v4 as uuidv4 } from 'uuid';
 import * as bcrypt from 'bcrypt';
@@ -25,6 +29,23 @@ export default class UserService {
     return this.prisma.user.findUnique({ where: { id } });
   }
 
+  async confirmAdult(userId: string, adultConfirmed: boolean) {
+    if (adultConfirmed !== true) {
+      throw new BadRequestException('You must confirm that you are at least 18');
+    }
+
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: { adultConfirmedAt: user.adultConfirmedAt ?? new Date() },
+      select: { id: true, adultConfirmedAt: true },
+    });
+  }
+
   async create(data: {
     name: string;
     email: string;
@@ -33,7 +54,12 @@ export default class UserService {
     major?: string;
     biography?: string;
     password: string;
+    adultConfirmed: boolean;
   }) {
+    if (data.adultConfirmed !== true) {
+      throw new BadRequestException('You must confirm that you are at least 18');
+    }
+
     // Check if user already exists
     const email = data.email.trim().toLocaleLowerCase('en-US');
     const username = data.username.trim().toLocaleLowerCase('en-US');
@@ -70,6 +96,7 @@ export default class UserService {
         universityId: data.universityId,
         major: data.major,
         biography: data.biography,
+        adultConfirmedAt: new Date(),
         passwordHash: hashedPassword,
         role: 'user',
       },

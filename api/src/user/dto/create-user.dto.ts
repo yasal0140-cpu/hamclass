@@ -4,6 +4,8 @@ import {
   MinLength,
   IsOptional,
   IsUUID,
+  IsBoolean,
+  Equals,
 } from 'class-validator';
 
 export class CreateUserDto {
@@ -32,4 +34,14 @@ export class CreateUserDto {
   @IsString()
   @MinLength(6)
   password!: string;
+
+  @IsBoolean()
+  @Equals(true)
+  adultConfirmed!: boolean;
+}
+
+export class ConfirmAdultDto {
+  @IsBoolean()
+  @Equals(true)
+  adultConfirmed!: boolean;
 }

@@ -11,10 +11,11 @@ export default class JwtStrategy extends PassportStrategy(Strategy) {
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       secretOrKey: getRequiredJwtSecret(process.env.JWT_SECRET),
+      passReqToCallback: true,
     });
   }
 
-  async validate(payload: { sub: string; email: string }) {
+  async validate(request: { path: string }, payload: { sub: string; email: string }) {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
     });
@@ -25,6 +26,13 @@ export default class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (!user.emailVerified) {
       throw new UnauthorizedException('Email not verified');
+    }
+
+    if (
+      !user.adultConfirmedAt &&
+      request.path !== '/api/users/confirm-age'
+    ) {
+      throw new UnauthorizedException('Age confirmation required');
     }
 
     const { passwordHash, ...result } = user;

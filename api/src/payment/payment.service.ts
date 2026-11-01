@@ -56,6 +56,10 @@ export default class PaymentService {
       throw new NotFoundException('Payment not found');
     }
 
+    if (!payment.booking) {
+      throw new BadRequestException('Payment is not associated with a class booking');
+    }
+
     return payment;
   }
 
@@ -82,6 +86,10 @@ export default class PaymentService {
 
     if (!payment) {
       throw new NotFoundException('Payment not found');
+    }
+
+    if (!payment.booking) {
+      throw new BadRequestException('Payment is not associated with a class booking');
     }
 
     if (payment.status !== 'pending') {
@@ -123,6 +131,10 @@ export default class PaymentService {
       throw new NotFoundException('Payment not found');
     }
 
+    if (!payment.booking) {
+      throw new BadRequestException('Payment is not associated with a class booking');
+    }
+
     if (payment.status !== 'held') {
       throw new BadRequestException('Payment is not in held status');
     }
@@ -158,6 +170,10 @@ export default class PaymentService {
 
     if (!payment) {
       throw new NotFoundException('Payment not found');
+    }
+
+    if (!payment.booking) {
+      throw new BadRequestException('Payment is not associated with a class booking');
     }
 
     const updated = await this.prisma.payment.update({

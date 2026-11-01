@@ -56,11 +56,12 @@ async function main() {
   const adminPassword = await hashPassword('admin123');
   const tutorPassword = await hashPassword('tutor123');
   const learnerPassword = await hashPassword('learner123');
+  const adultConfirmedAt = new Date();
 
   // Seed default university
   const universityOfTehran = await prisma.user.upsert({
     where: { username: 'admin' },
-    update: {},
+    update: { adultConfirmedAt },
     create: {
       id: '00000000-0000-4000-8000-000000000001',
       name: 'Admin User',
@@ -71,13 +72,14 @@ async function main() {
       role: 'admin',
       passwordHash: adminPassword,
       emailVerified: true,
+      adultConfirmedAt,
     },
   });
 
   // Seed sample tutor
   const sampleTutor = await prisma.user.upsert({
     where: { username: 'tutor_math' },
-    update: {},
+    update: { adultConfirmedAt },
     create: {
       id: '00000000-0000-4000-8000-000000000002',
       name: 'Ali Rezaei',
@@ -90,13 +92,14 @@ async function main() {
       role: 'tutor',
       passwordHash: tutorPassword,
       emailVerified: true,
+      adultConfirmedAt,
     },
   });
 
   // Seed sample learner
   const sampleLearner = await prisma.user.upsert({
     where: { username: 'learner_physics' },
-    update: {},
+    update: { adultConfirmedAt },
     create: {
       id: '00000000-0000-4000-8000-000000000003',
       name: 'Sara Khani',
@@ -109,6 +112,7 @@ async function main() {
       role: 'learner',
       passwordHash: learnerPassword,
       emailVerified: true,
+      adultConfirmedAt,
     },
   });
 

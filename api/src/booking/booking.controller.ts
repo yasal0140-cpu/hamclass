@@ -1,6 +1,6 @@
 import { Controller, Post, Body, Get, Param, UseGuards } from '@nestjs/common';
-import { BookingService } from './booking.service';
-import { CreateBookingDto } from './dto/create-booking.dto';
+import BookingService from './booking.service';
+import CreateBookingDto from './dto/create-booking.dto';
 import { AuthGuard } from '../auth/auth.guard';
 
 @Controller('api/bookings')

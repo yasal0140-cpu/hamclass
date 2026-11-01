@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import BookingController from './booking.controller';
 import BookingService from './booking.service';
-import PrismaService from '../prisma/prisma.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 @Module({
   controllers: [BookingController],

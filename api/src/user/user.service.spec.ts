@@ -15,6 +15,7 @@ const mockPrismaService = {
     findUnique: jest.fn(),
     findFirst: jest.fn(),
     create: jest.fn(),
+    update: jest.fn(),
   },
   university: { findUnique: jest.fn() },
   emailVerification: {
@@ -55,6 +56,7 @@ describe('UserService', () => {
       email: 'test@example.com',
       username: 'testuser',
       password: 'password123',
+      adultConfirmed: true,
     };
 
     it('should create a user with hashed password', async () => {
@@ -82,6 +84,7 @@ describe('UserService', () => {
           universityId: undefined,
           major: undefined,
           biography: undefined,
+          adultConfirmedAt: expect.any(Date),
           passwordHash: 'hashed_password',
           role: 'user',
         },
@@ -97,8 +100,15 @@ describe('UserService', () => {
         id: 'existing',
         email: 'test@example.com',
       });
-
       await expect(service.create(createDto)).rejects.toThrow(BadRequestException);
+    });
+
+    it('requires explicit adult confirmation before creating an account', async () => {
+      await expect(
+        service.create({ ...createDto, adultConfirmed: false }),
+      ).rejects.toThrow('You must confirm that you are at least 18');
+      expect(mockPrismaService.user.findFirst).not.toHaveBeenCalled();
+      expect(mockPrismaService.user.create).not.toHaveBeenCalled();
     });
 
     it('requires an active university ID when one is supplied', async () => {
@@ -155,6 +165,34 @@ describe('UserService', () => {
 
       const result = await service.validateUser('wrong', 'hashed_password');
       expect(result).toBe(false);
+    });
+
+    describe('confirmAdult', () => {
+      it('records an adult confirmation for an existing user', async () => {
+        mockPrismaService.user.findUnique.mockResolvedValue({
+          id: 'user_1',
+          adultConfirmedAt: null,
+        });
+        mockPrismaService.user.update.mockResolvedValue({
+          id: 'user_1',
+          adultConfirmedAt: new Date(),
+        });
+
+        await service.confirmAdult('user_1', true);
+
+        expect(mockPrismaService.user.update).toHaveBeenCalledWith({
+          where: { id: 'user_1' },
+          data: { adultConfirmedAt: expect.any(Date) },
+          select: { id: true, adultConfirmedAt: true },
+        });
+      });
+
+      it('does not record a rejected age confirmation', async () => {
+        await expect(service.confirmAdult('user_1', false)).rejects.toThrow(
+          BadRequestException,
+        );
+        expect(mockPrismaService.user.update).not.toHaveBeenCalled();
+      });
     });
   });
 });

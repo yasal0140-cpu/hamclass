@@ -12,6 +12,7 @@ type RegistrationForm = {
   email: string;
   username: string;
   password: string;
+  adultConfirmed: boolean;
   universityId?: string;
   major?: string;
   biography?: string;
@@ -22,6 +23,9 @@ const registerSchema = z.object({
   email: z.string().email('Invalid email address'),
   username: z.string().min(3, 'Username must be at least 3 characters'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
+  adultConfirmed: z.literal(true, {
+    errorMap: () => ({ message: 'You must confirm that you are at least 18' }),
+  }),
   universityId: z.string().uuid().optional().or(z.literal('')),
   major: z.string().optional(),
   biography: z.string().max(500, 'Biography must be under 500 characters').optional(),
@@ -146,6 +150,28 @@ export default function RegisterPage() {
               />
               {errors.password && (
                 <p className="text-xs text-red-500 mt-1">{errors.password.message}</p>
+              )}
+            </div>
+
+            <div>
+              <label className="flex items-start gap-2 text-sm">
+                <input
+                  {...register('adultConfirmed')}
+                  type="checkbox"
+                  className="mt-1"
+                />
+                <span>
+                  I confirm that I am at least 18 years old and accept the course
+                  project policies.{' '}
+                  <Link className="text-primary underline" href="/policies">
+                    Read the course project policies
+                  </Link>
+                </span>
+              </label>
+              {errors.adultConfirmed && (
+                <p className="text-xs text-red-500 mt-1">
+                  {errors.adultConfirmed.message}
+                </p>
               )}
             </div>
 

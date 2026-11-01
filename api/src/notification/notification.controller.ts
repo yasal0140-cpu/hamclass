@@ -1,5 +1,5 @@
 import { Controller, Post, Body, Get, Param, UseGuards } from '@nestjs/common';
-import { NotificationService } from './notification.service';
+import NotificationService from './notification.service';
 import { AuthGuard } from '../auth/auth.guard';
 
 @Controller('api/notifications')

@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import BookingService from './booking.service';
-import PrismaService from '../prisma/prisma.service';
+import { PrismaService } from '../prisma/prisma.service';
 import AdService from '../ad/ad.service';
 
 const mockPrismaService = {

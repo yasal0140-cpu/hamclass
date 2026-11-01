@@ -1,5 +1,5 @@
 import { Controller, Post, Body, Get, Param, UseGuards } from '@nestjs/common';
-import { ReviewService } from './review.service';
+import ReviewService from './review.service';
 import { AuthGuard } from '../auth/auth.guard';
 
 @Controller('api/reviews')
