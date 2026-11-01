@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
 import JwtStrategy from './jwt.strategy';
-import UserService from '../user/user.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 @Module({
-  providers: [JwtStrategy, UserService],
+  providers: [JwtStrategy, PrismaService],
   exports: [JwtStrategy],
 })
 export default class AuthModule {}

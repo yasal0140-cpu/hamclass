@@ -5,6 +5,5 @@ export class PrismaService extends PrismaClient {
     super({
       log: ['query', 'error', 'warn'],
     });
-    this.$connect();
   }
 }
