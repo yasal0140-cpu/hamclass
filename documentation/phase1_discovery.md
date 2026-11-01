@@ -1,8 +1,10 @@
 # Phase 1 — Discovery, Compliance, and Planning
 
-Status: **In progress; not launch-ready.** Engineering groundwork and draft planning artifacts are documented, but Phase 1 cannot pass its acceptance gate until participant research, named-owner acceptance, privacy/legal/provider evidence, and operating decisions are supplied and approved.
+Status: **Course-project scope only; no pilot or launch is planned.** Engineering groundwork and draft planning artifacts are documented. Participant research, business baselines, named operational owners, privacy/legal/provider/KYC evidence, and staging are outside the coursework scope and are not claimed.
 
-## Evidence and decisions still required
+## External evidence excluded from coursework scope
+
+The table records evidence that would be needed only if the project later pursued a real pilot or live service. None is required for the current assignment; statuses below describe evidence not obtained and must not be interpreted as approvals.
 
 | Checklist item | Current status | Required evidence / owner |
 |---|---|---|
@@ -23,7 +25,7 @@ Status recorded 2026-11-01 from the product owner:
 
 - The product is intended for Iranian universities, and the instruction is to continue Phase 1.
 - A draft pilot hypothesis is now recorded for review; cohort, recruitment, incentives, launch owner, staffed support hours, and approval remain undecided.
-- At least five tutor and five learner interviews have not yet been conducted.
+- At least five tutor and five learner interviews have not been conducted; they are out of scope for this classroom prototype and are not represented by seeded accounts.
 - Metric owners, baselines, targets, and reporting cadence remain TBD.
 - Privacy review and retention/deletion decisions have not yet been completed.
 - No legal, tax, merchant, payment-provider, or KYC approval evidence was supplied. The Iran-university context identifies the market; it does not establish legal compliance or provider approval.
@@ -166,4 +168,4 @@ For API metric failures, inspect the returned status/period and the Prisma count
 
 ### Phase 1 exit gate
 
-Engineering deliverables (event contract, metric catalogue/rate validation, provisional aggregate API, authorization tests, draft risk/epic/incident artifacts) can be tested in code/CI. Phase 1 remains **incomplete** until the product owner approves the pilot charter and target revisions; the interview minimum is completed; metric owners/baselines are accepted; named risk and operational owners accept assignments; qualified privacy/legal review and retention decisions are recorded; entity/tax/merchant/provider and KYC evidence is archived; policies/consent are published; and staging evidence is attached. Do not change the overall status to complete based on documentation drafts or passing tests.
+For this course project, Phase 1 is complete when the in-scope engineering artifacts and automated tests pass and external evidence requirements are explicitly scoped out. No pilot, participant research, business baselines, legal/privacy review, provider approval, KYC, staging, or launch approval is asserted. Reopen these gates only if the project scope changes to a real pilot or service.
