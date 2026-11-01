@@ -1,5 +1,5 @@
 import { Controller, Post, Body, Get, Param, UseGuards } from '@nestjs/common';
-import { UserService } from './user.service';
+import UserService from './user.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { LoginDto } from './dto/login.dto';
 import { AuthGuard } from '../auth/auth.guard';
@@ -20,7 +20,7 @@ export default class UserController {
       name: dto.name,
       email: dto.email,
       username: dto.username,
-      university: dto.university,
+      universityId: dto.universityId,
       major: dto.major,
       biography: dto.biography,
       password: dto.password,
@@ -38,6 +38,9 @@ export default class UserController {
 
     if (!user.emailVerified) {
       return { error: 'Email not verified. Please check your inbox to verify your account.' };
+    }
+    if (!user.passwordHash) {
+      return { error: 'Invalid credentials' };
     }
 
     const isValid = await this.userService.validateUser(

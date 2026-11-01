@@ -1,8 +1,11 @@
 import { NotFoundException, ForbiddenException } from '@nestjs/common';
 import AdService from './ad.service';
-import PrismaService from '../prisma/prisma.service';
+import { PrismaService } from '../prisma/prisma.service';
 
 const mockPrismaService = {
+  university: {
+    findUnique: jest.fn(),
+  },
   ad: {
     findUnique: jest.fn(),
     findMany: jest.fn(),
@@ -73,11 +76,15 @@ describe('AdService', () => {
     it('should create an ad with active status', async () => {
       const createData = {
         userId: 'user_1',
-        university: 'University of Tehran',
+        universityId: 'uni_1',
         courseTitle: 'Calculus II',
         pricePerHour: 500000,
         deliveryMode: 'online',
       };
+      mockPrismaService.university.findUnique.mockResolvedValue({
+        id: 'uni_1',
+        isActive: true,
+      });
       const createdAd = { id: 'ad_1', ...createData, status: 'active' };
       mockPrismaService.ad.create.mockResolvedValue(createdAd);
 
@@ -85,10 +92,32 @@ describe('AdService', () => {
       expect(result).toEqual(createdAd);
       expect(mockPrismaService.ad.create).toHaveBeenCalledWith({
         data: {
-          ...createData,
+          userId: 'user_1',
+          universityId: 'uni_1',
+          courseTitle: 'Calculus II',
+          pricePerHour: 500000,
+          deliveryMode: 'online',
           status: 'active',
         },
       });
+    });
+
+    it('rejects ads with a missing or inactive university', async () => {
+      mockPrismaService.university.findUnique.mockResolvedValue({
+        id: 'uni_1',
+        isActive: false,
+      });
+
+      await expect(
+        service.create({
+          userId: 'user_1',
+          universityId: 'uni_1',
+          courseTitle: 'Calculus II',
+          pricePerHour: 500000,
+          deliveryMode: 'online',
+        }),
+      ).rejects.toThrow('An approved university is required');
+      expect(mockPrismaService.ad.create).not.toHaveBeenCalled();
     });
   });
 

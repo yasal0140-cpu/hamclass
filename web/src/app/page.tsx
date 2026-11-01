@@ -32,13 +32,20 @@ export default function Home() {
             </Link>
 
             <Link 
-              href "/ad/create" 
+              href="/ad/create"
               className="group rounded-lg bg-secondary text-secondary-foreground p-4 hover:opacity-90 transition-opacity"
             >
               <h3 className="text-lg font-medium mb-1">Post an Ad</h3>
               <p className="text-sm text-muted-foreground">Share your expertise</p>
             </Link>
           </div>
+
+          <Link
+            href="/profile/settings"
+            className="inline-flex text-sm text-primary hover:underline"
+          >
+            Edit profile settings
+          </Link>
 
           <div className="mt-6 pt-6 border-t">
             <h3 className="text-base font-medium">Features</h3>

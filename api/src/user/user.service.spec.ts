@@ -1,6 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import UserService from './user.service';
-import PrismaService from '../prisma/prisma.service';
+import { PrismaService } from '../prisma/prisma.service';
 import EmailVerificationService from '../email-verification/email-verification.service';
 import * as bcrypt from 'bcrypt';
 import { ConfigService } from '@nestjs/config';
@@ -16,6 +16,7 @@ const mockPrismaService = {
     findFirst: jest.fn(),
     create: jest.fn(),
   },
+  university: { findUnique: jest.fn() },
   emailVerification: {
     updateMany: jest.fn(),
     create: jest.fn(),
@@ -77,7 +78,8 @@ describe('UserService', () => {
           name: 'Test User',
           email: 'test@example.com',
           username: 'testuser',
-          university: 'University of Tehran',
+          university: null,
+          universityId: undefined,
           major: undefined,
           biography: undefined,
           passwordHash: 'hashed_password',
@@ -97,6 +99,45 @@ describe('UserService', () => {
       });
 
       await expect(service.create(createDto)).rejects.toThrow(BadRequestException);
+    });
+
+    it('requires an active university ID when one is supplied', async () => {
+      mockPrismaService.user.findFirst.mockResolvedValue(null);
+      mockPrismaService.university.findUnique.mockResolvedValue({
+        id: 'uni-1',
+        name: 'University of Tehran',
+        isActive: false,
+      });
+
+      await expect(
+        service.create({ ...createDto, universityId: 'uni-1' }),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockPrismaService.user.create).not.toHaveBeenCalled();
+    });
+
+    it('stores the selected university ID and canonical name', async () => {
+      mockPrismaService.user.findFirst.mockResolvedValue(null);
+      mockPrismaService.university.findUnique.mockResolvedValue({
+        id: 'uni-1',
+        name: 'University of Tehran',
+        isActive: true,
+      });
+      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed_password');
+      mockPrismaService.user.create.mockResolvedValue({
+        id: 'user_1',
+        email: createDto.email,
+        passwordHash: 'hashed_password',
+      });
+      mockEmailVerificationService.createVerificationRecord.mockResolvedValue({});
+
+      await service.create({ ...createDto, universityId: 'uni-1' });
+
+      expect(mockPrismaService.user.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          university: 'University of Tehran',
+          universityId: 'uni-1',
+        }),
+      });
     });
   });
 

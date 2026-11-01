@@ -1,4 +1,4 @@
-﻿-- Create extensions
+-- PostgreSQL extensions used by the initial schema.
 CREATE EXTENSION IF NOT EXISTS citext;
 CREATE EXTENSION IF NOT EXISTS pgcrypto;
 
@@ -208,3 +208,18 @@ CREATE INDEX idx_session_userid ON "Session"(userId);
 CREATE INDEX idx_session_token ON "Session"(token);
 CREATE INDEX idx_passwordreset_userid ON "PasswordReset"(userId);
 CREATE INDEX idx_passwordreset_token ON "PasswordReset"(token);
+
+-- Create AuditLog table for audit trail
+CREATE TABLE "AuditLog" (
+  id        UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  userId    UUID NOT NULL REFERENCES "User"(id),
+  action    VARCHAR(100) NOT NULL,
+  targetType VARCHAR(100),
+  targetId   UUID,
+  details   TEXT,
+  createdAt TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX idx_auditlog_userid ON "AuditLog"(userId);
+CREATE INDEX idx_auditlog_createdat ON "AuditLog"(createdAt);
+CREATE INDEX idx_auditlog_target ON "AuditLog"(targetType, targetId);

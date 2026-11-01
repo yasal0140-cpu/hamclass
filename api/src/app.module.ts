@@ -10,6 +10,9 @@ import ResourceModule from './resource/resource.module';
 import NotificationModule from './notification/notification.module';
 import EmailVerificationModule from './email-verification/email-verification.module';
 import AdminModule from './admin/admin.module';
+import ProfileModule from './profile/profile.module';
+import UniversityModule from './university/university.module';
+import CourseModule from './course/course.module';
 
 @Module({
   imports: [
@@ -24,6 +27,9 @@ import AdminModule from './admin/admin.module';
     NotificationModule,
     EmailVerificationModule,
     AdminModule,
+    ProfileModule,
+    UniversityModule,
+    CourseModule,
   ],
 })
 export class AppModule {}

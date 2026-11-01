@@ -1,19 +1,25 @@
-import { IsEmail, IsString, MinLength, IsOptional } from 'class-validator';
+import {
+  IsEmail,
+  IsString,
+  MinLength,
+  IsOptional,
+  IsUUID,
+} from 'class-validator';
 
 export class CreateUserDto {
   @IsString()
-  name: string;
+  name!: string;
 
   @IsEmail()
-  email: string;
+  email!: string;
 
   @IsString()
   @MinLength(3)
-  username: string;
+  username!: string;
 
   @IsOptional()
-  @IsString()
-  university?: string;
+  @IsUUID()
+  universityId?: string;
 
   @IsOptional()
   @IsString()
@@ -25,5 +31,5 @@ export class CreateUserDto {
 
   @IsString()
   @MinLength(6)
-  password: string;
+  password!: string;
 }

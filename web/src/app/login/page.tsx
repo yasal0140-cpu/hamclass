@@ -1,8 +1,15 @@
+'use client';
+
 import Link from 'next/link';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useRouter } from 'next/navigation';
+
+type LoginForm = {
+  email: string;
+  password: string;
+};
 
 const loginSchema = z.object({
   email: z.string().email('Invalid email address'),
@@ -11,7 +18,8 @@ const loginSchema = z.object({
 
 export default function LoginPage() {
   const router = useRouter();
-  const { register, handleSubmit, formState: { errors } } = useForm();
+  const { register, handleSubmit, formState: { errors } } =
+    useForm<LoginForm>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 

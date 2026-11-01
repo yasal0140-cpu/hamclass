@@ -5,13 +5,12 @@ import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export default class JwtStrategy extends PassportStrategy(Strategy) {
-  constructor(prisma: PrismaService) {
+  constructor(private readonly prisma: PrismaService) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       secretOrKey: process.env.JWT_SECRET || 'default-secret-key',
     });
-    this.prisma = prisma;
   }
 
   async validate(payload: { sub: string; email: string }) {

@@ -1,3 +1,5 @@
+'use client';
+
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
@@ -136,6 +138,7 @@ export default function BookingPage() {
   };
 
   const pricePerHour = ad?.pricePerHour || 500000;
+  return (
     <main className="min-h-screen bg-background p-4">
       <div className="max-w-3xl mx-auto">
         <nav className="mb-6">

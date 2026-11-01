@@ -1,0 +1,63 @@
+import {
+  Controller,
+  Get,
+  Post,
+  Body,
+  Param,
+  UseGuards,
+  Request,
+  Query,
+} from '@nestjs/common';
+import UniversityService from './university.service';
+import { CreateUniversityDto, SuggestUniversityDto } from './dto/create-university.dto';
+import { AuthGuard } from '../auth/auth.guard';
+import { AdminGuard } from '../auth/admin.guard';
+
+@Controller('api/universities')
+export default class UniversityController {
+  constructor(private universityService: UniversityService) {}
+
+  @Get()
+  async listUniversities(@Query('search') search?: string) {
+    return this.universityService.listUniversities(search);
+  }
+
+  @Get('suggestions')
+  @UseGuards(AuthGuard, AdminGuard)
+  async listSuggestions() {
+    return this.universityService.listSuggestions();
+  }
+
+  @Get(':id')
+  async getUniversity(@Param('id') id: string) {
+    return this.universityService.getUniversity(id);
+  }
+
+  @Post()
+  @UseGuards(AuthGuard, AdminGuard)
+  async createUniversity(@Body() dto: CreateUniversityDto, @Request() req: any) {
+    return this.universityService.createUniversity(dto, req.user.id);
+  }
+
+  @Post('suggest')
+  @UseGuards(AuthGuard)
+  async suggestUniversity(@Body() dto: SuggestUniversityDto, @Request() req: any) {
+    return this.universityService.suggestUniversity(dto, req.user.id);
+  }
+
+  @Post('suggestions/:id/approve')
+  @UseGuards(AuthGuard, AdminGuard)
+  async approveSuggestion(@Param('id') id: string, @Request() req: any) {
+    return this.universityService.approveSuggestion(id, req.user.id);
+  }
+
+  @Post('suggestions/:id/reject')
+  @UseGuards(AuthGuard, AdminGuard)
+  async rejectUniversity(
+    @Param('id') id: string,
+    @Body() body: { reason: string },
+    @Request() req: any,
+  ) {
+    return this.universityService.rejectSuggestion(id, req.user.id, body.reason);
+  }
+}

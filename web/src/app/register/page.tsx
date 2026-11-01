@@ -1,34 +1,56 @@
+'use client';
+
 import Link from 'next/link';
 import { useState } from 'react';
-import { useForm } from 'react-hook-form';
+import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useRouter } from 'next/navigation';
+import UniversityPicker from '../../components/UniversityPicker';
+
+type RegistrationForm = {
+  name: string;
+  email: string;
+  username: string;
+  password: string;
+  universityId?: string;
+  major?: string;
+  biography?: string;
+};
 
 const registerSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters'),
   email: z.string().email('Invalid email address'),
   username: z.string().min(3, 'Username must be at least 3 characters'),
   password: z.string().min(6, 'Password must be at least 6 characters'),
-  university: z.string().min(1, 'University is required'),
+  universityId: z.string().uuid().optional().or(z.literal('')),
   major: z.string().optional(),
   biography: z.string().max(500, 'Biography must be under 500 characters').optional(),
 });
 
 export default function RegisterPage() {
   const router = useRouter();
-  const { register, handleSubmit, formState: { errors } } = useForm();
+  const {
+    control,
+    register,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<RegistrationForm>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const onSubmit = async (data: any) => {
+  const onSubmit = async (data: RegistrationForm) => {
     setLoading(true);
     setError(null);
     try {
+      const validated = registerSchema.parse(data);
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
       const response = await fetch(`${apiUrl}/api/users/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+        body: JSON.stringify({
+          ...validated,
+          universityId: validated.universityId || undefined,
+        }),
       });
 
       const result = await response.json();
@@ -129,17 +151,18 @@ export default function RegisterPage() {
 
             <div>
               <label className="block text-sm font-medium mb-1">University</label>
-              <select
-                {...register('university')}
-                className="w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary border-border"
-              >
-                <option value="University of Tehran">University of Tehran</option>
-                <option value="Amirkabir University of Technology">Amirkabir University of Technology</option>
-                <option value="Sharif University of Technology">Sharif University of Technology</option>
-              </select>
-              {errors.university && (
-                <p className="text-xs text-red-500 mt-1">{errors.university.message}</p>
-              )}
+              <Controller
+                name="universityId"
+                control={control}
+                render={({ field }) => (
+                  <UniversityPicker
+                    id="universityId"
+                    label="University (optional)"
+                    value={field.value || ''}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
             </div>
 
             <div>
@@ -156,7 +179,7 @@ export default function RegisterPage() {
               <label className="block text-sm font-medium mb-1">Biography (optional, max 500 chars)</label>
               <textarea
                 {...register('biography')}
-                rows="3"
+                rows={3}
                 placeholder="Tell us about yourself..."
                 className="w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary border-border"
               />

@@ -1,143 +1,146 @@
+'use client';
+
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
 
+type PublicProfile = {
+  id: string;
+  name: string | null;
+  username: string;
+  university: string | null;
+  major: string | null;
+  biography: string | null;
+  activeAds: {
+    id: string;
+    courseTitle: string;
+    pricePerHour: number;
+    deliveryMode: string;
+  }[];
+  reviews: {
+    id: string;
+    rating: number;
+    comment: string | null;
+    createdAt: string;
+  }[];
+  averageRating: number;
+  reviewCount: number;
+};
+
 export default function ProfilePage({ params }: { params: { id: string } }) {
-  const [user, setUser] = useState<any>(null);
-  const [ads, setAds] = useState<any[]>([]);
-  const [reviews, setReviews] = useState<any[]>([]);
+  const [profile, setProfile] = useState<PublicProfile | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-    const fetchProfile = async () => {
-      try {
-        const [userRes, adsRes, reviewsRes] = await Promise.all([
-          fetch(`${apiUrl}/api/users/${params.id}`),
-          fetch(`${apiUrl}/api/ads/my?userId=${params.id}`),
-          fetch(`${apiUrl}/api/reviews/my/${params.id}`),
-        ]);
+    const apiUrl =
+      process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const controller = new AbortController();
 
-        if (userRes.ok) setUser(await userRes.json());
-        if (adsRes.ok) setAds(await adsRes.json());
-        if (reviewsRes.ok) setReviews(await reviewsRes.json());
-      } catch (err) {
-        setError('Failed to load profile');
-      } finally {
-        setLoading(false);
-      }
-    };
+    fetch(`${apiUrl}/api/profile/${encodeURIComponent(params.id)}`, {
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Profile not found');
+        setProfile((await response.json()) as PublicProfile);
+      })
+      .catch((requestError: unknown) => {
+        if (!controller.signal.aborted) {
+          setError(
+            requestError instanceof Error
+              ? requestError.message
+              : 'Unable to load this profile',
+          );
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
 
-    fetchProfile();
+    return () => controller.abort();
   }, [params.id]);
 
   if (loading) {
     return (
-      <main className="min-h-screen bg-background p-4 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+      <main className="flex min-h-screen items-center justify-center">
+        <p role="status">Loading profile…</p>
       </main>
     );
   }
 
-  if (error || !user) {
+  if (error || !profile) {
     return (
-      <main className="min-h-screen bg-background p-4">
-        <div className="max-w-md mx-auto text-center">
+      <main className="min-h-screen p-4">
+        <div className="mx-auto max-w-md text-center">
           <h1 className="text-2xl font-bold">{error || 'Profile not found'}</h1>
-          <Link href="/" className="text-primary hover:underline">Back to Home</Link>
+          <Link href="/" className="text-primary hover:underline">
+            Back to Home
+          </Link>
         </div>
       </main>
     );
   }
 
-  const avgRating = reviews.length > 0
-    ? (reviews.reduce((sum, r) => sum + r.rating, 0) / reviews.length).toFixed(1)
-    : 'N/A';
-
   return (
     <main className="min-h-screen bg-background p-4">
-      <div className="max-w-3xl mx-auto">
+      <div className="mx-auto max-w-3xl">
         <nav className="mb-6">
           <Link href="/" className="text-muted-foreground hover:text-primary">
-            ← Back to Home
+            Back to Home
           </Link>
         </nav>
 
         <section className="mb-8">
-          <div className="flex flex-col md:flex-row gap-6 items-start">
-            <div className="flex-shrink-0">
-              <div className="w-24 h-24 rounded-full bg-primary-100 flex items-center justify-center text-primary font-bold text-4xl mb-4">
-                {user.name?.charAt(0) || 'U'}
-              </div>
-              <h1 className="text-2xl font-bold">{user.name}</h1>
-              <p className="text-muted-foreground">@{user.username}</p>
-              {user.university && (
-                <p className="text-sm text-muted-foreground">{user.university}</p>
-              )}
-              {user.major && (
-                <p className="text-sm text-muted-foreground">{user.major}</p>
-              )}
-            </div>
-
-            <div className="flex-1">
-              {user.biography && (
-                <div className="mb-4">
-                  <h3 className="text-sm font-medium mb-2">About</h3>
-                  <p className="text-muted-foreground">{user.biography}</p>
-                </div>
-              )}
-              <div className="grid grid-cols-3 gap-4 text-center">
-                <div>
-                  <p className="text-lg font-bold">{avgRating}</p>
-                  <p className="text-xs text-muted-foreground">Avg Rating</p>
-                </div>
-                <div>
-                  <p className="text-lg font-bold">{reviews.length}</p>
-                  <p className="text-xs text-muted-foreground">Reviews</p>
-                </div>
-                <div>
-                  <p className="text-lg font-bold">{ads.length}</p>
-                  <p className="text-xs text-muted-foreground">Active Ads</p>
-                </div>
-              </div>
-            </div>
+          <h1 className="text-2xl font-bold">{profile.name || profile.username}</h1>
+          <p className="text-muted-foreground">@{profile.username}</p>
+          {profile.university && (
+            <p className="text-sm text-muted-foreground">{profile.university}</p>
+          )}
+          {profile.major && (
+            <p className="text-sm text-muted-foreground">{profile.major}</p>
+          )}
+          {profile.biography && <p className="mt-4">{profile.biography}</p>}
+          <div className="mt-4 flex gap-6 text-sm">
+            <p>
+              <strong>{profile.averageRating || '—'}</strong> average rating
+            </p>
+            <p>
+              <strong>{profile.reviewCount}</strong> reviews
+            </p>
+            <p>
+              <strong>{profile.activeAds.length}</strong> active ads
+            </p>
           </div>
         </section>
 
-        {ads.length > 0 && (
+        {profile.activeAds.length > 0 && (
           <section className="mb-8">
-            <h2 className="text-xl font-bold mb-4">My Ads</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-              {ads.map((ad) => (
-                <div key={ad.id} className="rounded-lg border p-4">
-                  <h3 className="text-lg font-medium">{ad.courseTitle}</h3>
-                  <p className="text-sm text-muted-foreground">{ad.university}</p>
-                  <p className="text-lg font-bold mt-2">
-                    {Math.round(ad.pricePerHour / 10)} تومان / hour
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1">
+            <h2 className="mb-4 text-xl font-bold">Tutoring ads</h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              {profile.activeAds.map((ad) => (
+                <article key={ad.id} className="rounded-lg border p-4">
+                  <h3 className="font-medium">{ad.courseTitle}</h3>
+                  <p>{Math.round(ad.pricePerHour / 10)} toman / hour</p>
+                  <p className="text-sm text-muted-foreground">
                     {ad.deliveryMode.replace('_', ' ')}
                   </p>
-                </div>
+                </article>
               ))}
             </div>
           </section>
         )}
 
-        {reviews.length > 0 && (
+        {profile.reviews.length > 0 && (
           <section>
-            <h2 className="text-xl font-bold mb-4">Reviews</h2>
+            <h2 className="mb-4 text-xl font-bold">Reviews</h2>
             <div className="space-y-4">
-              {reviews.map((review) => (
-                <div key={review.id} className="rounded-lg border p-4">
-                  <div className="flex justify-between items-start mb-2">
-                    <span className="font-medium">Learner</span>
-                    <div className="text-yellow-500">
-                      {'★'.repeat(review.rating)}{'☆'.repeat(5 - review.rating)}
-                    </div>
-                  </div>
-                  {review.comment && <p className="text-sm">{review.comment}</p>}
-                </div>
+              {profile.reviews.map((review) => (
+                <article key={review.id} className="rounded-lg border p-4">
+                  <p aria-label={`${review.rating} out of 5 stars`}>
+                    {'★'.repeat(review.rating)}
+                    {'☆'.repeat(5 - review.rating)}
+                  </p>
+                  {review.comment && <p className="mt-2">{review.comment}</p>}
+                </article>
               ))}
             </div>
           </section>

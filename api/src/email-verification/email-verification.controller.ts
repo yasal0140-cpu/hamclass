@@ -1,5 +1,5 @@
 import { Controller, Post, Get, Query, UseGuards, Request } from '@nestjs/common';
-import { EmailVerificationService } from './email-verification.service';
+import EmailVerificationService from './email-verification.service';
 import { AuthGuard } from '../auth/auth.guard';
 
 @Controller('api/email-verification')

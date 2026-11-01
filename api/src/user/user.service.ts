@@ -3,7 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { v4 as uuidv4 } from 'uuid';
 import * as bcrypt from 'bcrypt';
 import { ConfigService } from '@nestjs/config';
-import { EmailVerificationService } from '../email-verification/email-verification.service';
+import EmailVerificationService from '../email-verification/email-verification.service';
 
 @Injectable()
 export default class UserService {
@@ -29,18 +29,32 @@ export default class UserService {
     name: string;
     email: string;
     username: string;
-    university?: string;
+    universityId?: string;
     major?: string;
     biography?: string;
     password: string;
   }) {
     // Check if user already exists
+    const email = data.email.trim().toLocaleLowerCase('en-US');
+    const username = data.username.trim().toLocaleLowerCase('en-US');
     const existing = await this.prisma.user.findFirst({
-      where: { OR: [{ email: data.email }, { username: data.username }] },
+      where: { OR: [{ email }, { username }] },
     });
 
     if (existing) {
       throw new BadRequestException('Email or username already exists');
+    }
+
+    let universityName: string | null = null;
+    if (data.universityId) {
+      const university = await this.prisma.university.findUnique({
+        where: { id: data.universityId },
+        select: { name: true, isActive: true },
+      });
+      if (!university || !university.isActive) {
+        throw new BadRequestException('Choose an approved university');
+      }
+      universityName = university.name;
     }
 
     // Hash password
@@ -49,10 +63,11 @@ export default class UserService {
     const user = await this.prisma.user.create({
       data: {
         id: uuidv4(),
-        name: data.name,
-        email: data.email,
-        username: data.username,
-        university: data.university || 'University of Tehran',
+        name: data.name.trim(),
+        email,
+        username,
+        university: universityName,
+        universityId: data.universityId,
         major: data.major,
         biography: data.biography,
         passwordHash: hashedPassword,

@@ -1,5 +1,15 @@
-import { Controller, Post, Body, Get, Param, UseGuards, Request } from '@nestjs/common';
-import { AdService } from './ad.service';
+import {
+  Controller,
+  Post,
+  Body,
+  Get,
+  Param,
+  UseGuards,
+  Request,
+  Patch,
+  Delete,
+} from '@nestjs/common';
+import AdService from './ad.service';
 import { CreateAdDto } from './dto/create-ad.dto';
 import { AuthGuard } from '../auth/auth.guard';
 
@@ -12,7 +22,7 @@ export default class AdController {
   async create(@Body() dto: CreateAdDto, @Request() req: any) {
     return this.adService.create({
       userId: req.user.id,
-      university: dto.university,
+      universityId: dto.universityId,
       courseTitle: dto.courseTitle,
       pricePerHour: dto.pricePerHour,
       deliveryMode: dto.deliveryMode,

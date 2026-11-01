@@ -31,15 +31,23 @@ export default class AdService {
 
   async create(data: {
     userId: string;
-    university: string;
+    universityId: string;
     courseTitle: string;
     pricePerHour: number;
     deliveryMode: string;
   }) {
-    const ad = await this.prisma.ad.create({
+    const university = await this.prisma.university.findUnique({
+      where: { id: data.universityId },
+      select: { id: true, isActive: true },
+    });
+    if (!university || !university.isActive) {
+      throw new BadRequestException('An approved university is required');
+    }
+
+    return this.prisma.ad.create({
       data: {
         userId: data.userId,
-        university: data.university,
+        universityId: university.id,
         courseTitle: data.courseTitle,
         pricePerHour: data.pricePerHour,
         deliveryMode: data.deliveryMode,
@@ -47,7 +55,6 @@ export default class AdService {
       },
     });
 
-    return ad;
   }
 
   async update(adId: string, data: {

@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { JwtModule } from '@nestjs/jwt';
 import UserController from './user.controller';
 import UserService from './user.service';
-import PrismaService from '../prisma/prisma.service';
+import { PrismaService } from '../prisma/prisma.service';
 import JwtStrategy from '../auth/jwt.strategy';
 import EmailVerificationModule from '../email-verification/email-verification.module';
 
