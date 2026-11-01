@@ -230,7 +230,7 @@ Validation note: API tests, Prisma schema validation, and the Next.js production
 
 - [ ] Enforce TLS, secure headers, appropriate CSP, clickjacking/MIME-sniffing defenses, CSRF protection, and origin validation for cookie-authenticated state changes.
 - [ ] Use parameterized queries/ORM, server schema validation, output escaping/sanitization, service-level authorization, and rate limits for auth, search, upload, payments, reports, and downloads.
-- [ ] Rotate/isolate secrets, scan source/images, restrict log access, and use least-privilege production infrastructure.
+- [ ] Rotate/isolate secrets, scan source/images, restrict log access, and use least-privilege production infrastructure. — PARTIAL: API JWT signing/verification now requires an explicitly configured random secret of at least 32 characters; no built-in fallback remains. `api/.env` is removed from current Git tracking and ignored, but any credentials committed in its history must be rotated. Per-environment secret-manager isolation, rotation, and source/image scanning are still open.
 - [ ] Validate MIME/magic bytes/dimensions/filenames, scan every upload, keep files out of web root, and prevent unsafe SVG/HTML/script execution.
 - [ ] Publish privacy notice, data inventory, access matrix, processor list, retention schedule, and request log. Minimize public data and encrypt sensitive personal/payout fields appropriately.
 - [ ] Define SLOs, readiness/liveness checks, dead-letter queues, retry/backoff/idempotency, incident communication, RPO/RTO, and protected append-only finance audit logs.

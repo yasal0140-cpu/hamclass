@@ -5,6 +5,7 @@ import UserService from './user.service';
 import { PrismaService } from '../prisma/prisma.service';
 import JwtStrategy from '../auth/jwt.strategy';
 import EmailVerificationModule from '../email-verification/email-verification.module';
+import { getRequiredJwtSecret } from '../config/jwt-secret';
 
 @Module({
   controllers: [UserController],
@@ -12,7 +13,7 @@ import EmailVerificationModule from '../email-verification/email-verification.mo
   exports: [UserService],
   imports: [
     JwtModule.register({
-      secret: process.env.JWT_SECRET || 'default-jwt-secret',
+      secret: getRequiredJwtSecret(process.env.JWT_SECRET),
       signOptions: { expiresIn: process.env.JWT_EXPIRATION || '1d' },
     }),
     EmailVerificationModule,

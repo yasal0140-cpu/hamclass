@@ -109,6 +109,18 @@ The gateway decision depends on the target market and must support split payment
 | Secrets | Platform secret manager | Never stored in the repository |
 | DNS and edge | Cloudflare or the hosting provider's CDN | TLS, caching, basic DDoS protection |
 
+### Local API secret setup
+
+The API requires `JWT_SECRET` and does not provide a built-in fallback. Set it in the local, Git-ignored `api/.env` file or the deployment secret manager. Generate a fresh value for each environment with:
+
+```powershell
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
+
+Use a value of at least 32 characters; do not reuse development secrets in staging or production. The API fails during startup when the value is missing, too short, or padded with whitespace. Never commit `.env` files or paste secrets into logs, issues, or chat.
+
+Validate secret rules with `pnpm --filter api exec jest --runInBand src/config/jwt-secret.spec.ts`. Missing, short, and whitespace-padded values must fail; a value at the minimum length must pass. If startup reports an invalid `JWT_SECRET`, generate a fresh value and update only the local ignored file or deployment secret manager.
+
 # 9. Observability and Security Tooling
 
 | Item | Choice |
