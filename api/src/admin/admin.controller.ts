@@ -1,9 +1,10 @@
 import { Controller, Post, Body, Get, Param, UseGuards } from '@nestjs/common';
-import { AdminService } from './admin.service';
+import AdminService from './admin.service';
 import { AuthGuard } from '../auth/auth.guard';
+import { AdminGuard } from '../auth/admin.guard';
 
 @Controller('api/admin')
-@UseGuards(AuthGuard)
+@UseGuards(AuthGuard, AdminGuard)
 export default class AdminController {
   constructor(private adminService: AdminService) {}
 
@@ -45,5 +46,10 @@ export default class AdminController {
   @Get('payments')
   async getAllPayments() {
     return this.adminService.getAllPayments();
+  }
+
+  @Get('metrics/pilot')
+  async getPilotMetrics() {
+    return this.adminService.getPilotMetrics();
   }
 }

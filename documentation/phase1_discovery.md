@@ -44,7 +44,7 @@ Use this as a decision record, not as a pre-filled product claim:
 
 ## Analytics event contract (draft; not approved for collection)
 
-The shared Zod contract is in `packages/shared/src/analytics-events.ts`. It accepts a fixed event vocabulary, UTC timestamps, and a few bounded categorical dimensions. It rejects arbitrary fields including email, password, token, user ID, free-text search, session URL, and payment amount. The typed metric catalogue and safe aggregate-rate helper are in `packages/shared/src/analytics-metrics.ts`. These are definition/validation helpers only: no event ingestion, identity linkage, storage, dashboard, consent, or retention policy is enabled.
+The shared Zod contract is in `packages/shared/src/analytics-events.ts`. It accepts a fixed event vocabulary, UTC timestamps, and a few bounded categorical dimensions. It rejects arbitrary fields including email, password, token, user ID, free-text search, session URL, and payment amount. The typed metric catalogue and safe aggregate-rate helper are in `packages/shared/src/analytics-metrics.ts`. These are definition/validation helpers only: no event ingestion, identity linkage, storage, dashboard UI, consent, or retention policy is enabled.
 
 The fixed event names cover signup/verification/profile, ad publication and discovery, booking/payment/release/review, and resource listing/purchase/delivery. The initial schema intentionally has no user/session/ad identifier. Consequently it cannot reliably measure cross-event conversion (for example ad-view-to-request conversion) until privacy review approves an appropriate minimized linkage design. Do not bypass this limitation by adding identifiers ad hoc.
 
@@ -60,12 +60,18 @@ Draft metric definitions in `packages/shared/src/analytics-metrics.ts` (approve 
 
 `calculateRate` validates safe non-negative integer counts, rejects numerator > denominator, returns `null` for a zero denominator, and does not impose a display-rounding policy. Metric baselines, targets, owners, cohort rules, and publication remain undecided.
 
+### Provisional aggregate API preview
+
+`GET /api/admin/metrics/pilot` is protected by both the JWT authentication guard and the admin-role guard. It returns aggregate-only values for active ads, current-month class payments in `held`/`released` status with and without a linked review, and all current-month payments in those statuses. The month is calculated in UTC and the response labels itself `provisional`. It does not expose row identifiers or personal/payment details; ad-view conversion and ad-posting time remain explicitly blocked with `null` values pending privacy review.
+
+This endpoint is a code/test milestone, not an approved dashboard or dependable finance report. The current payment model does not independently reconcile provider events, historical daily snapshots are absent, and product owners still need to approve cohort definitions, baselines, targets, reporting cadence, and metric access. Do not use these numbers to trigger financial operations or claim business outcomes.
+
 ## Phase 1 test and debugging plan
 
-Automated schema and metric tests are in `api/src/analytics/analytics-events.spec.ts` and `api/src/analytics/analytics-metrics.spec.ts`. The focused suites pass **18 tests across 2 suites**; the complete API suite passes **80 tests across 10 suites**. Run:
+Automated schema, metric, guard, and aggregate-preview tests are in `api/src/analytics/analytics-events.spec.ts`, `api/src/analytics/analytics-metrics.spec.ts`, `api/src/auth/admin.guard.spec.ts`, and `api/src/admin/admin.service.spec.ts`. Run:
 
 ```powershell
-pnpm --filter api exec jest --runInBand src/analytics/analytics-events.spec.ts src/analytics/analytics-metrics.spec.ts
+pnpm --filter api exec jest --runInBand src/analytics/analytics-events.spec.ts src/analytics/analytics-metrics.spec.ts src/auth/admin.guard.spec.ts src/admin/admin.service.spec.ts
 pnpm --filter api test
 pnpm --filter shared build
 ```
@@ -78,6 +84,8 @@ Expected cases:
 4. Adding email, password, token, user/account ID, free-text query, payment amount, session URL, or any unrecognized key causes strict validation failure.
 5. Verify metric IDs are unique, all five PRD metrics exist, and metrics requiring event linkage stay marked blocked.
 6. Verify rate helper behavior for valid counts, zero denominators, fractional/negative/unsafe counts, and numerator greater than denominator.
-7. Before any ingestion is added, obtain privacy review for purpose, identity/linkage model, consent, retention, deletion, role access, and dashboard aggregation. Validate the approved design with privacy counsel and the product owner; do not infer approval from unit tests.
+7. Verify the pilot preview uses current-month UTC boundaries, emits aggregate values only, leaves privacy-dependent metrics blocked, and returns a null rate for an empty denominator.
+8. Verify non-admin requests are rejected and database errors do not produce partial/success-shaped metrics.
+9. Before any ingestion is added, obtain privacy review for purpose, identity/linkage model, consent, retention, deletion, role access, and dashboard aggregation. Validate the approved design with privacy counsel and the product owner; do not infer approval from unit tests.
 
-For failures, inspect the Zod issue path and event name, then compare the payload to the allowlisted schema. Never log the rejected payload because it may contain the sensitive field the schema is designed to block. Test results establish shape validation only; they do not prove lawful collection, anonymization, or production readiness.
+For API metric failures, inspect the returned status/period and the Prisma count filters; do not log or return underlying payment records. For authorization failures, confirm the JWT strategy populated the request role and that both guards are active on the admin controller. For event validation failures, inspect the Zod issue path and event name, then compare the payload to the allowlisted schema. Never log the rejected payload because it may contain the sensitive field the schema is designed to block. Test results establish shape validation only; they do not prove lawful collection, anonymization, provider reconciliation, or production readiness.

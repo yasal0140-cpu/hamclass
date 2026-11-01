@@ -1,5 +1,10 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { calculateRate } from '../../../packages/shared/src/analytics-metrics';
 
 @Injectable()
 export default class AdminService {
@@ -88,5 +93,85 @@ export default class AdminService {
       },
       orderBy: { createdAt: 'desc' },
     });
+  }
+
+  async getPilotMetrics(now = new Date()) {
+    const periodStart = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
+    );
+    const periodEnd = now;
+    const period = {
+      createdAt: { gte: periodStart, lt: periodEnd },
+    };
+
+    const [
+      activeAds,
+      paidClassPayments,
+      ratedPaidClassPayments,
+      successfulTransactions,
+    ] = await Promise.all([
+      this.prisma.ad.count({ where: { status: 'active' } }),
+      this.prisma.payment.count({
+        where: {
+          ...period,
+          type: 'class',
+          status: { in: ['held', 'released'] },
+        },
+      }),
+      this.prisma.payment.count({
+        where: {
+          ...period,
+          type: 'class',
+          status: { in: ['held', 'released'] },
+          booking: { is: { review: { isNot: null } } },
+        },
+      }),
+      this.prisma.payment.count({
+        where: {
+          ...period,
+          status: { in: ['held', 'released'] },
+        },
+      }),
+    ]);
+
+    return {
+      status: 'provisional',
+      period: {
+        start: periodStart.toISOString(),
+        end: periodEnd.toISOString(),
+        timezone: 'UTC',
+      },
+      metrics: {
+        activeTutoringAds: {
+          value: activeAds,
+          definition: 'Current count of ads whose status is active.',
+        },
+        paidClassesRated: {
+          numerator: ratedPaidClassPayments,
+          denominator: paidClassPayments,
+          rate: calculateRate(ratedPaidClassPayments, paidClassPayments),
+          definition:
+            'Current-month held/released class payments with a linked review divided by held/released class payments.',
+        },
+        successfulTransactions: {
+          value: successfulTransactions,
+          definition:
+            'Current-month payments currently in held or released status.',
+        },
+        adViewToRequestConversion: {
+          value: null,
+          status: 'blocked_pending_privacy_review',
+        },
+        adPostingTime: {
+          value: null,
+          status: 'blocked_pending_privacy_review',
+        },
+      },
+      limitations: [
+        'Payment statuses are not independently provider-reconciled by this report.',
+        'Counts are current database aggregates, not historical daily snapshots.',
+        'Metric owners, baselines, cohort rules, and privacy approval are pending.',
+      ],
+    };
   }
 }
