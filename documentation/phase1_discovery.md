@@ -44,11 +44,11 @@ Use this as a decision record, not as a pre-filled product claim:
 
 ## Analytics event contract (draft; not approved for collection)
 
-The shared Zod contract is in `packages/shared/src/analytics-events.ts`. It accepts a fixed event vocabulary, UTC timestamps, and a few bounded categorical dimensions. It rejects arbitrary fields including email, password, token, user ID, free-text search, session URL, and payment amount. This is a validation contract only: no event ingestion, identity linkage, storage, dashboard, consent, or retention policy is enabled.
+The shared Zod contract is in `packages/shared/src/analytics-events.ts`. It accepts a fixed event vocabulary, UTC timestamps, and a few bounded categorical dimensions. It rejects arbitrary fields including email, password, token, user ID, free-text search, session URL, and payment amount. The typed metric catalogue and safe aggregate-rate helper are in `packages/shared/src/analytics-metrics.ts`. These are definition/validation helpers only: no event ingestion, identity linkage, storage, dashboard, consent, or retention policy is enabled.
 
 The fixed event names cover signup/verification/profile, ad publication and discovery, booking/payment/release/review, and resource listing/purchase/delivery. The initial schema intentionally has no user/session/ad identifier. Consequently it cannot reliably measure cross-event conversion (for example ad-view-to-request conversion) until privacy review approves an appropriate minimized linkage design. Do not bypass this limitation by adding identifiers ad hoc.
 
-Potential metric definitions to approve:
+Draft metric definitions in `packages/shared/src/analytics-metrics.ts` (approve before use):
 
 | Metric | Proposed calculation | Decision needed |
 |---|---|---|
@@ -58,12 +58,15 @@ Potential metric definitions to approve:
 | Successful transactions | Provider-verified and non-reversed class/resource payments per calendar month | Define reversals, refunds, and resource pilot scope. |
 | Ad-posting time | Time from authenticated start to successful publication | Define start, abandoned drafts, and privacy-safe aggregation. |
 
+`calculateRate` validates safe non-negative integer counts, rejects numerator > denominator, returns `null` for a zero denominator, and does not impose a display-rounding policy. Metric baselines, targets, owners, cohort rules, and publication remain undecided.
+
 ## Phase 1 test and debugging plan
 
-Automated schema tests are in `api/src/analytics/analytics-events.spec.ts`. At this checkpoint, the full API suite passes **72 tests across 9 suites**, and the shared TypeScript package builds successfully. Run:
+Automated schema and metric tests are in `api/src/analytics/analytics-events.spec.ts` and `api/src/analytics/analytics-metrics.spec.ts`. The focused suites pass **18 tests across 2 suites**; the complete API suite passes **80 tests across 10 suites**. Run:
 
 ```powershell
-pnpm --filter api exec jest --runInBand src/analytics/analytics-events.spec.ts
+pnpm --filter api exec jest --runInBand src/analytics/analytics-events.spec.ts src/analytics/analytics-metrics.spec.ts
+pnpm --filter api test
 pnpm --filter shared build
 ```
 
@@ -73,6 +76,8 @@ Expected cases:
 2. Timestamps with offsets or local wall-clock time are rejected; callers must convert to UTC before validation.
 3. Unknown event names and out-of-range dimension values are rejected.
 4. Adding email, password, token, user/account ID, free-text query, payment amount, session URL, or any unrecognized key causes strict validation failure.
-5. Before any ingestion is added, obtain privacy review for purpose, identity/linkage model, consent, retention, deletion, role access, and dashboard aggregation. Validate the approved design with privacy counsel and the product owner; do not infer approval from unit tests.
+5. Verify metric IDs are unique, all five PRD metrics exist, and metrics requiring event linkage stay marked blocked.
+6. Verify rate helper behavior for valid counts, zero denominators, fractional/negative/unsafe counts, and numerator greater than denominator.
+7. Before any ingestion is added, obtain privacy review for purpose, identity/linkage model, consent, retention, deletion, role access, and dashboard aggregation. Validate the approved design with privacy counsel and the product owner; do not infer approval from unit tests.
 
 For failures, inspect the Zod issue path and event name, then compare the payload to the allowlisted schema. Never log the rejected payload because it may contain the sensitive field the schema is designed to block. Test results establish shape validation only; they do not prove lawful collection, anonymization, or production readiness.
