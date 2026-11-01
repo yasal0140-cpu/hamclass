@@ -1,1 +1,4 @@
-export { normalizeUniversityName, universitySlug } from '../../../packages/shared/src';
+export {
+  normalizeUniversityName,
+  universitySlug,
+} from '../../../packages/shared/src/normalization';
