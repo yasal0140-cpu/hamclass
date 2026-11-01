@@ -17,6 +17,34 @@ Status: **In progress; not launch-ready.** This record separates implemented gro
 
 No interviews, legal determinations, gateway approvals, KYC controls, policy sign-offs, baselines, owners, or staging evidence are claimed in this implementation.
 
+## User-provided status and proposed next actions
+
+Status recorded 2026-11-01 from the product owner:
+
+- The product is intended for Iranian universities, and the instruction is to continue Phase 1.
+- Pilot hypothesis, cohort, recruitment, incentives, launch owner, and staffed support hours remain undecided.
+- At least five tutor and five learner interviews have not yet been conducted.
+- Metric owners, baselines, targets, and reporting cadence remain TBD.
+- Privacy review and retention/deletion decisions have not yet been completed.
+- No legal, tax, merchant, payment-provider, or KYC approval evidence was supplied. The Iran-university context identifies the market; it does not establish legal compliance or provider approval.
+- The product owner asked for risk ownership to be drafted. The functional roles below are recommendations only; a person must be assigned and accept each role before the item is considered owned.
+
+### Proposed functional ownership (not approved assignments)
+
+| Workstream | Proposed accountable role | Immediate next action | Completion evidence |
+|---|---|---|---|
+| Pilot hypothesis, cohort, recruitment, and support | Product/pilot lead | Decide the hypothesis and stop/continue threshold; size and eligibility; recruitment channels and incentive budget; owner and staffed support hours. | Dated approval by the named pilot lead and an operational support plan. |
+| Tutor and learner research | Research lead | Recruit and interview at least five tutors and five learners; obtain consent and summarize findings without personal data. | Interview count, consent process, anonymized themes, and resulting product decisions. |
+| Metric definitions and baselines | Product analytics lead | Define owner, numerator, denominator, cohort, period, baseline, target, cadence, and access for each metric. | Approved metric specification and baseline source; do not treat provisional API counts as validated baselines. |
+| Analytics privacy and retention | Privacy lead with qualified counsel | Review purposes, lawful basis, linkage, consent, access, retention, deletion exceptions, and dashboard audience before any event collection. | Written review, data inventory, approved retention schedule, and recorded decision. |
+| Entity, tax, payment model, and provider | Finance lead with qualified Iran counsel and payment provider | Verify entity/merchant prerequisites and obtain written approval for collection, delayed settlement, refund, and payout flows. | Current documentary approvals and an agreed reconciliation/control procedure. |
+| KYC and suspicious activity | Compliance lead with the provider | Assign verification responsibility; define thresholds, limits, escalation, support identity checks, and record handling. | Approved operating procedure and provider responsibility confirmation. |
+| Policies and consent | Legal/policy owner with product | Review and publish applicable Terms, Privacy, Content, Refund/Dispute, Seller, and Copyright-Takedown policies; version and record acceptance. | Published versions, approval record, and tested consent records. |
+| Content safety and copyright | Trust/safety lead with counsel | Define report intake, evidence preservation, takedown, appeal, and escalation procedures for prohibited content. | Published policy and rehearsed moderation/takedown workflow. |
+| Delivery and incident controls | Engineering/operations lead | Estimate epics and define PR, release, incident, pause, backup, and reconciliation procedures with accountable operators. | Named owners, estimates, approved runbooks, and staging exercise results. |
+
+These are role recommendations, not named owners, legal guidance, or evidence of acceptance. In particular, do not enable real-money flows or analytics event collection based only on this draft.
+
 ## Pilot hypothesis worksheet
 
 Use this as a decision record, not as a pre-filled product claim:
@@ -33,14 +61,14 @@ Use this as a decision record, not as a pre-filled product claim:
 
 | Risk | Existing mitigation / next action | Owner | Status |
 |---|---|---|---|
-| Payment custody, delayed release, refunds, payouts, legal/tax exposure | Obtain written provider and legal approval; prohibit live financial operations until approved and reconciled. | Finance/legal — TBD | Open |
-| Fraud, account abuse, KYC gaps, suspicious activity | Define provider/platform responsibility, limits, escalation, and verified support workflow. | Compliance/support — TBD | Open |
-| Copyright-infringing or illegal resource content | Restrict MVP to original/rights-cleared digital material; define reporting, evidence preservation, takedown SLA, and appeal. | Legal/moderation — TBD | Open |
-| Privacy and retention misuse | Minimize event data; complete data inventory, lawful-purpose review, role access, retention/deletion exceptions, and consent review before telemetry is enabled. | Privacy — TBD | Open |
-| Fake university identity / low trust | Require reviewed university IDs for ads; explain that names are not identity verification; validate trust expectations in interviews. | Product — TBD | Open |
-| Supply-demand imbalance and weak conversion | Pilot at one university; recruit initial tutors and define measurable supply/demand gates after interviews. | Product/growth — TBD | Open |
-| Provider outage or financial mismatch | Require idempotent verification and daily reconciliation before payouts; rehearse pause/escalation runbook in staging. | Engineering/finance — TBD | Open |
-| Support capacity and disputes | Set staffed support hours, cancellation/dispute procedure, queue ownership, and response SLAs before inviting users. | Support — TBD | Open |
+| Payment custody, delayed release, refunds, payouts, legal/tax exposure | Obtain written provider and qualified legal approval; prohibit live financial operations until approved and reconciled. | Proposed: finance lead with qualified counsel; named owner/acceptance pending | Open |
+| Fraud, account abuse, KYC gaps, suspicious activity | Define provider/platform responsibility, limits, escalation, and verified support workflow. | Proposed: compliance lead with provider; named owner/acceptance pending | Open |
+| Copyright-infringing or illegal resource content | Restrict MVP to original/rights-cleared digital material; define reporting, evidence preservation, takedown SLA, and appeal. | Proposed: trust/safety lead with counsel; named owner/acceptance pending | Open |
+| Privacy and retention misuse | Minimize event data; complete data inventory, lawful-purpose review, role access, retention/deletion exceptions, and consent review before telemetry is enabled. | Proposed: privacy lead with qualified counsel; named owner/acceptance pending | Open |
+| Fake university identity / low trust | Require reviewed university IDs for ads; explain that names are not identity verification; validate trust expectations in interviews. | Proposed: product lead; named owner/acceptance pending | Open |
+| Supply-demand imbalance and weak conversion | Recruit an initial tutor cohort and define measurable supply/demand gates only after research. | Proposed: product/growth lead; named owner/acceptance pending | Open |
+| Provider outage or financial mismatch | Require idempotent verification and daily reconciliation before payouts; rehearse pause/escalation runbook in staging. | Proposed: engineering/finance leads; named owners/acceptance pending | Open |
+| Support capacity and disputes | Set staffed support hours, cancellation/dispute procedure, queue ownership, and response SLAs before inviting users. | Proposed: support operations lead; named owner/acceptance pending | Open |
 
 ## Analytics event contract (draft; not approved for collection)
 

@@ -52,17 +52,17 @@ Aligned with `prd.md`. An item is done only after its acceptance check, tests, a
 
 ## 1. Discovery, Compliance, and Planning
 
-- [ ] Define University of Tehran pilot hypothesis, cohort size, recruitment channels, incentives, launch owner, and support hours. — OPEN: decision worksheet added; all product decisions remain TBD.
-- [ ] Interview at least five tutors and five learners; validate course aliases, demand, pricing, availability, trust, and cancellation expectations. — OPEN: interviews have not been conducted; do not use seed accounts as evidence.
-- [ ] Define baselines/owners for active ads, conversion, rating rate, successful transactions, and ad-posting time. Create privacy-reviewed event schema/dashboard. — PARTIAL: strict shared event schema and typed metric catalogue plus a protected aggregate API preview are implemented and tested; conversion and posting-time remain blocked pending privacy-reviewed linkage, no event collection or dashboard UI is enabled, and baselines/owners are pending.
+- [ ] Define University of Tehran pilot hypothesis, cohort size, recruitment channels, incentives, launch owner, and support hours. — OPEN: product owner asked to continue; hypothesis, cohort, recruitment, incentives, owner, and support hours remain TBD.
+- [ ] Interview at least five tutors and five learners; validate course aliases, demand, pricing, availability, trust, and cancellation expectations. — OPEN: product owner confirms interviews have not yet been conducted; do not use seed accounts as evidence.
+- [ ] Define baselines/owners for active ads, conversion, rating rate, successful transactions, and ad-posting time. Create privacy-reviewed event schema/dashboard. — PARTIAL: strict shared event schema and typed metric catalogue plus a protected aggregate API preview are implemented and tested; product owner confirms metrics/owners are TBD and privacy review is not complete. Conversion and posting-time remain blocked pending approved privacy-safe linkage; no event collection or dashboard UI is enabled.
 - [x] Implement the engineering draft of the allowlisted analytics event contract and typed metric catalogue, including aggregate-rate validation and sensitive-field rejection tests. — DONE for code/automated tests only; this does not mean privacy review, owner/baseline approval, event collection, or dashboard is complete.
 - [x] Add an admin-only provisional pilot-metrics API preview using existing aggregate database counts. — DONE for API/test only; payment-state definitions are not provider-reconciled, and this is not a launch dashboard or approved business reporting.
-- [ ] Maintain risk register for payment, illegal content, privacy, supply/demand, gateway, and support risks. Convert checklist to owned/estimated epics with PR/release/incident policies. — PARTIAL: initial risks and mitigations recorded; named owners, likelihood/impact, estimates, and policy approval remain pending.
+- [ ] Maintain risk register for payment, illegal content, privacy, supply/demand, gateway, and support risks. Convert checklist to owned/estimated epics with PR/release/incident policies. — PARTIAL: initial risks, mitigations, and proposed functional owner roles are documented; product owner has not supplied/approved named owners, estimates, likelihood/impact, or policies.
 - [ ] Confirm legal entity, tax profile, registrations, merchant documents, and written provider approval for the proposed financial model.
 - [ ] Define KYC responsibility, limits, suspicious-activity escalation, and support identity verification. Version/publish all policies and record policy/licence consent.
 - [ ] Document retention/deletion exceptions for finance, disputes, security logs, backups, and consent. — OPEN: privacy/legal decision required.
 
-Phase 1 execution record, evidence gates, and test/debug instructions: [phase1_discovery.md](./phase1_discovery.md). No legal/provider approval, participant research, owner assignment, or production telemetry is implied by the code changes.
+Phase 1 execution record, user-provided status, proposed functional owners, evidence gates, and test/debug instructions: [phase1_discovery.md](./phase1_discovery.md). Proposed roles are not accepted assignments. The product owner identifies the target as Iranian universities, but no legal/provider approval, participant research, named owner assignment, or production telemetry is implied by this context or the code changes.
 
 ## 2. Architecture and Environments
 
