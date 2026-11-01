@@ -52,13 +52,15 @@ Aligned with `prd.md`. An item is done only after its acceptance check, tests, a
 
 ## 1. Discovery, Compliance, and Planning
 
-- [ ] Define University of Tehran pilot hypothesis, cohort size, recruitment channels, incentives, launch owner, and support hours.
-- [ ] Interview at least five tutors and five learners; validate course aliases, demand, pricing, availability, trust, and cancellation expectations.
-- [ ] Define baselines/owners for active ads, conversion, rating rate, successful transactions, and ad-posting time. Create privacy-reviewed event schema/dashboard.
-- [ ] Maintain risk register for payment, illegal content, privacy, supply/demand, gateway, and support risks. Convert checklist to owned/estimated epics with PR/release/incident policies.
+- [ ] Define University of Tehran pilot hypothesis, cohort size, recruitment channels, incentives, launch owner, and support hours. — OPEN: decision worksheet added; all product decisions remain TBD.
+- [ ] Interview at least five tutors and five learners; validate course aliases, demand, pricing, availability, trust, and cancellation expectations. — OPEN: interviews have not been conducted; do not use seed accounts as evidence.
+- [ ] Define baselines/owners for active ads, conversion, rating rate, successful transactions, and ad-posting time. Create privacy-reviewed event schema/dashboard. — PARTIAL: strict shared analytics event schema implemented and unit-tested; metric definitions are proposed, no dashboard or event collection is enabled, and privacy approval is pending.
+- [ ] Maintain risk register for payment, illegal content, privacy, supply/demand, gateway, and support risks. Convert checklist to owned/estimated epics with PR/release/incident policies. — PARTIAL: initial risks and mitigations recorded; named owners, likelihood/impact, estimates, and policy approval remain pending.
 - [ ] Confirm legal entity, tax profile, registrations, merchant documents, and written provider approval for the proposed financial model.
 - [ ] Define KYC responsibility, limits, suspicious-activity escalation, and support identity verification. Version/publish all policies and record policy/licence consent.
-- [ ] Document retention/deletion exceptions for finance, disputes, security logs, backups, and consent.
+- [ ] Document retention/deletion exceptions for finance, disputes, security logs, backups, and consent. — OPEN: privacy/legal decision required.
+
+Phase 1 execution record, evidence gates, and test/debug instructions: [phase1_discovery.md](./phase1_discovery.md). No legal/provider approval, participant research, owner assignment, or production telemetry is implied by the code changes.
 
 ## 2. Architecture and Environments
 

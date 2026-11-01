@@ -1,0 +1,78 @@
+# Phase 1 — Discovery, Compliance, and Planning
+
+Status: **In progress; not launch-ready.** This record separates implemented groundwork from evidence that must come from the product owner, pilot participants, counsel, payment provider, and operations.
+
+## Evidence and decisions still required
+
+| Checklist item | Current status | Required evidence / owner |
+|---|---|---|
+| University of Tehran pilot hypothesis, cohort, recruiting, incentives, owner, support hours | Not decided | Product owner to approve a measurable hypothesis, cohort size, channel, incentive budget, launch owner, and staffed support window. |
+| Five tutor and five learner interviews | Not conducted | Research owner to record consented notes and anonymized findings; do not treat seed data as research. |
+| Metric baselines and owners | Not decided | Product/analytics owner to define numerator, denominator, baseline, target, reporting cadence, and access for each metric. |
+| Privacy-reviewed event schema/dashboard | Draft schema implemented; review and dashboard pending | Privacy/legal reviewer must approve purpose, lawful basis, event linkage, retention, access, and consent before collection. |
+| Risk register and owned/estimated epics | Initial risk register below; ownership and estimates pending | Product/engineering/finance/legal owners to accept owners, impact/likelihood, estimate, PR/release/incident policies. |
+| Entity, tax, merchant documents, provider approval | Not verified | Legal/finance owner to attach documentary approval; no live collection, holding, transfer, refund, or payout until approved. |
+| KYC, suspicious activity, support verification | Not decided | Compliance/support owner to define responsibility, thresholds, escalation and identity checks. |
+| Policy versions, consent, retention exceptions | Not decided | Legal/privacy owner to approve and publish policy versions, consent records, deletion and retention schedule. |
+
+No interviews, legal determinations, gateway approvals, KYC controls, policy sign-offs, baselines, owners, or staging evidence are claimed in this implementation.
+
+## Pilot hypothesis worksheet
+
+Use this as a decision record, not as a pre-filled product claim:
+
+- Hypothesis: `TBD — state the learner/tutor need and measurable outcome`
+- Pilot cohort size and eligibility: `TBD`
+- Recruitment channels and incentives: `TBD`
+- Courses/aliases to validate: `TBD — confirm through interviews`
+- Launch owner and support hours: `TBD`
+- Stop/continue threshold and review date: `TBD`
+- Approval and evidence link: `TBD`
+
+## Initial risk register
+
+| Risk | Existing mitigation / next action | Owner | Status |
+|---|---|---|---|
+| Payment custody, delayed release, refunds, payouts, legal/tax exposure | Obtain written provider and legal approval; prohibit live financial operations until approved and reconciled. | Finance/legal — TBD | Open |
+| Fraud, account abuse, KYC gaps, suspicious activity | Define provider/platform responsibility, limits, escalation, and verified support workflow. | Compliance/support — TBD | Open |
+| Copyright-infringing or illegal resource content | Restrict MVP to original/rights-cleared digital material; define reporting, evidence preservation, takedown SLA, and appeal. | Legal/moderation — TBD | Open |
+| Privacy and retention misuse | Minimize event data; complete data inventory, lawful-purpose review, role access, retention/deletion exceptions, and consent review before telemetry is enabled. | Privacy — TBD | Open |
+| Fake university identity / low trust | Require reviewed university IDs for ads; explain that names are not identity verification; validate trust expectations in interviews. | Product — TBD | Open |
+| Supply-demand imbalance and weak conversion | Pilot at one university; recruit initial tutors and define measurable supply/demand gates after interviews. | Product/growth — TBD | Open |
+| Provider outage or financial mismatch | Require idempotent verification and daily reconciliation before payouts; rehearse pause/escalation runbook in staging. | Engineering/finance — TBD | Open |
+| Support capacity and disputes | Set staffed support hours, cancellation/dispute procedure, queue ownership, and response SLAs before inviting users. | Support — TBD | Open |
+
+## Analytics event contract (draft; not approved for collection)
+
+The shared Zod contract is in `packages/shared/src/analytics-events.ts`. It accepts a fixed event vocabulary, UTC timestamps, and a few bounded categorical dimensions. It rejects arbitrary fields including email, password, token, user ID, free-text search, session URL, and payment amount. This is a validation contract only: no event ingestion, identity linkage, storage, dashboard, consent, or retention policy is enabled.
+
+The fixed event names cover signup/verification/profile, ad publication and discovery, booking/payment/release/review, and resource listing/purchase/delivery. The initial schema intentionally has no user/session/ad identifier. Consequently it cannot reliably measure cross-event conversion (for example ad-view-to-request conversion) until privacy review approves an appropriate minimized linkage design. Do not bypass this limitation by adding identifiers ad hoc.
+
+Potential metric definitions to approve:
+
+| Metric | Proposed calculation | Decision needed |
+|---|---|---|
+| Active tutoring ads | Daily count of published, visible ads | Define active-state semantics and date window. |
+| Ad-view-to-request conversion | Eligible ad views followed by a request in the approved attribution window | Privacy-safe attribution and repeat-view denominator remain undecided. |
+| Paid classes rated | Eligible paid/completed classes with a submitted review / eligible paid/completed classes | Define cohort and treatment of disputes/refunds. |
+| Successful transactions | Provider-verified and non-reversed class/resource payments per calendar month | Define reversals, refunds, and resource pilot scope. |
+| Ad-posting time | Time from authenticated start to successful publication | Define start, abandoned drafts, and privacy-safe aggregation. |
+
+## Phase 1 test and debugging plan
+
+Automated schema tests are in `api/src/analytics/analytics-events.spec.ts`. At this checkpoint, the full API suite passes **72 tests across 9 suites**, and the shared TypeScript package builds successfully. Run:
+
+```powershell
+pnpm --filter api exec jest --runInBand src/analytics/analytics-events.spec.ts
+pnpm --filter shared build
+```
+
+Expected cases:
+
+1. A registered event with a valid UTC timestamp and allowed categorical dimension parses successfully.
+2. Timestamps with offsets or local wall-clock time are rejected; callers must convert to UTC before validation.
+3. Unknown event names and out-of-range dimension values are rejected.
+4. Adding email, password, token, user/account ID, free-text query, payment amount, session URL, or any unrecognized key causes strict validation failure.
+5. Before any ingestion is added, obtain privacy review for purpose, identity/linkage model, consent, retention, deletion, role access, and dashboard aggregation. Validate the approved design with privacy counsel and the product owner; do not infer approval from unit tests.
+
+For failures, inspect the Zod issue path and event name, then compare the payload to the allowlisted schema. Never log the rejected payload because it may contain the sensitive field the schema is designed to block. Test results establish shape validation only; they do not prove lawful collection, anonymization, or production readiness.
