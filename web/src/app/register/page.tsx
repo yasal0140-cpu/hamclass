@@ -161,8 +161,7 @@ export default function RegisterPage() {
                   className="mt-1"
                 />
                 <span>
-                  I confirm that I am at least 18 years old and accept the course
-                  project policies.{' '}
+                  I confirm that I am at least 18 years old.{' '}
                   <Link className="text-primary underline" href="/policies">
                     Read the course project policies
                   </Link>
