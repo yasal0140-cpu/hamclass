@@ -47,26 +47,25 @@ These are role recommendations, not named owners, legal guidance, or evidence of
 
 ## Proposed pilot hypothesis and decision record
 
-**Draft for product-owner review; not an approved hypothesis:** If University of Tehran students currently depend on scattered informal channels to find course tutoring, then a focused tutor-ad discovery and class-request flow may help learners find suitable tutors and help tutors receive qualified requests. Evaluate the hypothesis through the tutor/learner interviews first, then a bounded pilot using the PRD's proposed metrics. Do not launch or claim validation based on this statement.
+**Course-project hypothesis:** A seeded tutor can publish a tutoring ad, a seeded learner can find it and submit a class request, and the same demo flow can reach its review step using mock payment states. This tests that the prototype's primary flow works; it does not validate learner demand or the PRD's market hypothesis.
 
 The PRD proposes, but does not approve, these three-month targets: 200+ active tutoring ads, 5%+ ad-view-to-class-request conversion, 40%+ paid classes rated, 100+ successful transactions per month, and under three minutes average ad-posting time. These targets require review against interview findings and the actual pilot cohort. They are not baselines or commitments.
 
 ### Pilot decision record
 
-Use this as a decision record, not as a pre-filled product claim:
-
-- Hypothesis: Draft above; decision/approval `TBD`
-- Pilot university: University of Tehran is the candidate from the checklist; launch approval `TBD`
-- Cohort size and eligibility: `TBD — set after research and support-capacity check`
-- Recruitment channels and incentives: `TBD — decide after interview recruitment planning`
-- Courses/aliases to validate: `TBD — derive from anonymized interview findings`
-- Launch owner and staffed support hours: `TBD`
-- Stop/continue thresholds and review date: `TBD`
-- Approval date, approver, and evidence link: `TBD`
+- Hypothesis: Complete the seeded search → request → mock payment → review walkthrough without an application error.
+- Pilot university: University of Tehran seed data.
+- Cohort: two seeded demo accounts (one tutor and one learner); no external participants.
+- Recruitment and incentives: none; this is a local classroom walkthrough.
+- Course: seeded Calculus II listing.
+- Owner and support: the student presenting the coursework runs the one-hour walkthrough during the class demonstration; no support outside the demo session.
+- Stop/continue: stop and fix if the walkthrough cannot complete; otherwise use it as a software demonstration only.
+- Review date: the course demonstration date, to be set by the course schedule.
+- Acceptance: the local test/build and a walkthrough during the scheduled class demonstration; no market validation claimed.
 
 ### Interview protocol and anonymized capture
 
-Complete at least five tutor and five learner interviews before finalizing cohort and targets. Explain the research purpose, request consent, allow participants to skip questions or stop, and do not collect credentials, payment details, or unnecessary identifiers. Keep any consent/contact records separately from anonymized findings with access limited to the research owner.
+The ten-interview protocol below is retained as optional future research guidance. Interviews are out of scope for this local coursework demo and none are claimed. Explain the research purpose, request consent, allow participants to skip questions or stop, and do not collect credentials, payment details, or unnecessary identifiers if the protocol is ever used.
 
 Ask each participant:
 

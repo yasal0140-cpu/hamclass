@@ -10,3 +10,4 @@ This repository contains a small educational tutoring-platform demo.
 - Accounts created before age confirmation was added can sign in only to record the confirmation at `POST /api/users/confirm-age`; all other authenticated API routes remain unavailable until then.
 - Newly created demo resource listings start with stock 1 because the current create form has no stock field.
 - Coursework acceptance uses local tests, builds, and code review; CI, staging proof, external owner sign-offs, and production runbooks are outside scope.
+- The Phase 1 “pilot” is a one-hour local classroom walkthrough with the seeded tutor and learner accounts; it has no external recruitment, incentive budget, or support outside the demo session.
