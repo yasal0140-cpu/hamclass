@@ -30,7 +30,7 @@ export default function SearchPage() {
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
       const response = await fetch(
-        `${apiUrl}/api/ads?university=${encodeURIComponent(data.university)}&courseTitle=${encodeURIComponent(data.course)}`
+        `${apiUrl}/api/v1/ads?university=${encodeURIComponent(data.university)}&courseTitle=${encodeURIComponent(data.course)}`
       );
 
       if (!response.ok) {

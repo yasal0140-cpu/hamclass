@@ -53,6 +53,43 @@ describe('AdService', () => {
       expect(result).toEqual(ads);
       expect(mockPrismaService.ad.findMany).toHaveBeenCalledWith({
         where: { status: 'active' },
+        include: {
+          user: { select: { id: true, name: true, university: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+      });
+    });
+
+    it('filters active ads by course title and normalized university aliases', async () => {
+      await service.findAll('دانشگاه‌ تهران', 'Calculus');
+
+      expect(mockPrismaService.ad.findMany).toHaveBeenCalledWith({
+        where: {
+          status: 'active',
+          courseTitle: { contains: 'Calculus', mode: 'insensitive' },
+          universityRel: {
+            is: {
+              OR: [
+                {
+                  name: {
+                    contains: 'دانشگاه‌ تهران',
+                    mode: 'insensitive',
+                  },
+                },
+                {
+                  aliases: {
+                    some: {
+                      normalizedName: { contains: 'دانشگاه تهران' },
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+        include: {
+          user: { select: { id: true, name: true, university: true } },
+        },
         orderBy: { createdAt: 'desc' },
       });
     });

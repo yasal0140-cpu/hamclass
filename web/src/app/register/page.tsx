@@ -48,7 +48,7 @@ export default function RegisterPage() {
     try {
       const validated = registerSchema.parse(data);
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/users/register`, {
+      const response = await fetch(`${apiUrl}/api/v1/users/register`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({

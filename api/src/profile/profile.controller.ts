@@ -11,7 +11,7 @@ import ProfileService from './profile.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { AuthGuard } from '../auth/auth.guard';
 
-@Controller('api/profile')
+@Controller('profile')
 export default class ProfileController {
   constructor(private profileService: ProfileService) {}
 

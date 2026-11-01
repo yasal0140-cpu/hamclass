@@ -40,7 +40,7 @@ export default function UniversityPicker({
         const apiUrl =
           process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
         const response = await fetch(
-          `${apiUrl}/api/universities?search=${encodeURIComponent(query)}`,
+          `${apiUrl}/api/v1/universities?search=${encodeURIComponent(query)}`,
           { signal: controller.signal },
         );
         if (!response.ok) {

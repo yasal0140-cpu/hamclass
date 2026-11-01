@@ -2,7 +2,7 @@ import { Controller, Post, Body, Get, Param, UseGuards } from '@nestjs/common';
 import NotificationService from './notification.service';
 import { AuthGuard } from '../auth/auth.guard';
 
-@Controller('api/notifications')
+@Controller('notifications')
 export default class NotificationController {
   constructor(private notificationService: NotificationService) {}
 

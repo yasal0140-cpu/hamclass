@@ -7,8 +7,17 @@
     "api"
   ],
   "scripts": {
-    "lint": "pnpm -w run lint",
-    "test": "pnpm -w run test",
-    "build": "pnpm -w run build"
+    "build": "pnpm --filter shared build && pnpm --filter api build && pnpm --filter web build",
+    "test": "pnpm --filter api test",
+    "typecheck": "pnpm --filter shared exec tsc --noEmit -p tsconfig.json && pnpm --filter api exec tsc --noEmit -p tsconfig.json && pnpm --filter web exec tsc --noEmit -p tsconfig.json",
+    "db:up": "docker compose up -d",
+    "db:down": "docker compose down",
+    "db:migrate": "pnpm --filter api exec prisma migrate deploy",
+    "db:seed": "pnpm --filter api exec prisma db seed",
+    "db:validate": "pnpm --filter api exec prisma validate --schema prisma/schema.prisma",
+    "dev:api": "pnpm --filter api start:dev",
+    "dev:web": "pnpm --filter web dev",
+    "start:api": "pnpm --filter api start",
+    "start:web": "pnpm --filter web start"
   }
 }

@@ -13,7 +13,7 @@ import { CreateUniversityDto, SuggestUniversityDto } from './dto/create-universi
 import { AuthGuard } from '../auth/auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
 
-@Controller('api/universities')
+@Controller('universities')
 export default class UniversityController {
   constructor(private universityService: UniversityService) {}
 

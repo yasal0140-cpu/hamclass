@@ -13,3 +13,41 @@ This repository contains a small educational tutoring-platform demo.
 - Coursework acceptance uses local tests, builds, and code review; CI, staging proof, external owner sign-offs, and production runbooks are outside scope.
 - No pilot or external recruitment is planned; any local demo using seeded accounts is a software walkthrough, not research or demand validation.
 - No real tutor/learner interviews are conducted for this coursework; seeded accounts and automated tests are not research evidence.
+- Local Docker services are optional coursework conveniences; Redis workers and MinIO uploads are not integrated. CI, deployments, backups, alerts, and production operations are out of scope.
+
+## Local setup
+
+Requires Node.js, pnpm, and Docker Compose for the local data services.
+
+```powershell
+pnpm install --frozen-lockfile
+Copy-Item api\.env.example api\.env
+Copy-Item web\.env.example web\.env.local
+pnpm db:up
+pnpm db:migrate
+pnpm db:seed
+```
+
+Run the API and web app in separate terminals with `pnpm dev:api` and
+`pnpm dev:web`. The web app is at `http://localhost:3000`; the API is at
+`http://localhost:3001`. Interactive API documentation is at
+`http://localhost:3001/api/v1/docs`, with the OpenAPI JSON at
+`http://localhost:3001/api/v1/openapi.json`. Mailpit's inbox is at `http://localhost:8025`; MinIO's local console is at
+`http://localhost:9001`. These containers are available for coursework
+experiments; the current app logs email verification links and does not yet
+upload files to MinIO.
+
+The local database seed is repeatable and creates the sample university, course,
+admin, tutor, and learner. Checkout always uses the fake payment provider.
+
+Available checks and operations:
+
+- `pnpm test` — API unit tests
+- `pnpm typecheck` — TypeScript checks for shared, API, and web workspaces
+- `pnpm build` — builds shared, API, and web workspaces
+- `pnpm db:validate`, `pnpm db:migrate`, `pnpm db:seed` — Prisma validation and local database setup
+- `pnpm start:api`, `pnpm start:web` — start built applications
+
+This small course project has no configured formatter or linter; builds provide
+TypeScript checks. The production CI/deployment checklist is intentionally not
+implemented for this local demo.

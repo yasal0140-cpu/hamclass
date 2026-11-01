@@ -2,7 +2,7 @@ import { Controller, Post, Get, Query, UseGuards, Request } from '@nestjs/common
 import EmailVerificationService from './email-verification.service';
 import { AuthGuard } from '../auth/auth.guard';
 
-@Controller('api/email-verification')
+@Controller('email-verification')
 export default class EmailVerificationController {
   constructor(private emailVerificationService: EmailVerificationService) {}
 

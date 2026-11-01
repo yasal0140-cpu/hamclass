@@ -36,7 +36,7 @@ export default function ProfilePage({ params }: { params: { id: string } }) {
       process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
     const controller = new AbortController();
 
-    fetch(`${apiUrl}/api/profile/${encodeURIComponent(params.id)}`, {
+    fetch(`${apiUrl}/api/v1/profile/${encodeURIComponent(params.id)}`, {
       signal: controller.signal,
     })
       .then(async (response) => {

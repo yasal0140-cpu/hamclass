@@ -41,7 +41,7 @@ export default function ProfileSettingsPage() {
     const apiUrl =
       process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
     const controller = new AbortController();
-    fetch(`${apiUrl}/api/profile/me`, {
+    fetch(`${apiUrl}/api/v1/profile/me`, {
       headers: { Authorization: `Bearer ${token}` },
       signal: controller.signal,
     })
@@ -88,7 +88,7 @@ export default function ProfileSettingsPage() {
       if (!token) throw new Error('Please sign in again');
       const apiUrl =
         process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/profile/me`, {
+      const response = await fetch(`${apiUrl}/api/v1/profile/me`, {
         method: 'PUT',
         headers: {
           'Content-Type': 'application/json',

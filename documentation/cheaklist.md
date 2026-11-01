@@ -67,20 +67,20 @@ Phase 1 coursework artifacts and scope notes: [phase1_discovery.md](./phase1_dis
 
 ## 2. Architecture and Environments
 
-- [ ] Create TypeScript monorepo: Next.js SSR web app, NestJS REST API, PostgreSQL, Redis workers, and S3-compatible private storage.
-- [ ] Create shared schemas/types, money/time/normalization utilities, permission names, and design tokens. Publish versioned `/api/v1` OpenAPI contract.
-- [ ] Use PostgreSQL as source of truth and full-text/trigram search for MVP; defer external search service until measured need.
-- [ ] Use Redis for queues, locks, limits, and cache only; no correctness dependency. Use migrations; prohibit ad-hoc production schema changes.
-- [ ] Document reproducible setup and safe environment examples. Provide local PostgreSQL/Redis/object-storage/mail-catcher containers and deterministic seed data.
-- [ ] Create payment fake for success, cancel, failure, delayed/duplicate callback, refund, and payout. Provide format/lint/typecheck/test/migrate/seed/build/start commands.
+- [ ] Create TypeScript monorepo: Next.js SSR web app, NestJS REST API, PostgreSQL, Redis workers, and S3-compatible private storage. — PARTIAL: the apps and local services exist; Redis workers and private object-storage integration are not implemented.
+- [x] Create shared schemas/types, money/time/normalization utilities, permission names, and design tokens. Publish versioned `/api/v1` OpenAPI contract.
+- [x] Use PostgreSQL as source of truth and full-text/trigram search for MVP; defer external search service until measured need.
+- [ ] Use Redis for queues, locks, limits, and cache only; no correctness dependency. Use migrations; prohibit ad-hoc production schema changes. — PARTIAL: Redis is available locally and schema changes use Prisma migrations, but queue/lock/limit/cache behavior is not wired.
+- [x] Document reproducible setup and safe environment examples. Provide local PostgreSQL/Redis/object-storage/mail-catcher containers and deterministic seed data. — Docker is unavailable in this environment, so migration and seed execution could not be smoke-tested.
+- [ ] Create payment fake for success, cancel, failure, delayed/duplicate callback, refund, and payout. Provide format/lint/typecheck/test/migrate/seed/build/start commands. — PARTIAL: fake scenarios and core scripts are implemented; formatter/linter tooling is not configured.
 
 ### 2.1 CI, deployment, and operations
 
-- [ ] Run format/lint/typecheck/tests/build, migration validation, dependency/image/secret scan on every pull request; block required-check failures.
-- [ ] Provision isolated development, staging, production databases, buckets, email senders, analytics, and payment credentials. Prove staging cannot access production financial services.
-- [ ] Configure domain, TLS, HTTPS redirects, secure DNS, HSTS, immutable CI-tested deployment, migration preflight, health checks, backward-compatible migrations, and rollback.
-- [ ] Configure encrypted daily backups, retention, recovery targets, and quarterly restore drills.
-- [ ] Log request ID, actor, route, latency, outcome, and error code; redact credentials, payment data, session URLs, and private data. Alert on API/queue/provider/refund/release/payout/email/backup failures.
+- [ ] Run format/lint/typecheck/tests/build, migration validation, dependency/image/secret scan on every pull request; block required-check failures. — OUT OF SCOPE for this local coursework project.
+- [ ] Provision isolated development, staging, production databases, buckets, email senders, analytics, and payment credentials. Prove staging cannot access production financial services. — OUT OF SCOPE for this local coursework project.
+- [ ] Configure domain, TLS, HTTPS redirects, secure DNS, HSTS, immutable CI-tested deployment, migration preflight, health checks, backward-compatible migrations, and rollback. — OUT OF SCOPE for this local coursework project.
+- [ ] Configure encrypted daily backups, retention, recovery targets, and quarterly restore drills. — OUT OF SCOPE for this local coursework project.
+- [ ] Log request ID, actor, route, latency, outcome, and error code; redact credentials, payment data, session URLs, and private data. Alert on API/queue/provider/refund/release/payout/email/backup failures. — OUT OF SCOPE for this local coursework project.
 
 ## 3. UX, Content, Localization, and Accessibility
 

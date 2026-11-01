@@ -14,7 +14,7 @@ import { AuthGuard } from '../auth/auth.guard';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
 
-@Controller('api/users')
+@Controller('users')
 export default class UserController {
   constructor(
     private userService: UserService,

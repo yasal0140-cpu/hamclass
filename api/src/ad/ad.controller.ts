@@ -8,12 +8,13 @@ import {
   Request,
   Patch,
   Delete,
+  Query,
 } from '@nestjs/common';
 import AdService from './ad.service';
 import { CreateAdDto } from './dto/create-ad.dto';
 import { AuthGuard } from '../auth/auth.guard';
 
-@Controller('api/ads')
+@Controller('ads')
 export default class AdController {
   constructor(private adService: AdService) {}
 
@@ -30,8 +31,11 @@ export default class AdController {
   }
 
   @Get()
-  async findAll() {
-    return this.adService.findAll();
+  async findAll(
+    @Query('university') university?: string,
+    @Query('courseTitle') courseTitle?: string,
+  ) {
+    return this.adService.findAll(university, courseTitle);
   }
 
   @Get('my')

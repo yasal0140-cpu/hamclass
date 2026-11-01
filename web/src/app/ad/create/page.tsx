@@ -42,7 +42,7 @@ export default function CreateAdPage() {
 
       const apiUrl =
         process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-      const response = await fetch(`${apiUrl}/api/ads`, {
+      const response = await fetch(`${apiUrl}/api/v1/ads`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

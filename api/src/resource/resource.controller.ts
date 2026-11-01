@@ -12,7 +12,7 @@ import ResourceService from './resource.service';
 import CreateResourceDto from './dto/create-resource.dto';
 import { AuthGuard } from '../auth/auth.guard';
 
-@Controller('api/resources')
+@Controller('resources')
 export default class ResourceController {
   constructor(private resourceService: ResourceService) {}
 

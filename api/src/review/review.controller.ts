@@ -2,7 +2,7 @@ import { Controller, Post, Body, Get, Param, UseGuards } from '@nestjs/common';
 import ReviewService from './review.service';
 import { AuthGuard } from '../auth/auth.guard';
 
-@Controller('api/reviews')
+@Controller('reviews')
 export default class ReviewController {
   constructor(private reviewService: ReviewService) {}
 

@@ -3,8 +3,8 @@
   "private": true,
   "version": "0.1.0",
   "scripts": {
-    "start": "nest start",
-    "start:dev": "nest start --watch",
+    "start": "node dist/api/src/main.js",
+    "start:dev": "ts-node src/main.ts",
     "build": "nest build",
     "watch": "nest watch",
     "test": "jest --runInBand",
@@ -20,6 +20,7 @@
     "@nestjs/jwt": "^10.0.0",
     "@nestjs/passport": "^10.0.0",
     "@nestjs/platform-express": "^10.0.0",
+    "@nestjs/swagger": "^7.4.2",
     "@prisma/client": "^5.8.0",
     "bcrypt": "^5.1.1",
     "bullmq": "^5.0.0",

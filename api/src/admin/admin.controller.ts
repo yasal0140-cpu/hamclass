@@ -3,7 +3,7 @@ import AdminService from './admin.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
 
-@Controller('api/admin')
+@Controller('admin')
 @UseGuards(AuthGuard, AdminGuard)
 export default class AdminController {
   constructor(private adminService: AdminService) {}

@@ -32,7 +32,7 @@ describe('JwtStrategy age confirmation', () => {
 
     await expect(
       strategy.validate(
-        { path: '/api/bookings' } as any,
+        { path: '/api/v1/bookings' } as any,
         { sub: 'user-1', email: 'user@example.com' },
       ),
     ).rejects.toThrow(new UnauthorizedException('Age confirmation required'));
@@ -47,7 +47,7 @@ describe('JwtStrategy age confirmation', () => {
 
     await expect(
       strategy.validate(
-        { path: '/api/users/confirm-age' } as any,
+        { path: '/api/v1/users/confirm-age' } as any,
         { sub: 'user-1', email: 'user@example.com' },
       ),
     ).resolves.toMatchObject({ id: 'user-1' });
@@ -64,7 +64,7 @@ describe('JwtStrategy age confirmation', () => {
 
     await expect(
       strategy.validate(
-        { path: '/api/bookings' } as any,
+        { path: '/api/v1/bookings' } as any,
         { sub: 'user-1', email: 'user@example.com' },
       ),
     ).resolves.toEqual({

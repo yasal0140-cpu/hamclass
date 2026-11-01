@@ -12,7 +12,7 @@ import { CreateCourseDto } from './dto/create-course.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
 
-@Controller('api/courses')
+@Controller('courses')
 export default class CourseController {
   constructor(private courseService: CourseService) {}
 

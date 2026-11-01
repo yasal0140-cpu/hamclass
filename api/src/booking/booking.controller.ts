@@ -3,7 +3,7 @@ import BookingService from './booking.service';
 import CreateBookingDto from './dto/create-booking.dto';
 import { AuthGuard } from '../auth/auth.guard';
 
-@Controller('api/bookings')
+@Controller('bookings')
 export default class BookingController {
   constructor(private bookingService: BookingService) {}
 

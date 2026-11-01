@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { normalizeUniversityName } from '../university/university-normalization';
 
 @Injectable()
 export default class AdService {
@@ -15,9 +16,53 @@ export default class AdService {
     return ad;
   }
 
-  async findAll() {
+  async findAll(university?: string, courseTitle?: string) {
+    const universitySearch = university?.trim();
+    const normalizedUniversity = universitySearch
+      ? normalizeUniversityName(universitySearch)
+      : undefined;
+    const courseSearch = courseTitle?.trim();
+
     return this.prisma.ad.findMany({
-      where: { status: 'active' },
+      where: {
+        status: 'active',
+        ...(courseSearch
+          ? {
+              courseTitle: {
+                contains: courseSearch,
+                mode: 'insensitive',
+              },
+            }
+          : {}),
+        ...(universitySearch && normalizedUniversity
+          ? {
+              universityRel: {
+                is: {
+                  OR: [
+                    {
+                      name: {
+                        contains: universitySearch,
+                        mode: 'insensitive',
+                      },
+                    },
+                    {
+                      aliases: {
+                        some: {
+                          normalizedName: {
+                            contains: normalizedUniversity,
+                          },
+                        },
+                      },
+                    },
+                  ],
+                },
+              },
+            }
+          : {}),
+      },
+      include: {
+        user: { select: { id: true, name: true, university: true } },
+      },
       orderBy: { createdAt: 'desc' },
     });
   }

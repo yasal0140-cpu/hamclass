@@ -30,7 +30,7 @@ export default class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (
       !user.adultConfirmedAt &&
-      request.path !== '/api/users/confirm-age'
+      request.path !== '/api/v1/users/confirm-age'
     ) {
       throw new UnauthorizedException('Age confirmation required');
     }

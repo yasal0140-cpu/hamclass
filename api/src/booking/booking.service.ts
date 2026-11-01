@@ -1,6 +1,7 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import AdService from '../ad/ad.service';
+import { calculateClassAmounts } from '../../../packages/shared/src';
 
 @Injectable()
 export default class BookingService {
@@ -33,8 +34,8 @@ export default class BookingService {
     // Calculate price (price per hour * hours)
     const hours = (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60);
     const priceTotal = ad.pricePerHour * Math.ceil(hours);
-    const commission = Math.round(priceTotal * 0.12); // 12% tutor-paid
-    const tutorShare = priceTotal - commission;
+    const { commissionRials: commission, tutorShareRials: tutorShare } =
+      calculateClassAmounts(priceTotal);
 
     const booking = await this.prisma.booking.create({
       data: {
