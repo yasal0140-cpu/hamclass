@@ -26,7 +26,7 @@ export default function BookingPage() {
       if (!adId) return;
       try {
         const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
-        const response = await fetch(`${apiUrl}/api/ads/${adId}`);
+        const response = await fetch(`${apiUrl}/api/v1/ads/${adId}`);
         if (response.ok) {
           const adData = await response.json();
           setAd(adData);
@@ -65,7 +65,7 @@ export default function BookingPage() {
       const commission = Math.round(priceTotal * 0.12);
       const tutorShare = priceTotal - commission;
 
-      const bookingResponse = await fetch(`${apiUrl}/api/bookings`, {
+      const bookingResponse = await fetch(`${apiUrl}/api/v1/bookings`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -89,7 +89,7 @@ export default function BookingPage() {
 
       const booking = await bookingResponse.json();
 
-      const paymentResponse = await fetch(`${apiUrl}/api/payments`, {
+      const paymentResponse = await fetch(`${apiUrl}/api/v1/payments`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -101,7 +101,7 @@ export default function BookingPage() {
           amount: priceTotal,
           commission,
           tutorShare,
-          provider: 'nextpay',
+          provider: 'fake',
         }),
       });
 
@@ -112,14 +112,14 @@ export default function BookingPage() {
 
       const payment = await paymentResponse.json();
 
-      const confirmResponse = await fetch(`${apiUrl}/api/payments/${payment.id}/confirm`, {
+      const confirmResponse = await fetch(`${apiUrl}/api/v1/payments/${payment.id}/confirm`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          providerRef: 'np_' + Math.random().toString(36).substring(7),
+          providerRef: 'fake_' + payment.id,
         }),
       });
 

@@ -2,7 +2,7 @@ import { Controller, Post, Body, Get, Param, UseGuards, Request, Query } from '@
 import PaymentService from './payment.service';
 import { AuthGuard } from '../auth/auth.guard';
 
-@Controller('api/payments')
+@Controller('payments')
 export default class PaymentController {
   constructor(private paymentService: PaymentService) {}
 
@@ -16,7 +16,7 @@ export default class PaymentController {
       amount: body.amount,
       commission: body.commission,
       tutorShare: body.tutorShare,
-      provider: body.provider,
+      provider: 'fake',
     });
   }
 
@@ -36,6 +36,15 @@ export default class PaymentController {
   @UseGuards(AuthGuard)
   async confirm(@Param('id') paymentId: string, @Body() body: { providerRef: string; gatewayFee?: number }) {
     return this.paymentService.confirmPayment(paymentId, body.providerRef, body.gatewayFee);
+  }
+
+  @Post(':id/simulate')
+  @UseGuards(AuthGuard)
+  async simulate(
+    @Param('id') paymentId: string,
+    @Body() body: { scenario: 'success' | 'cancel' | 'failure' | 'delayed' | 'duplicate' | 'refund' | 'payout' },
+  ) {
+    return this.paymentService.simulatePayment(paymentId, body.scenario);
   }
 
   @Post(':id/release')
