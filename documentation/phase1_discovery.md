@@ -1,16 +1,16 @@
 # Phase 1 — Discovery, Compliance, and Planning
 
-Status: **In progress; not launch-ready.** This record separates implemented groundwork from evidence that must come from the product owner, pilot participants, counsel, payment provider, and operations.
+Status: **In progress; not launch-ready.** Engineering groundwork and draft planning artifacts are documented, but Phase 1 cannot pass its acceptance gate until participant research, named-owner acceptance, privacy/legal/provider evidence, and operating decisions are supplied and approved.
 
 ## Evidence and decisions still required
 
 | Checklist item | Current status | Required evidence / owner |
 |---|---|---|
-| University of Tehran pilot hypothesis, cohort, recruiting, incentives, owner, support hours | Not decided | Product owner to approve a measurable hypothesis, cohort size, channel, incentive budget, launch owner, and staffed support window. |
+| University of Tehran pilot hypothesis, cohort, recruiting, incentives, owner, support hours | Draft hypothesis prepared; launch decisions not approved | Product owner to approve or revise the measurable hypothesis, cohort size, channel, incentive budget, launch owner, and staffed support window. |
 | Five tutor and five learner interviews | Not conducted | Research owner to record consented notes and anonymized findings; do not treat seed data as research. |
 | Metric baselines and owners | Not decided | Product/analytics owner to define numerator, denominator, baseline, target, reporting cadence, and access for each metric. |
 | Privacy-reviewed event schema/dashboard | Draft schema implemented; review and dashboard pending | Privacy/legal reviewer must approve purpose, lawful basis, event linkage, retention, access, and consent before collection. |
-| Risk register and owned/estimated epics | Initial risk register below; ownership and estimates pending | Product/engineering/finance/legal owners to accept owners, impact/likelihood, estimate, PR/release/incident policies. |
+| Risk register and owned/estimated epics | Draft likelihood/impact ratings, role owners, rough estimates, and delivery policy below; none accepted | Named product/engineering/finance/legal owners must validate ratings, accept ownership/estimates, and approve PR/release/incident policies. |
 | Entity, tax, merchant documents, provider approval | Not verified | Legal/finance owner to attach documentary approval; no live collection, holding, transfer, refund, or payout until approved. |
 | KYC, suspicious activity, support verification | Not decided | Compliance/support owner to define responsibility, thresholds, escalation and identity checks. |
 | Policy versions, consent, retention exceptions | Not decided | Legal/privacy owner to approve and publish policy versions, consent records, deletion and retention schedule. |
@@ -22,7 +22,7 @@ No interviews, legal determinations, gateway approvals, KYC controls, policy sig
 Status recorded 2026-11-01 from the product owner:
 
 - The product is intended for Iranian universities, and the instruction is to continue Phase 1.
-- Pilot hypothesis, cohort, recruitment, incentives, launch owner, and staffed support hours remain undecided.
+- A draft pilot hypothesis is now recorded for review; cohort, recruitment, incentives, launch owner, staffed support hours, and approval remain undecided.
 - At least five tutor and five learner interviews have not yet been conducted.
 - Metric owners, baselines, targets, and reporting cadence remain TBD.
 - Privacy review and retention/deletion decisions have not yet been completed.
@@ -45,30 +45,74 @@ Status recorded 2026-11-01 from the product owner:
 
 These are role recommendations, not named owners, legal guidance, or evidence of acceptance. In particular, do not enable real-money flows or analytics event collection based only on this draft.
 
-## Pilot hypothesis worksheet
+## Proposed pilot hypothesis and decision record
+
+**Draft for product-owner review; not an approved hypothesis:** If University of Tehran students currently depend on scattered informal channels to find course tutoring, then a focused tutor-ad discovery and class-request flow may help learners find suitable tutors and help tutors receive qualified requests. Evaluate the hypothesis through the tutor/learner interviews first, then a bounded pilot using the PRD's proposed metrics. Do not launch or claim validation based on this statement.
+
+The PRD proposes, but does not approve, these three-month targets: 200+ active tutoring ads, 5%+ ad-view-to-class-request conversion, 40%+ paid classes rated, 100+ successful transactions per month, and under three minutes average ad-posting time. These targets require review against interview findings and the actual pilot cohort. They are not baselines or commitments.
+
+### Pilot decision record
 
 Use this as a decision record, not as a pre-filled product claim:
 
-- Hypothesis: `TBD — state the learner/tutor need and measurable outcome`
-- Pilot cohort size and eligibility: `TBD`
-- Recruitment channels and incentives: `TBD`
-- Courses/aliases to validate: `TBD — confirm through interviews`
-- Launch owner and support hours: `TBD`
-- Stop/continue threshold and review date: `TBD`
-- Approval and evidence link: `TBD`
+- Hypothesis: Draft above; decision/approval `TBD`
+- Pilot university: University of Tehran is the candidate from the checklist; launch approval `TBD`
+- Cohort size and eligibility: `TBD — set after research and support-capacity check`
+- Recruitment channels and incentives: `TBD — decide after interview recruitment planning`
+- Courses/aliases to validate: `TBD — derive from anonymized interview findings`
+- Launch owner and staffed support hours: `TBD`
+- Stop/continue thresholds and review date: `TBD`
+- Approval date, approver, and evidence link: `TBD`
 
-## Initial risk register
+### Interview protocol and anonymized capture
 
-| Risk | Existing mitigation / next action | Owner | Status |
-|---|---|---|---|
-| Payment custody, delayed release, refunds, payouts, legal/tax exposure | Obtain written provider and qualified legal approval; prohibit live financial operations until approved and reconciled. | Proposed: finance lead with qualified counsel; named owner/acceptance pending | Open |
-| Fraud, account abuse, KYC gaps, suspicious activity | Define provider/platform responsibility, limits, escalation, and verified support workflow. | Proposed: compliance lead with provider; named owner/acceptance pending | Open |
-| Copyright-infringing or illegal resource content | Restrict MVP to original/rights-cleared digital material; define reporting, evidence preservation, takedown SLA, and appeal. | Proposed: trust/safety lead with counsel; named owner/acceptance pending | Open |
-| Privacy and retention misuse | Minimize event data; complete data inventory, lawful-purpose review, role access, retention/deletion exceptions, and consent review before telemetry is enabled. | Proposed: privacy lead with qualified counsel; named owner/acceptance pending | Open |
-| Fake university identity / low trust | Require reviewed university IDs for ads; explain that names are not identity verification; validate trust expectations in interviews. | Proposed: product lead; named owner/acceptance pending | Open |
-| Supply-demand imbalance and weak conversion | Recruit an initial tutor cohort and define measurable supply/demand gates only after research. | Proposed: product/growth lead; named owner/acceptance pending | Open |
-| Provider outage or financial mismatch | Require idempotent verification and daily reconciliation before payouts; rehearse pause/escalation runbook in staging. | Proposed: engineering/finance leads; named owners/acceptance pending | Open |
-| Support capacity and disputes | Set staffed support hours, cancellation/dispute procedure, queue ownership, and response SLAs before inviting users. | Proposed: support operations lead; named owner/acceptance pending | Open |
+Complete at least five tutor and five learner interviews before finalizing cohort and targets. Explain the research purpose, request consent, allow participants to skip questions or stop, and do not collect credentials, payment details, or unnecessary identifiers. Keep any consent/contact records separately from anonymized findings with access limited to the research owner.
+
+Ask each participant:
+
+1. How do you currently find or offer tutoring for a specific university course? What is the last example?
+2. Which course names, codes, aliases, and university terms do you actually use?
+3. What makes a tutor/ad trustworthy enough to contact? What information is unsafe or unnecessary to publish?
+4. What price range and availability expectations are realistic? Ask for context, not only a hypothetical maximum.
+5. What would make you submit, accept, cancel, or decline a class request? How should late cancellation/no-show cases be handled?
+6. What would prevent you from using a platform for discovery, booking, or payment?
+7. (Tutors) How long does creating an ad take today, and which details are difficult to provide?
+8. (Learners) What would make a search result relevant, and what information is needed before requesting a class?
+
+Capture one anonymized row per interview: participant code, tutor/learner segment, consent recorded (yes/no; no consent details here), interview date, course aliases, current process, price/availability themes, trust/safety themes, cancellation expectations, blockers, and researcher confidence. Summarize themes only after the minimum sample; do not generalize ten convenience interviews as representative of all Iranian university students.
+
+## Draft risk register
+
+Ratings are initial planning estimates, not measured incident data or accepted risk. Likelihood and impact use 1 (low) to 5 (high); score is likelihood × impact. Re-score with the named risk owner before any pilot approval.
+
+| Risk | L | I | Score | Mitigation / decision gate | Proposed owner role (unaccepted) | State |
+|---|---:|---:|---:|---|---|---|
+| Payment custody, delayed release, refunds, payouts, legal/tax exposure | 4 | 5 | 20 | No live money flows until qualified legal review and written provider approval cover the full flow; reconcile before payout. | Finance lead with qualified Iran counsel/provider | Open; launch blocker |
+| Fraud, account abuse, KYC gaps, suspicious activity | 3 | 5 | 15 | Confirm provider/platform responsibility, limits, escalation, support identity checks, and evidence handling. | Compliance lead with provider | Open; launch blocker |
+| Copyright-infringing or illegal resource content | 3 | 5 | 15 | Keep uploads disabled until rights, moderation, report/takedown, evidence, appeal, and escalation procedures are approved. | Trust/safety lead with counsel | Open; launch blocker for resources |
+| Privacy, unlawful collection, or retention misuse | 3 | 5 | 15 | No analytics event ingestion until purpose, lawful basis, linkage, consent, access, retention, deletion exceptions, and dashboard audience are approved. | Privacy lead with qualified counsel | Open; telemetry blocker |
+| Fake university identity / low trust | 3 | 3 | 9 | State directory membership is not identity verification; test trust expectations; retain university-ID validation for ads. | Product lead | Open; validate in research |
+| Supply-demand imbalance and weak conversion | 4 | 4 | 16 | Recruit only after cohort/eligibility and supply-demand gates are approved; measure using validated definitions. | Product/growth lead | Open; pilot blocker |
+| Provider outage or financial mismatch | 3 | 5 | 15 | Require idempotent verification, reconciliation, a checkout-pause procedure, and a staging rehearsal before payouts. | Engineering and finance leads | Open; launch blocker |
+| Insufficient support capacity / mishandled disputes | 3 | 4 | 12 | Name staffed coverage, escalation owner, cancellation/dispute procedure, and response goals before inviting users. | Support operations lead | Open; pilot blocker |
+
+### Draft epics, rough estimates, and delivery controls
+
+Estimates are rough person-days for planning, exclude external review/provider lead time, and are not commitments. Product owner must assign named owners and re-estimate.
+
+| Epic | Scope / exit evidence | Proposed owner role | Estimate |
+|---|---|---|---:|
+| DISC-01 Pilot charter | Approve hypothesis, cohort/eligibility, recruitment, incentive budget, launch owner, support hours, and stop/continue decision. | Product/pilot lead | 1–2 days |
+| DISC-02 User research | Consent process, 10 interviews minimum, anonymized themes, validated course vocabulary and resulting decisions. | Research lead | 3–5 days, plus scheduling |
+| DATA-01 Metric specification | Approve definitions, owner, cohort, source, target, reporting cadence, and access for all five metrics. | Product analytics lead | 2–3 days |
+| PRIV-01 Analytics and retention review | Data inventory, purpose/linkage review, consent/access/retention decisions, written counsel/privacy sign-off. | Privacy lead with counsel | 3–5 internal days, external review excluded |
+| PAY-01 Entity/provider/KYC approval | Entity/tax/merchant verification, payment-flow approval, KYC responsibility and escalation, evidence archive. | Finance/compliance leads | 2–4 internal days, external/provider lead time excluded |
+| TRUST-01 Policy and content operations | Publish/version policies, consent capture requirements, copyright report/takedown and appeal flow, support procedures. | Legal/policy and trust/safety leads | 3–5 internal days, counsel review excluded |
+| OPS-01 Readiness controls | PR/release gates, payment pause/reconciliation and incident procedures, named operators, staging rehearsal. | Engineering/operations lead | 2–4 days |
+
+**Draft PR/release policy:** every change links to its checklist/PRD criterion; requires review from the responsible code owner, focused automated tests, full relevant CI, schema/migration review where applicable, no secrets in source, and documented rollback. Financial, privacy, authorization, or moderation changes require the corresponding functional reviewer. Staging acceptance and owner sign-off are required before production. No live-payment release without the written legal/provider gate above.
+
+**Draft incident policy:** anyone can report an incident through the designated internal channel (channel/contacts TBD); the incident lead records time, impact, decisions, and actions without putting credentials or unnecessary personal/payment data in logs. For payment mismatch/provider outage, pause checkout and payouts, preserve redacted references, reconcile, and require finance/provider approval before resuming. For suspected privacy/security exposure, stop affected collection/access, preserve minimal evidence, restrict access, and notify the designated security/privacy/legal owners to assess applicable obligations. For illegal/copyright content, restrict access while preserving only approved evidence and follow the counsel-reviewed takedown/appeal procedure. Severity matrix, contact tree, notification obligations, and recovery targets require named-owner approval before launch.
 
 ## Analytics event contract (draft; not approved for collection)
 
@@ -94,12 +138,12 @@ Draft metric definitions in `packages/shared/src/analytics-metrics.ts` (approve 
 
 This endpoint is a code/test milestone, not an approved dashboard or dependable finance report. The current payment model does not independently reconcile provider events, historical daily snapshots are absent, and product owners still need to approve cohort definitions, baselines, targets, reporting cadence, and metric access. Do not use these numbers to trigger financial operations or claim business outcomes.
 
-## Phase 1 test and debugging plan
+## Phase 1 test, debugging, and evidence closure
 
-Automated schema, metric, guard, and aggregate-preview tests are in `api/src/analytics/analytics-events.spec.ts`, `api/src/analytics/analytics-metrics.spec.ts`, `api/src/auth/admin.guard.spec.ts`, and `api/src/admin/admin.service.spec.ts`. Run:
+Automated schema, metric, guard, aggregate-preview, and JWT-secret tests are in `api/src/analytics/analytics-events.spec.ts`, `api/src/analytics/analytics-metrics.spec.ts`, `api/src/auth/admin.guard.spec.ts`, `api/src/admin/admin.service.spec.ts`, `api/src/admin/admin.controller.spec.ts`, and `api/src/config/jwt-secret.spec.ts`. The API suite last passed **90 tests across 13 suites**. Run:
 
 ```powershell
-pnpm --filter api exec jest --runInBand src/analytics/analytics-events.spec.ts src/analytics/analytics-metrics.spec.ts src/auth/admin.guard.spec.ts src/admin/admin.service.spec.ts
+pnpm --filter api exec jest --runInBand src/analytics/analytics-events.spec.ts src/analytics/analytics-metrics.spec.ts src/auth/admin.guard.spec.ts src/admin/admin.service.spec.ts src/admin/admin.controller.spec.ts src/config/jwt-secret.spec.ts
 pnpm --filter api test
 pnpm --filter shared build
 ```
@@ -115,5 +159,12 @@ Expected cases:
 7. Verify the pilot preview uses current-month UTC boundaries, emits aggregate values only, leaves privacy-dependent metrics blocked, and returns a null rate for an empty denominator.
 8. Verify non-admin requests are rejected and database errors do not produce partial/success-shaped metrics.
 9. Before any ingestion is added, obtain privacy review for purpose, identity/linkage model, consent, retention, deletion, role access, and dashboard aggregation. Validate the approved design with privacy counsel and the product owner; do not infer approval from unit tests.
+10. Complete and consent the ten interview records using anonymized participant codes; verify findings are summarized and product decisions link to evidence.
+11. Verify named owners accept risk/epic ownership, ratings, estimates, support hours, and incident responsibilities in a dated approval record.
+12. Attach legal/tax/provider/KYC approval evidence and policy versions; until then, keep financial operations and event collection disabled.
 
 For API metric failures, inspect the returned status/period and the Prisma count filters; do not log or return underlying payment records. For authorization failures, confirm the JWT strategy populated the request role and that both guards are active on the admin controller. For event validation failures, inspect the Zod issue path and event name, then compare the payload to the allowlisted schema. Never log the rejected payload because it may contain the sensitive field the schema is designed to block. Test results establish shape validation only; they do not prove lawful collection, anonymization, provider reconciliation, or production readiness.
+
+### Phase 1 exit gate
+
+Engineering deliverables (event contract, metric catalogue/rate validation, provisional aggregate API, authorization tests, draft risk/epic/incident artifacts) can be tested in code/CI. Phase 1 remains **incomplete** until the product owner approves the pilot charter and target revisions; the interview minimum is completed; metric owners/baselines are accepted; named risk and operational owners accept assignments; qualified privacy/legal review and retention decisions are recorded; entity/tax/merchant/provider and KYC evidence is archived; policies/consent are published; and staging evidence is attached. Do not change the overall status to complete based on documentation drafts or passing tests.
