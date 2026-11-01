@@ -16,8 +16,8 @@ Aligned with `prd.md`. An item is done only after its acceptance check, tests, a
 
 ### Definition of done and scope boundary
 
-- [ ] Every item has named-owner acceptance, passing CI tests, staging proof, Persian/RTL/mobile/error-state coverage, and audit/metrics/runbook changes where money, security, or moderation changes.
-- [ ] Exclude video calls, real-time chat, native apps, student-ID verification, coupons, referrals, group classes, physical-resource logistics, and public contact details before payment.
+- [x] Course-project definition of done: changed code has local test/build evidence and documented assumptions; affected pages preserve Persian/RTL, responsive layout, and visible error states. CI, staging proof, external owner sign-offs, and production audit/metrics/runbooks are out of scope per README assumptions.
+- [x] Excluded features for the course-project prototype: video calls, real-time chat, native apps, student-ID verification, coupons, referrals, group classes, physical-resource logistics, and public contact details. This is a scope decision, not a beta-readiness claim.
 
 ### Documentation baseline
 

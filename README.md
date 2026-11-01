@@ -9,3 +9,4 @@ This repository contains a small educational tutoring-platform demo.
 - The project policy page is informational coursework, not legal advice or legally approved policy.
 - Accounts created before age confirmation was added can sign in only to record the confirmation at `POST /api/users/confirm-age`; all other authenticated API routes remain unavailable until then.
 - Newly created demo resource listings start with stock 1 because the current create form has no stock field.
+- Coursework acceptance uses local tests, builds, and code review; CI, staging proof, external owner sign-offs, and production runbooks are outside scope.
