@@ -33,6 +33,7 @@
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.0",
     "pg": "^8.11.0",
+    "shared": "workspace:*",
     "typeorm": "^0.3.17",
     "uuid": "^9.0.1"
   },

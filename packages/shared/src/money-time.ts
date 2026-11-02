@@ -1,6 +1,6 @@
 const RIALS_PER_TOMAN = 10;
-const COMMISSION_PERCENT = 12n;
-const PERCENT_BASE = 100n;
+const COMMISSION_PERCENT = BigInt(12);
+const PERCENT_BASE = BigInt(100);
 
 function assertSafeInteger(value: number, label: string): void {
   if (!Number.isSafeInteger(value)) {
@@ -24,7 +24,7 @@ export function calculateClassAmounts(grossRials: number): {
   }
 
   const roundedCommission =
-    (BigInt(grossRials) * COMMISSION_PERCENT + PERCENT_BASE / 2n) /
+    (BigInt(grossRials) * COMMISSION_PERCENT + PERCENT_BASE / BigInt(2)) /
     PERCENT_BASE;
   const commissionRials = Number(roundedCommission);
 
@@ -53,9 +53,169 @@ export function formatTehranTime(instant: Date): string {
     throw new RangeError('Timestamp must be a valid instant');
   }
 
-  return new Intl.DateTimeFormat('fa-IR', {
+  const formatted = new Intl.DateTimeFormat('fa-IR', {
     dateStyle: 'short',
     timeStyle: 'short',
     timeZone: 'Asia/Tehran',
   }).format(instant);
+  return `${formatted} (تهران)`;
+}
+
+export function formatToman(rials: number): string {
+  assertSafeInteger(rials, 'Rial amount');
+  const toman = rials / RIALS_PER_TOMAN;
+  return `${new Intl.NumberFormat('fa-IR', {
+    maximumFractionDigits: 1,
+  }).format(toman)} تومان`;
+}
+
+const persianDateFormat = new Intl.DateTimeFormat('en-u-ca-persian-nu-latn', {
+  year: 'numeric',
+  month: 'numeric',
+  day: 'numeric',
+  timeZone: 'UTC',
+});
+
+function getPersianDate(date: Date) {
+  const parts = persianDateFormat.formatToParts(date);
+  return {
+    year: Number(parts.find((part) => part.type === 'year')?.value),
+    month: Number(parts.find((part) => part.type === 'month')?.value),
+    day: Number(parts.find((part) => part.type === 'day')?.value),
+  };
+}
+
+export function formatJalaliDate(date: Date): string {
+  if (Number.isNaN(date.getTime())) {
+    throw new RangeError('Timestamp must be a valid instant');
+  }
+  const parts = getPersianDate(date);
+  return `${parts.year}/${String(parts.month).padStart(2, '0')}/${String(parts.day).padStart(2, '0')}`;
+}
+
+export function jalaliDateToGregorian(value: string): string {
+  const match = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(value);
+  if (!match) {
+    throw new RangeError('Date must use the Jalali YYYY/MM/DD format');
+  }
+  const [, yearText, monthText, dayText] = match;
+  const target = {
+    year: Number(yearText),
+    month: Number(monthText),
+    day: Number(dayText),
+  };
+  if (
+    target.year < 1200 ||
+    target.year > 1600 ||
+    target.month < 1 ||
+    target.month > 12 ||
+    target.day < 1 ||
+    target.day > 31
+  ) {
+    throw new RangeError('Jalali date is outside the supported calendar');
+  }
+
+  const firstDay = Date.UTC(target.year + 620, 0, 1);
+  const lastDay = Date.UTC(target.year + 623, 0, 1);
+  let low = firstDay;
+  let high = lastDay;
+
+  while (low <= high) {
+    const middle = Math.floor((low + high) / 2 / 86_400_000) * 86_400_000;
+    const current = getPersianDate(new Date(middle));
+    const comparison =
+      current.year - target.year ||
+      current.month - target.month ||
+      current.day - target.day;
+    if (comparison === 0) {
+      return new Date(middle).toISOString().slice(0, 10);
+    }
+    if (comparison < 0) {
+      low = middle + 86_400_000;
+    } else {
+      high = middle - 86_400_000;
+    }
+  }
+
+  throw new RangeError('Jalali date does not exist');
+}
+
+export function tehranDateTimeToUtc(
+  gregorianDate: string,
+  time: string,
+): string {
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(gregorianDate);
+  const timeMatch = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time);
+  if (!dateMatch || !timeMatch) {
+    throw new RangeError('Date and time must be valid local values');
+  }
+  const [, year, month, day] = dateMatch;
+  const [, hour, minute] = timeMatch;
+  const parsedDate = new Date(
+    Date.UTC(Number(year), Number(month) - 1, Number(day)),
+  );
+  if (
+    parsedDate.getUTCFullYear() !== Number(year) ||
+    parsedDate.getUTCMonth() !== Number(month) - 1 ||
+    parsedDate.getUTCDate() !== Number(day)
+  ) {
+    throw new RangeError('Date is invalid');
+  }
+  const targetWallTime = Date.UTC(
+    Number(year),
+    Number(month) - 1,
+    Number(day),
+    Number(hour),
+    Number(minute),
+  );
+  const formatter = new Intl.DateTimeFormat('en-GB', {
+    timeZone: 'Asia/Tehran',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
+  let candidate = targetWallTime;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const parts = formatter.formatToParts(new Date(candidate));
+    const values = Object.fromEntries(
+      parts.map((part) => [part.type, Number(part.value)]),
+    );
+    const observedWallTime = Date.UTC(
+      values.year,
+      values.month - 1,
+      values.day,
+      values.hour,
+      values.minute,
+    );
+    candidate += targetWallTime - observedWallTime;
+  }
+
+  const utc = new Date(candidate);
+  return utc.toISOString();
+}
+
+const digits = '۰۱۲۳۴۵۶۷۸۹';
+
+export function containsProhibitedPublicText(value: string): boolean {
+  const normalized = value
+    .replace(/[۰-۹]/g, (digit) => String(digits.indexOf(digit)))
+    .replace(/[٠-٩]/g, (digit) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(digit)))
+    .toLowerCase();
+
+  return (
+    /[\w.+-]+@[\w.-]+\.[a-z]{2,}/i.test(normalized) ||
+    /(?:\+?98[\s().-]?)?0?9[\s().-]*\d(?:[\s().-]*\d){8}/.test(normalized) ||
+    /0[1-8](?:[\s().-]*\d){9}/.test(normalized) ||
+    /(?:^|\s)@[a-z0-9_]{3,}/i.test(normalized) ||
+    /\b(?:telegram|whatsapp|واتساپ|تلگرام)\b/i.test(normalized) ||
+    /\b(?:pay\s+me\s+directly|pay\s+directly|direct\s+payment)\b/i.test(
+      normalized,
+    ) ||
+    /پرداخت.{0,15}مستقیم|مستقیم.{0,15}پرداخت|مستقیم\s*واریز|کارت\s*به\s*کارت/.test(
+      normalized,
+    )
+  );
 }

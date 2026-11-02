@@ -1,7 +1,7 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import AdService from '../ad/ad.service';
-import { calculateClassAmounts } from '../../../packages/shared/src/money-time';
+import { calculateClassAmounts } from 'shared';
 
 @Injectable()
 export default class BookingService {
