@@ -45,7 +45,6 @@ export default class AdController {
   }
 
   @Get(':id')
-  @UseGuards(AuthGuard)
   async findOne(@Param('id') adId: string) {
     return this.adService.findById(adId);
   }

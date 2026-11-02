@@ -3,31 +3,120 @@
 @tailwind utilities;
 
 :root {
-  --background: 0 0% 100%;
-  --foreground: 222.2 47.4% 11.2%;
-  --border: 214.3 31.8% 91.4%;
-  --input: 214.3 31.8% 91.4%;
-  --ring: 222.2 84% 4.9%;
-  --primary: 222.2 47.4% 11.2%;
-  --primary-foreground: 210 40% 98%;
-  --secondary: 210 40% 96.1%;
-  --secondary-foreground: 222.2 47.4% 11.2%;
-  --destructive: 0 84.2% 60.2%;
-  --destructive-foreground: 210 40% 98%;
-  --muted: 210 40% 96.1%;
-  --muted-foreground: 215.4 16.3% 46.9%;
-  --accent: 210 40% 96.1%;
-  --accent-foreground: 222.2 47.4% 11.2%;
-  --radius: 0.5rem;
+  --color-background: 0 0% 100%;
+  --color-foreground: 222 47% 11%;
+  --color-border: 214 32% 82%;
+  --color-input: 214 32% 82%;
+  --color-focus: 222 84% 35%;
+  --color-primary: 222 65% 30%;
+  --color-primary-foreground: 0 0% 100%;
+  --color-secondary: 210 40% 94%;
+  --color-secondary-foreground: 222 47% 11%;
+  --color-danger: 0 68% 35%;
+  --color-danger-foreground: 0 0% 100%;
+  --color-muted: 210 30% 95%;
+  --color-muted-foreground: 215 18% 32%;
+  --color-accent: 210 40% 94%;
+  --color-accent-foreground: 222 47% 11%;
+  --radius-card: 0.5rem;
+  --space-page: clamp(1rem, 3vw, 2rem);
+  --space-section: 1.5rem;
+  --font-body: Tahoma, system-ui, sans-serif;
+  --font-size-body: 1rem;
+  --line-height-body: 1.7;
 }
 
 * {
-  border-color: hsl(var(--border));
+  border-color: hsl(var(--color-border));
 }
 
 body {
   margin: 0;
-  background: hsl(var(--background));
-  color: hsl(var(--foreground));
-  font-family: Inter, system-ui, sans-serif;
+  background: hsl(var(--color-background));
+  color: hsl(var(--color-foreground));
+  font-family: var(--font-body);
+  font-size: var(--font-size-body);
+  line-height: var(--line-height-body);
+}
+
+:focus-visible {
+  outline: 3px solid hsl(var(--color-focus));
+  outline-offset: 3px;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+[role='button'],
+a {
+  min-block-size: 2.75rem;
+}
+
+input,
+textarea {
+  text-align: start;
+}
+
+input[type='email'],
+input[type='password'],
+input[autocomplete='username'] {
+  direction: ltr;
+}
+
+.status-panel {
+  max-inline-size: 42rem;
+  margin-inline: auto;
+  padding: var(--space-page);
+  border: 1px solid hsl(var(--color-border));
+  border-radius: var(--radius-card);
+}
+
+.directional-icon-back {
+  display: inline-block;
+  transform: scaleX(-1);
+}
+
+.table-scroll {
+  max-inline-size: 100%;
+  overflow-x: auto;
+}
+
+.table-scroll table {
+  border-collapse: collapse;
+  min-inline-size: 100%;
+}
+
+.table-scroll caption {
+  text-align: start;
+  font-weight: 600;
+}
+
+.table-scroll th,
+.table-scroll td {
+  border: 1px solid hsl(var(--color-border));
+  padding: 0.5rem;
+}
+
+.truncate-inline {
+  display: inline-block;
+  max-inline-size: 16rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  vertical-align: bottom;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

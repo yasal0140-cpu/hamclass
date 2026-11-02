@@ -4,7 +4,9 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { containsProhibitedPublicText } from 'shared';
 import UniversityPicker from '../../../components/UniversityPicker';
+import fa from '../../../locales/fa';
 
 type AdForm = {
   universityId: string;
@@ -14,9 +16,20 @@ type AdForm = {
 };
 
 const adSchema = z.object({
-  universityId: z.string().uuid('Choose an approved university'),
-  courseTitle: z.string().trim().min(2).max(255),
-  pricePerHourToman: z.number().int().positive(),
+  universityId: z.string().uuid(fa.chooseUniversity),
+  courseTitle: z
+    .string()
+    .trim()
+    .min(2, fa.adTitleTooShort)
+    .max(255, fa.adTitleTooLong)
+    .refine(
+      (value) => !containsProhibitedPublicText(value),
+      fa.publicTextBlocked,
+    ),
+  pricePerHourToman: z
+    .number()
+    .int(fa.priceMustBePositive)
+    .positive(fa.priceMustBePositive),
   deliveryMode: z.enum(['online', 'in_person', 'both']),
 });
 
@@ -56,17 +69,16 @@ export default function CreateAdPage() {
       });
 
       if (!response.ok) {
-        const result = await response.json().catch(() => null);
-        throw new Error(result?.message || 'Failed to create ad');
+        throw new Error(fa.adCreateFailed);
       }
 
       setSuccess(true);
       reset();
     } catch (submitError) {
       setError(
-        submitError instanceof Error
-          ? submitError.message
-          : 'Please fill in all fields correctly',
+        submitError instanceof z.ZodError
+          ? submitError.issues[0]?.message || fa.submitError
+          : fa.adCreateFailed,
       );
     }
   };
@@ -76,12 +88,12 @@ export default function CreateAdPage() {
       <div className="mx-auto max-w-2xl">
         <nav className="mb-6">
           <Link href="/" className="text-muted-foreground hover:text-primary">
-            Home
+            {fa.home}
           </Link>
         </nav>
 
         <section className="mb-8">
-          <h1 className="mb-4 text-2xl font-bold">Post a Tutoring Ad</h1>
+          <h1 className="mb-4 text-2xl font-bold">{fa.postAd}</h1>
           {error && (
             <p
               role="alert"
@@ -95,7 +107,7 @@ export default function CreateAdPage() {
               role="status"
               className="mb-4 rounded bg-green-100 p-3 text-green-700"
             >
-              Ad posted successfully.
+              {fa.adCreated}
             </p>
           )}
 
@@ -107,7 +119,7 @@ export default function CreateAdPage() {
               render={({ field }) => (
                 <UniversityPicker
                   id="universityId"
-                  label="University"
+                  label={fa.university}
                   value={field.value || ''}
                   onChange={field.onChange}
                   required
@@ -120,7 +132,7 @@ export default function CreateAdPage() {
                 htmlFor="courseTitle"
                 className="mb-1 block text-sm font-medium"
               >
-                Course title
+                {fa.course}
               </label>
               <input
                 id="courseTitle"
@@ -137,7 +149,7 @@ export default function CreateAdPage() {
                 htmlFor="pricePerHourToman"
                 className="mb-1 block text-sm font-medium"
               >
-                Price per hour (toman)
+                {fa.pricePerHour}
               </label>
               <input
                 id="pricePerHourToman"
@@ -152,7 +164,7 @@ export default function CreateAdPage() {
                 className="w-full rounded-lg border border-border p-2"
               />
               <p className="mt-1 text-xs text-muted-foreground">
-                Saved as integer rials.
+                {fa.savedAsRials}
               </p>
             </div>
 
@@ -161,16 +173,16 @@ export default function CreateAdPage() {
                 htmlFor="deliveryMode"
                 className="mb-1 block text-sm font-medium"
               >
-                Delivery mode
+                {fa.delivery}
               </label>
               <select
                 id="deliveryMode"
                 {...register('deliveryMode', { required: true })}
                 className="w-full rounded-lg border border-border p-2"
               >
-                <option value="online">Online</option>
-                <option value="in_person">In person</option>
-                <option value="both">Online or in person</option>
+                <option value="online">{fa.online}</option>
+                <option value="in_person">{fa.inPerson}</option>
+                <option value="both">{fa.either}</option>
               </select>
             </div>
 
@@ -178,8 +190,13 @@ export default function CreateAdPage() {
               type="submit"
               className="w-full rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground"
             >
-              Post Ad
+              {fa.create}
             </button>
+            <p className="text-sm text-muted-foreground">{fa.commission}</p>
+            <p className="text-sm text-muted-foreground">{fa.materialRights}</p>
+            <p className="text-sm text-muted-foreground">
+              {fa.publicTextBlocked}
+            </p>
           </form>
         </section>
       </div>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import fa from '../locales/fa';
 
 type UniversityOption = {
   id: string;
@@ -44,7 +45,7 @@ export default function UniversityPicker({
           { signal: controller.signal },
         );
         if (!response.ok) {
-          throw new Error('Could not load universities');
+          throw new Error(fa.loadingError);
         }
         setUniversities((await response.json()) as UniversityOption[]);
       } catch (requestError) {
@@ -52,7 +53,7 @@ export default function UniversityPicker({
           setError(
             requestError instanceof Error
               ? requestError.message
-              : 'Could not load universities',
+              : fa.loadingError,
           );
         }
       } finally {
@@ -74,15 +75,18 @@ export default function UniversityPicker({
 
   return (
     <div className="space-y-2">
-      <label htmlFor={`${id}-search`} className="block text-sm font-medium">
+      <label htmlFor={id} className="block text-sm font-medium">
         {label} {required && <span aria-hidden="true">*</span>}
+      </label>
+      <label htmlFor={`${id}-search`} className="sr-only">
+        {fa.universitySearch}
       </label>
       <input
         id={`${id}-search`}
         type="search"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder="Search by university name or alias"
+        placeholder={fa.university}
         autoComplete="off"
         aria-describedby={`${id}-help ${id}-error`}
         className="w-full rounded-lg border border-border p-2"
@@ -100,9 +104,9 @@ export default function UniversityPicker({
         }}
         className="w-full rounded-lg border border-border p-2"
       >
-        <option value="">Select an approved university</option>
+        <option value="">{fa.selectUniversity}</option>
         {value && !selectedIsListed && (
-          <option value={value}>{selectedName || 'Selected university'}</option>
+          <option value={value}>{selectedName || fa.selectedUniversity}</option>
         )}
         {universities.map((university) => (
           <option key={university.id} value={university.id}>
@@ -112,13 +116,13 @@ export default function UniversityPicker({
         ))}
       </select>
       <p id={`${id}-help`} className="text-xs text-muted-foreground">
-        Choose a result from the reviewed university list.
-        {loading ? ' Searching…' : ''}
+        {fa.universityHelp}
+        {loading ? ` ${fa.searching}` : ''}
       </p>
       <p id={`${id}-error`} role="status" className="text-sm text-red-600">
         {error ||
           (!loading && query && universities.length === 0
-            ? 'No approved university matched that search.'
+            ? fa.noUniversity
             : '')}
       </p>
     </div>

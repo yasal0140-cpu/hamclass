@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
+import fa from '../../locales/fa';
 
 export default function VerifyEmailPage() {
   const router = useRouter();
@@ -17,7 +18,7 @@ export default function VerifyEmailPage() {
   useEffect(() => {
     if (!token) {
       setStatus('error');
-      setMessage('No verification token provided');
+      setMessage(fa.verifyFailed);
       return;
     }
 
@@ -33,15 +34,15 @@ export default function VerifyEmailPage() {
 
         if (response.ok) {
           setStatus('success');
-          setMessage('Email verified successfully! You can now sign in.');
+          setMessage(fa.emailVerified);
         } else {
           const result = await response.json();
           setStatus('error');
-          setMessage(result.error || 'Verification failed');
+          setMessage(fa.verifyFailed);
         }
       } catch (err) {
         setStatus('error');
-        setMessage('Verification failed');
+        setMessage(fa.verifyFailed);
       }
     };
 
@@ -53,7 +54,7 @@ export default function VerifyEmailPage() {
       <div className="max-w-md mx-auto flex flex-col items-center justify-center">
         <nav className="w-full mb-8">
           <Link href="/" className="text-muted-foreground hover:text-primary">
-            ← Back to Home
+            {fa.backHome}
           </Link>
         </nav>
 
@@ -61,7 +62,9 @@ export default function VerifyEmailPage() {
           {status === 'verifying' && (
             <div className="space-y-4">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-              <p className="text-muted-foreground">Verifying your email...</p>
+              <p role="status" className="text-muted-foreground">
+                {fa.verifyingEmail}
+              </p>
             </div>
           )}
 
@@ -71,14 +74,14 @@ export default function VerifyEmailPage() {
                 <span className="text-green-600 font-bold text-2xl">✓</span>
               </div>
               <h1 className="text-2xl font-bold text-green-600">
-                Email Verified!
+                {fa.emailVerified}
               </h1>
               <p className="text-muted-foreground">{message}</p>
               <Link
                 href="/login"
                 className="mt-6 inline-block rounded-lg bg-primary px-4 py-2 text-primary-foreground font-medium hover:opacity-90"
               >
-                Go to Sign In
+                {fa.signIn}
               </Link>
             </div>
           )}
@@ -89,30 +92,27 @@ export default function VerifyEmailPage() {
                 <span className="text-red-600 font-bold text-2xl">✕</span>
               </div>
               <h1 className="text-2xl font-bold text-red-600">
-                Verification Failed
+                {fa.verifyFailed}
               </h1>
               <p className="text-muted-foreground">{message}</p>
               {email && (
                 <p className="text-sm text-muted-foreground mt-2">
-                  If the link expired, you can request a new verification email
-                  after signing in.
+                  {fa.loginFailed}
                 </p>
               )}
               <Link
                 href="/login"
                 className="mt-4 inline-block rounded-lg bg-primary px-4 py-2 text-primary-foreground font-medium hover:opacity-90"
               >
-                Go to Sign In
+                {fa.signIn}
               </Link>
             </div>
           )}
 
           {status === 'idle' && (
             <div className="space-y-4">
-              <h1 className="text-2xl font-bold">Verify Email</h1>
-              <p className="text-muted-foreground">
-                Please check your inbox and click the verification link.
-              </p>
+              <h1 className="text-2xl font-bold">{fa.verifyEmail}</h1>
+              <p className="text-muted-foreground">{fa.verifyingEmail}</p>
             </div>
           )}
         </div>
