@@ -1,6 +1,7 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { v4 as uuidv4 } from 'uuid';
+import { containsProhibitedPublicText } from 'shared';
 
 @Injectable()
 export default class ResourceService {
@@ -16,6 +17,16 @@ export default class ResourceService {
     isDigital?: boolean;
     description?: string;
   }) {
+    if (
+      [data.title, data.course, data.description].some(
+        (value) => value && containsProhibitedPublicText(value),
+      )
+    ) {
+      throw new BadRequestException(
+        'Contact details and off-platform payment prompts are not allowed',
+      );
+    }
+
     const resource = await this.prisma.resource.create({
       data: {
         id: uuidv4(),
@@ -54,6 +65,17 @@ export default class ResourceService {
   }
 
   async update(resourceId: string, data: any) {
+    if (
+      [data.title, data.course, data.description].some(
+        (value) =>
+          typeof value === 'string' && containsProhibitedPublicText(value),
+      )
+    ) {
+      throw new BadRequestException(
+        'Contact details and off-platform payment prompts are not allowed',
+      );
+    }
+
     return this.prisma.resource.update({
       where: { id: resourceId },
       data,

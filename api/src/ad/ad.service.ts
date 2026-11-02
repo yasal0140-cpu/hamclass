@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizeUniversityName } from '../university/university-normalization';
+import { containsProhibitedPublicText } from 'shared';
 
 @Injectable()
 export default class AdService {
@@ -14,6 +15,9 @@ export default class AdService {
   async findById(adId: string) {
     const ad = await this.prisma.ad.findUnique({
       where: { id: adId },
+      include: {
+        user: { select: { id: true, name: true, username: true } },
+      },
     });
     if (!ad) {
       throw new NotFoundException('Ad not found');
@@ -86,6 +90,12 @@ export default class AdService {
     pricePerHour: number;
     deliveryMode: string;
   }) {
+    if (containsProhibitedPublicText(data.courseTitle)) {
+      throw new BadRequestException(
+        'Contact details and off-platform payment prompts are not allowed',
+      );
+    }
+
     const university = await this.prisma.university.findUnique({
       where: { id: data.universityId },
       select: { id: true, isActive: true },
@@ -116,6 +126,12 @@ export default class AdService {
     },
     userId: string,
   ) {
+    if (data.courseTitle && containsProhibitedPublicText(data.courseTitle)) {
+      throw new BadRequestException(
+        'Contact details and off-platform payment prompts are not allowed',
+      );
+    }
+
     const ad = await this.findById(adId);
     if (ad.userId !== userId) {
       throw new ForbiddenException('You can only update your own ads');

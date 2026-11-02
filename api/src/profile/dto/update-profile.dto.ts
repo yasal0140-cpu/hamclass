@@ -6,6 +6,7 @@ import {
   MaxLength,
   Matches,
 } from 'class-validator';
+import { IsAllowedPublicText } from '../../shared/public-text.validator';
 
 export class UpdateProfileDto {
   @IsOptional()
@@ -13,6 +14,7 @@ export class UpdateProfileDto {
   @MinLength(2)
   @MaxLength(100)
   @Matches(/\S/, { message: 'Name must not be blank' })
+  @IsAllowedPublicText()
   name?: string;
 
   @IsOptional()
@@ -32,10 +34,12 @@ export class UpdateProfileDto {
   @IsString()
   @MaxLength(100)
   @Matches(/\S/, { message: 'Major must not be blank' })
+  @IsAllowedPublicText()
   major?: string;
 
   @IsOptional()
   @IsString()
   @MaxLength(500)
+  @IsAllowedPublicText()
   biography?: string;
 }

@@ -1,6 +1,7 @@
 import { Controller, Post, Body, Get, Param, UseGuards } from '@nestjs/common';
 import ReviewService from './review.service';
 import { AuthGuard } from '../auth/auth.guard';
+import { CreateReviewDto } from './dto/create-review.dto';
 
 @Controller('reviews')
 export default class ReviewController {
@@ -8,15 +9,7 @@ export default class ReviewController {
 
   @Post()
   @UseGuards(AuthGuard)
-  async create(
-    @Body()
-    body: {
-      bookingId: string;
-      tutorId: string;
-      rating: number;
-      comment?: string;
-    },
-  ) {
+  async create(@Body() body: CreateReviewDto) {
     return this.reviewService.create(
       body.bookingId,
       body.tutorId,

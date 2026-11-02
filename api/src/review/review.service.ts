@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { containsProhibitedPublicText } from 'shared';
 
 @Injectable()
 export default class ReviewService {
@@ -11,6 +12,12 @@ export default class ReviewService {
     rating: number,
     comment?: string,
   ) {
+    if (comment && containsProhibitedPublicText(comment)) {
+      throw new BadRequestException(
+        'Contact details and off-platform payment prompts are not allowed',
+      );
+    }
+
     // Check if booking exists and is completed
     const booking = await this.prisma.booking.findUnique({
       where: { id: bookingId },

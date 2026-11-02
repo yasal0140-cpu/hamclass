@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { containsProhibitedPublicText } from 'shared';
 
 @Injectable()
 export default class ProfileService {
@@ -80,6 +81,16 @@ export default class ProfileService {
   }
 
   async updateProfile(userId: string, dto: UpdateProfileDto) {
+    if (
+      [dto.name, dto.major, dto.biography].some(
+        (value) => value && containsProhibitedPublicText(value),
+      )
+    ) {
+      throw new BadRequestException(
+        'Contact details and off-platform payment prompts are not allowed',
+      );
+    }
+
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
     });

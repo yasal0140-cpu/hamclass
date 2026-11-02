@@ -7,9 +7,11 @@ import {
   IsBoolean,
   Equals,
 } from 'class-validator';
+import { IsAllowedPublicText } from '../../shared/public-text.validator';
 
 export class CreateUserDto {
   @IsString()
+  @IsAllowedPublicText()
   name!: string;
 
   @IsEmail()
@@ -25,10 +27,12 @@ export class CreateUserDto {
 
   @IsOptional()
   @IsString()
+  @IsAllowedPublicText()
   major?: string;
 
   @IsOptional()
   @IsString()
+  @IsAllowedPublicText()
   biography?: string;
 
   @IsString()

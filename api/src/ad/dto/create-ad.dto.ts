@@ -7,6 +7,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
+import { IsAllowedPublicText } from '../../shared/public-text.validator';
 
 export class CreateAdDto {
   @IsUUID()
@@ -15,6 +16,7 @@ export class CreateAdDto {
   @IsString()
   @MinLength(2)
   @MaxLength(255)
+  @IsAllowedPublicText()
   courseTitle!: string;
 
   @IsInt()
