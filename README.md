@@ -5,6 +5,7 @@ This repository contains a small educational tutoring-platform demo.
 ## Assumptions
 
 - The source checklist is `documentation/cheaklist.md` because no root `CHECKLIST.md` exists; this task maps PHASE 0/1 to checklist sections 0/1. Pilot research, business baselines, approvals, and operational evidence are outside this course-project scope.
+- Phase 2 means section 2, Architecture and Environments, of `documentation/cheaklist.md`; section 2.1 deployment/operations and section 3 onward remain outside this implementation.
 - This is a local university course project, not a production service; payments are mock-only and no real money, provider credentials, KYC, legal review, or staging deployment are in scope.
 - Users self-confirm that they are at least 18 when registering; the confirmation is stored with the account.
 - The project policy page is informational coursework, not legal advice or legally approved policy.
@@ -13,7 +14,7 @@ This repository contains a small educational tutoring-platform demo.
 - Coursework acceptance uses local tests, builds, and code review; CI, staging proof, external owner sign-offs, and production runbooks are outside scope.
 - No pilot or external recruitment is planned; any local demo using seeded accounts is a software walkthrough, not research or demand validation.
 - No real tutor/learner interviews are conducted for this coursework; seeded accounts and automated tests are not research evidence.
-- Local Docker services are optional coursework conveniences; Redis workers and MinIO uploads are not integrated. CI, deployments, backups, alerts, and production operations are out of scope.
+- Local Docker services are optional coursework conveniences. Redis queues, locks, rate limits, and cache are optional infrastructure with no correctness dependency; the S3-compatible private-storage service is wired, but marketplace upload/download flows are not exposed. CI, deployments, backups, alerts, and production operations are out of scope.
 
 ## Local setup
 
@@ -44,10 +45,11 @@ Available checks and operations:
 
 - `pnpm test` — API unit tests
 - `pnpm typecheck` — TypeScript checks for shared, API, and web workspaces
+- `pnpm lint` — ESLint checks for TypeScript source
+- `pnpm format` — format TypeScript source with Prettier
 - `pnpm build` — builds shared, API, and web workspaces
 - `pnpm db:validate`, `pnpm db:migrate`, `pnpm db:seed` — Prisma validation and local database setup
 - `pnpm start:api`, `pnpm start:web` — start built applications
 
-This small course project has no configured formatter or linter; builds provide
-TypeScript checks. The production CI/deployment checklist is intentionally not
-implemented for this local demo.
+The production CI/deployment checklist is intentionally not implemented for
+this local demo.

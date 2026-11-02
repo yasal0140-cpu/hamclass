@@ -67,12 +67,12 @@ Phase 1 coursework artifacts and scope notes: [phase1_discovery.md](./phase1_dis
 
 ## 2. Architecture and Environments
 
-- [ ] Create TypeScript monorepo: Next.js SSR web app, NestJS REST API, PostgreSQL, Redis workers, and S3-compatible private storage. — PARTIAL: the apps and local services exist; Redis workers and private object-storage integration are not implemented.
+- [ ] Create TypeScript monorepo: Next.js SSR web app, NestJS REST API, PostgreSQL, Redis workers, and S3-compatible private storage. — PARTIAL: Redis worker and private S3 storage adapters are implemented and unit-tested; live Redis/MinIO smoke checks are blocked because Docker and local service binaries are unavailable.
 - [x] Create shared schemas/types, money/time/normalization utilities, permission names, and design tokens. Publish versioned `/api/v1` OpenAPI contract.
 - [x] Use PostgreSQL as source of truth and full-text/trigram search for MVP; defer external search service until measured need.
-- [ ] Use Redis for queues, locks, limits, and cache only; no correctness dependency. Use migrations; prohibit ad-hoc production schema changes. — PARTIAL: Redis is available locally and schema changes use Prisma migrations, but queue/lock/limit/cache behavior is not wired.
+- [ ] Use Redis for queues, locks, limits, and cache only; no correctness dependency. Use migrations; prohibit ad-hoc production schema changes. — PARTIAL: optional queue/lock/rate-limit/cache helpers are wired and unit-tested; live Redis verification is blocked because no Redis service is available. Prisma schema changes use migrations.
 - [x] Document reproducible setup and safe environment examples. Provide local PostgreSQL/Redis/object-storage/mail-catcher containers and deterministic seed data. — Docker is unavailable in this environment, so migration and seed execution could not be smoke-tested.
-- [ ] Create payment fake for success, cancel, failure, delayed/duplicate callback, refund, and payout. Provide format/lint/typecheck/test/migrate/seed/build/start commands. — PARTIAL: fake scenarios and core scripts are implemented; formatter/linter tooling is not configured.
+- [ ] Create payment fake for success, cancel, failure, delayed/duplicate callback, refund, and payout. Provide format/lint/typecheck/test/migrate/seed/build/start commands. — PARTIAL: all fake scenarios have automated tests and format/lint scripts are configured; live payment, migration, and seed smoke checks are blocked because PostgreSQL is unavailable.
 
 ### 2.1 CI, deployment, and operations
 

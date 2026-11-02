@@ -13,6 +13,8 @@ import AdminModule from './admin/admin.module';
 import ProfileModule from './profile/profile.module';
 import UniversityModule from './university/university.module';
 import CourseModule from './course/course.module';
+import { StorageModule } from './storage/storage.module';
+import { RedisModule } from './redis/redis.module';
 
 @Module({
   imports: [
@@ -30,6 +32,8 @@ import CourseModule from './course/course.module';
     ProfileModule,
     UniversityModule,
     CourseModule,
+    StorageModule,
+    RedisModule,
   ],
 })
 export class AppModule {}

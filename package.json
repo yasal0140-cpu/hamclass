@@ -7,6 +7,8 @@
     "api"
   ],
   "scripts": {
+    "format": "prettier --write \"api/src/**/*.{ts,tsx}\" \"packages/shared/src/**/*.{ts,tsx}\" \"web/src/**/*.{ts,tsx}\"",
+    "lint": "eslint --ext .ts,.tsx api/src packages/shared/src web/src",
     "build": "pnpm --filter shared build && pnpm --filter api build && pnpm --filter web build",
     "test": "pnpm --filter api test",
     "typecheck": "pnpm --filter shared exec tsc --noEmit -p tsconfig.json && pnpm --filter api exec tsc --noEmit -p tsconfig.json && pnpm --filter web exec tsc --noEmit -p tsconfig.json",
@@ -19,5 +21,10 @@
     "dev:web": "pnpm --filter web dev",
     "start:api": "pnpm --filter api start",
     "start:web": "pnpm --filter web start"
+  },
+  "devDependencies": {
+    "@typescript-eslint/parser": "^8.72.1",
+    "eslint": "^8.57.1",
+    "prettier": "^3.9.10"
   }
 }
