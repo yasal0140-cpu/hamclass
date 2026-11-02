@@ -1,0 +1,39 @@
+# Deployment notes (coursework)
+
+This is a deployment outline, not a deployed service. Use separate databases,
+storage buckets, and secret stores per environment. Deploy the immutable build
+that passed CI; terminate HTTPS at the hosting load balancer, redirect HTTP to
+HTTPS, and enable HSTS there. Keep real credentials out of the repository and
+inject them from the hosting platform's secret store.
+
+## Release and rollback
+
+1. Build and test the application artifact; run `pnpm db:validate`.
+2. Before deploying the API, run `pnpm migrate` against the target database.
+   Migrations should be additive and compatible with the currently running
+   version.
+3. Deploy the API and web artifact, then check `GET /health` for HTTP 200 and
+   `{"status":"ok"}`.
+4. If the release fails, redeploy the previous application artifact. Do not
+   automatically roll back an already-applied schema migration; use a
+   forward-fix migration, or restore a database backup only when losing newer
+   writes is acceptable.
+
+No domain, TLS certificate, cloud resource, or release has been provisioned or
+verified for this project.
+
+## Database backup example
+
+Run these commands in PowerShell with the local Compose database and its
+course-only password:
+
+```powershell
+$env:PGPASSWORD = "course-local-only"
+pg_dump --host=localhost --username=course --format=custom --no-owner --file=backup.dump tutoring_platform
+createdb --host=localhost --username=course tutoring_platform_restore
+pg_restore --host=localhost --username=course --clean --if-exists --no-owner --dbname=tutoring_platform_restore backup.dump
+Remove-Item Env:PGPASSWORD
+```
+
+These are examples only. No encrypted backup schedule, retention policy,
+recovery objective, or restore drill has been configured or verified.
