@@ -5,7 +5,9 @@ import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useRouter } from 'next/navigation';
+import { containsProhibitedPublicText } from 'shared';
 import UniversityPicker from '../../components/UniversityPicker';
+import fa from '../../locales/fa';
 
 type RegistrationForm = {
   name: string;
@@ -19,18 +21,34 @@ type RegistrationForm = {
 };
 
 const registerSchema = z.object({
-  name: z.string().min(2, 'Name must be at least 2 characters'),
-  email: z.string().email('Invalid email address'),
-  username: z.string().min(3, 'Username must be at least 3 characters'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  name: z
+    .string()
+    .min(2, fa.nameTooShort)
+    .refine(
+      (value) => !containsProhibitedPublicText(value),
+      fa.publicTextBlocked,
+    ),
+  email: z.string().email(fa.invalidEmail),
+  username: z.string().min(3, fa.usernameTooShort),
+  password: z.string().min(6, fa.passwordTooShort),
   adultConfirmed: z.literal(true, {
-    errorMap: () => ({ message: 'You must confirm that you are at least 18' }),
+    errorMap: () => ({ message: fa.confirmAdult }),
   }),
   universityId: z.string().uuid().optional().or(z.literal('')),
-  major: z.string().optional(),
+  major: z
+    .string()
+    .refine(
+      (value) => !containsProhibitedPublicText(value),
+      fa.publicTextBlocked,
+    )
+    .optional(),
   biography: z
     .string()
-    .max(500, 'Biography must be under 500 characters')
+    .max(500, fa.biographyTooLong)
+    .refine(
+      (value) => !containsProhibitedPublicText(value),
+      fa.publicTextBlocked,
+    )
     .optional(),
 });
 
@@ -60,15 +78,17 @@ export default function RegisterPage() {
         }),
       });
 
-      const result = await response.json();
-
       if (!response.ok) {
-        throw new Error(result.error || 'Registration failed');
+        throw new Error(fa.registrationFailed);
       }
 
       router.push('/verify-email?email=' + encodeURIComponent(data.email));
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Registration failed');
+      setError(
+        err instanceof z.ZodError
+          ? err.issues[0]?.message || fa.registrationFailed
+          : fa.registrationFailed,
+      );
     } finally {
       setLoading(false);
     }
@@ -79,88 +99,160 @@ export default function RegisterPage() {
       <div className="max-w-md mx-auto">
         <nav className="mb-8">
           <Link href="/" className="text-muted-foreground hover:text-primary">
-            ← Back to Home
+            {fa.backHome}
           </Link>
         </nav>
 
         <section className="space-y-6">
-          <h1 className="text-3xl font-bold text-center">Create Account</h1>
-          <p className="text-center text-muted-foreground">
-            Join the tutoring platform at University of Tehran
-          </p>
+          <h1 className="text-3xl font-bold text-center">{fa.createAccount}</h1>
+          <p className="text-center text-muted-foreground">{fa.homeIntro}</p>
 
           {error && (
-            <div className="bg-red-100 border-l-4 border-red-500 text-red-700 p-3 rounded mb-4">
+            <div
+              role="alert"
+              className="mb-4 rounded border-s-4 border-red-700 bg-red-50 p-3 text-red-900"
+            >
               {error}
             </div>
           )}
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium mb-1">
-                Full Name
+              <label
+                htmlFor="register-name"
+                className="mb-1 block text-sm font-medium"
+              >
+                {fa.fullName}
               </label>
               <input
-                {...register('name')}
+                id="register-name"
+                {...register('name', {
+                  required: fa.fullName,
+                  minLength: { value: 2, message: fa.nameTooShort },
+                  validate: (value) =>
+                    !containsProhibitedPublicText(value) ||
+                    fa.publicTextBlocked,
+                })}
                 type="text"
-                placeholder="Ali Rezaei"
+                aria-invalid={Boolean(errors.name)}
+                aria-describedby={
+                  errors.name ? 'register-name-error' : undefined
+                }
                 className={`w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary ${
                   errors.name ? 'border-red-500' : 'border-border'
                 }`}
               />
               {errors.name && (
-                <p className="text-xs text-red-500 mt-1">
+                <p
+                  id="register-name-error"
+                  className="mt-1 text-xs text-red-700"
+                  role="alert"
+                >
                   {errors.name.message}
                 </p>
               )}
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1">Email</label>
+              <label
+                htmlFor="register-email"
+                className="mb-1 block text-sm font-medium"
+              >
+                {fa.email}
+              </label>
               <input
-                {...register('email')}
+                id="register-email"
+                {...register('email', {
+                  required: fa.invalidEmail,
+                  validate: (value) =>
+                    z.string().email().safeParse(value).success ||
+                    fa.invalidEmail,
+                })}
                 type="email"
-                placeholder="you@ut.ac.ir"
+                dir="ltr"
+                autoComplete="email"
+                aria-invalid={Boolean(errors.email)}
+                aria-describedby={
+                  errors.email ? 'register-email-error' : undefined
+                }
                 className={`w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary ${
                   errors.email ? 'border-red-500' : 'border-border'
                 }`}
               />
               {errors.email && (
-                <p className="text-xs text-red-500 mt-1">
+                <p
+                  id="register-email-error"
+                  className="mt-1 text-xs text-red-700"
+                  role="alert"
+                >
                   {errors.email.message}
                 </p>
               )}
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1">Username</label>
+              <label
+                htmlFor="register-username"
+                className="mb-1 block text-sm font-medium"
+              >
+                {fa.username}
+              </label>
               <input
-                {...register('username')}
+                id="register-username"
+                {...register('username', {
+                  required: fa.usernameTooShort,
+                  minLength: { value: 3, message: fa.usernameTooShort },
+                })}
                 type="text"
-                placeholder="ali_math"
+                aria-invalid={Boolean(errors.username)}
+                aria-describedby={
+                  errors.username ? 'register-username-error' : undefined
+                }
                 className={`w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary ${
                   errors.username ? 'border-red-500' : 'border-border'
                 }`}
               />
               {errors.username && (
-                <p className="text-xs text-red-500 mt-1">
+                <p
+                  id="register-username-error"
+                  className="mt-1 text-xs text-red-700"
+                  role="alert"
+                >
                   {errors.username.message}
                 </p>
               )}
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1">Password</label>
+              <label
+                htmlFor="register-password"
+                className="mb-1 block text-sm font-medium"
+              >
+                {fa.password}
+              </label>
               <input
-                {...register('password')}
+                id="register-password"
+                {...register('password', {
+                  required: fa.passwordTooShort,
+                  minLength: { value: 6, message: fa.passwordTooShort },
+                })}
                 type="password"
+                autoComplete="new-password"
                 placeholder="••••••••"
+                aria-invalid={Boolean(errors.password)}
+                aria-describedby={
+                  errors.password ? 'register-password-error' : undefined
+                }
                 className={`w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary ${
                   errors.password ? 'border-red-500' : 'border-border'
                 }`}
               />
               {errors.password && (
-                <p className="text-xs text-red-500 mt-1">
+                <p
+                  id="register-password-error"
+                  className="mt-1 text-xs text-red-700"
+                  role="alert"
+                >
                   {errors.password.message}
                 </p>
               )}
@@ -169,35 +261,44 @@ export default function RegisterPage() {
             <div>
               <label className="flex items-start gap-2 text-sm">
                 <input
-                  {...register('adultConfirmed')}
+                  {...register('adultConfirmed', {
+                    required: fa.confirmAdult,
+                  })}
                   type="checkbox"
+                  aria-invalid={Boolean(errors.adultConfirmed)}
+                  aria-describedby={
+                    errors.adultConfirmed
+                      ? 'register-adult-confirmed-error'
+                      : undefined
+                  }
                   className="mt-1"
                 />
                 <span>
-                  I confirm that I am at least 18 years old.{' '}
+                  {fa.confirmAdult}{' '}
                   <Link className="text-primary underline" href="/policies">
-                    Read the course project policies
+                    {fa.readProjectGuide}
                   </Link>
                 </span>
               </label>
               {errors.adultConfirmed && (
-                <p className="text-xs text-red-500 mt-1">
+                <p
+                  id="register-adult-confirmed-error"
+                  className="mt-1 text-xs text-red-700"
+                  role="alert"
+                >
                   {errors.adultConfirmed.message}
                 </p>
               )}
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1">
-                University
-              </label>
               <Controller
                 name="universityId"
                 control={control}
                 render={({ field }) => (
                   <UniversityPicker
                     id="universityId"
-                    label="University (optional)"
+                    label={fa.universityOptional}
                     value={field.value || ''}
                     onChange={field.onChange}
                   />
@@ -206,29 +307,67 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1">
-                Major (optional)
+              <label
+                htmlFor="register-major"
+                className="mb-1 block text-sm font-medium"
+              >
+                {fa.majorOptional}
               </label>
               <input
-                {...register('major')}
+                id="register-major"
+                {...register('major', {
+                  validate: (value) =>
+                    !value ||
+                    !containsProhibitedPublicText(value) ||
+                    fa.publicTextBlocked,
+                })}
                 type="text"
-                placeholder="Computer Science"
+                aria-invalid={Boolean(errors.major)}
+                aria-describedby={
+                  errors.major ? 'register-major-error' : undefined
+                }
                 className="w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary border-border"
               />
+              {errors.major && (
+                <p
+                  id="register-major-error"
+                  className="mt-1 text-xs text-red-700"
+                  role="alert"
+                >
+                  {errors.major.message}
+                </p>
+              )}
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1">
-                Biography (optional, max 500 chars)
+              <label
+                htmlFor="register-biography"
+                className="mb-1 block text-sm font-medium"
+              >
+                {fa.bioOptional}
               </label>
               <textarea
-                {...register('biography')}
+                id="register-biography"
+                {...register('biography', {
+                  maxLength: { value: 500, message: fa.biographyTooLong },
+                  validate: (value) =>
+                    !value ||
+                    !containsProhibitedPublicText(value) ||
+                    fa.publicTextBlocked,
+                })}
                 rows={3}
-                placeholder="Tell us about yourself..."
+                aria-invalid={Boolean(errors.biography)}
+                aria-describedby={
+                  errors.biography ? 'register-biography-error' : undefined
+                }
                 className="w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary border-border"
               />
               {errors.biography && (
-                <p className="text-xs text-red-500 mt-1">
+                <p
+                  id="register-biography-error"
+                  className="mt-1 text-xs text-red-700"
+                  role="alert"
+                >
                   {errors.biography.message}
                 </p>
               )}
@@ -239,14 +378,14 @@ export default function RegisterPage() {
               disabled={loading}
               className="w-full rounded-lg bg-primary px-4 py-2 text-primary-foreground font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
             >
-              {loading ? 'Creating account...' : 'Create Account'}
+              {loading ? fa.loading : fa.createAccount}
             </button>
           </form>
 
           <p className="text-center text-sm text-muted-foreground">
-            Already have an account?{' '}
+            {fa.alreadyHaveAccount}{' '}
             <Link href="/login" className="text-primary hover:underline">
-              Sign in
+              {fa.signIn}
             </Link>
           </p>
         </section>

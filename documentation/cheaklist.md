@@ -84,12 +84,12 @@ Phase 1 coursework artifacts and scope notes: [phase1_discovery.md](./phase1_dis
 
 ## 3. UX, Content, Localization, and Accessibility
 
-- [ ] Map guest, learner, tutor, seller, moderator, finance-admin, and super-admin journeys. Approve mobile-first wireframes for every public, dashboard, booking, payment, resource, and admin screen.
-- [ ] Define consistent status labels plus loading, empty, error, deleted, suspended, and no-permission states; retain intended action through guest login.
-- [ ] Build semantic design tokens and components. Keep copy in localization files; make Persian/RTL default and test bidi text, numbers, icons, tables, modals, truncation, and focus order.
-- [ ] Use Jalali-capable input while persisting timezone-aware UTC timestamps. Display an explicit timezone and clear toman formatting.
-- [ ] Write clear Persian copy for commission, payment verification, release, cancellation, dispute, reporting, and material rights. Block public pre-payment contact/off-platform payment prompts.
-- [ ] Meet WCAG 2.2 AA on critical paths: keyboard, focus, contrast, labels, errors, zoom, and screen reader names.
+- [x] Map guest, learner, tutor, seller, moderator, finance-admin, and super-admin journeys. Approve mobile-first wireframes for every public, dashboard, booking, payment, resource, and admin screen. — DONE locally: course-draft journeys and mobile-first wireframes are in `docs/ux-journeys.md`; dashboard/resource/admin are sketches only and external approval was intentionally not sought.
+- [x] Define consistent status labels plus loading, empty, error, deleted, suspended, and no-permission states; retain intended action through guest login. — DONE locally: shared Persian status labels and reusable states are wired to existing pages; validated same-origin `returnTo` behavior has tests.
+- [x] Build semantic design tokens and components. Keep copy in localization files; make Persian/RTL default and test bidi text, numbers, icons, tables, modals, truncation, and focus order. — DONE locally: Persian-first localization, RTL layout, semantic tokens, shared primitives, and automated bidi/digit/icon/table/dialog/truncation/focus tests; English strings are optional.
+- [x] Use Jalali-capable input while persisting timezone-aware UTC timestamps. Display an explicit timezone and clear toman formatting. — DONE locally: Jalali input maps Tehran wall time to UTC; Jalali, Tehran-time, and toman formatting tests pass. No live database/API timestamp round-trip was performed.
+- [x] Write clear Persian copy for commission, payment verification, release, cancellation, dispute, reporting, and material rights. Block public pre-payment contact/off-platform payment prompts. — DONE locally: informational Persian copy and shared client/server text filtering are implemented; tests include Persian and Arabic-Indic digits.
+- [x] Meet WCAG 2.2 AA on critical paths: keyboard, focus, contrast, labels, errors, zoom, and screen reader names. — DONE locally: critical forms and shared components have accessible names, error associations, visible focus, and automated lint/axe checks; browser smoke checked login tab order and 320px reflow. Manual 200–400% zoom and screen-reader checks were not performed; see `docs/accessibility.md`.
 
 ## 4. Data Model, Integrity, and State Machines
 

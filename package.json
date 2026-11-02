@@ -11,7 +11,7 @@
     "format:check": "prettier --check \"api/src/**/*.{ts,tsx}\" \"packages/shared/src/**/*.{ts,tsx}\" \"web/src/**/*.{ts,tsx}\"",
     "lint": "eslint --ext .ts,.tsx api/src packages/shared/src web/src",
     "build": "pnpm --filter shared build && pnpm --filter api build && pnpm --filter web build",
-    "test": "pnpm --filter api test",
+    "test": "pnpm --filter api test && pnpm --filter api exec jest --config ../web/jest.config.js",
     "typecheck": "pnpm --filter shared exec tsc --noEmit -p tsconfig.json && pnpm --filter api exec tsc --noEmit -p tsconfig.json && pnpm --filter web exec tsc --noEmit -p tsconfig.json",
     "migrate": "pnpm db:migrate",
     "seed": "pnpm db:seed",
@@ -27,8 +27,14 @@
     "start:web": "pnpm --filter web start"
   },
   "devDependencies": {
+    "@testing-library/jest-dom": "^7.0.1",
+    "@testing-library/react": "^16.3.3",
+    "@types/jest": "^30.0.0",
     "@typescript-eslint/parser": "^8.72.1",
     "eslint": "^8.57.1",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "jest-axe": "^11.0.0",
+    "jest-environment-jsdom": "^30.5.2",
     "prettier": "^3.9.10"
   }
 }

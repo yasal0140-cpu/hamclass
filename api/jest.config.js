@@ -7,7 +7,6 @@ const config = {
     '^.+\\.(t|j)s$': [
       'ts-jest',
       {
-        isolatedModules: true,
         diagnostics: false,
       },
     ],
@@ -15,6 +14,9 @@ const config = {
   collectCoverageFrom: ['**/*.(t|j)s'],
   coverageDirectory: '../coverage',
   testEnvironment: 'node',
+  moduleNameMapper: {
+    '^shared$': '<rootDir>/../../packages/shared/src/index.ts',
+  },
 };
 
 module.exports = config;
