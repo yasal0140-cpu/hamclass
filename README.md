@@ -29,6 +29,10 @@ pnpm db:migrate
 pnpm db:seed
 ```
 
+Redis is disabled by default so the API can start without the optional Redis
+service. Set `REDIS_ENABLED=true` in `api\.env` when Redis is running to enable
+the queue, lock, rate-limit, and cache helpers.
+
 Run the API and web app in separate terminals with `pnpm dev:api` and
 `pnpm dev:web`. The web app is at `http://localhost:3000`; the API is at
 `http://localhost:3001`. Interactive API documentation is at
