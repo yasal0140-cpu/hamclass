@@ -66,7 +66,11 @@ export default function PoliciesPage() {
           </Link>
         </header>
         {policies.map((policy) => (
-          <section aria-labelledby={policy.id} className="space-y-2" key={policy.id}>
+          <section
+            aria-labelledby={policy.id}
+            className="space-y-2"
+            key={policy.id}
+          >
             <h2 className="text-xl font-semibold" id={policy.id}>
               {policy.title}
             </h2>

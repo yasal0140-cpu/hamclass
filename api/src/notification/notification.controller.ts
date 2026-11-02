@@ -8,7 +8,15 @@ export default class NotificationController {
 
   @Post()
   @UseGuards(AuthGuard)
-  async create(@Body() body: { userId: string; type: string; title: string; message: string }) {
+  async create(
+    @Body()
+    body: {
+      userId: string;
+      type: string;
+      title: string;
+      message: string;
+    },
+  ) {
     return this.notificationService.create(
       body.userId,
       body.type,

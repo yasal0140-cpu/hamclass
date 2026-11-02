@@ -57,7 +57,11 @@ describe('UniversityService', () => {
           isActive: true,
           OR: [
             { name: { contains: 'دانشگاه‌ تهران', mode: 'insensitive' } },
-            { aliases: { some: { normalizedName: { contains: 'دانشگاه تهران' } } } },
+            {
+              aliases: {
+                some: { normalizedName: { contains: 'دانشگاه تهران' } },
+              },
+            },
           ],
         },
         take: 50,

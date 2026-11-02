@@ -1,4 +1,4 @@
-import { Module } from '@nestjs/common';
+import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
 import ConfigModule from './config/config.module';
 import AuthModule from './auth/auth.module';
 import UserModule from './user/user.module';
@@ -15,6 +15,8 @@ import UniversityModule from './university/university.module';
 import CourseModule from './course/course.module';
 import { StorageModule } from './storage/storage.module';
 import { RedisModule } from './redis/redis.module';
+import { HealthModule } from './health/health.module';
+import { RequestLoggingMiddleware } from './logging/request-logging.middleware';
 
 @Module({
   imports: [
@@ -34,6 +36,11 @@ import { RedisModule } from './redis/redis.module';
     CourseModule,
     StorageModule,
     RedisModule,
+    HealthModule,
   ],
 })
-export class AppModule {}
+export class AppModule implements NestModule {
+  configure(consumer: MiddlewareConsumer) {
+    consumer.apply(RequestLoggingMiddleware).forRoutes('*');
+  }
+}

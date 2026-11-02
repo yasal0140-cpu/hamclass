@@ -1,8 +1,14 @@
 import { Job, Queue, Worker } from 'bullmq';
 import IORedis from 'ioredis';
 import { RedisInfrastructureService } from './redis-infrastructure.service';
+import { RedisModule } from './redis.module';
 
 describe('RedisInfrastructureService', () => {
+  it('does not register Redis providers when Redis is disabled', () => {
+    expect(Reflect.getMetadata('providers', RedisModule)).toEqual([]);
+    expect(Reflect.getMetadata('exports', RedisModule)).toEqual([]);
+  });
+
   const redis = {
     get: jest.fn(),
     set: jest.fn(),

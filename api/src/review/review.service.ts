@@ -5,7 +5,12 @@ import { PrismaService } from '../prisma/prisma.service';
 export default class ReviewService {
   constructor(private prisma: PrismaService) {}
 
-  async create(bookingId: string, tutorId: string, rating: number, comment?: string) {
+  async create(
+    bookingId: string,
+    tutorId: string,
+    rating: number,
+    comment?: string,
+  ) {
     // Check if booking exists and is completed
     const booking = await this.prisma.booking.findUnique({
       where: { id: bookingId },

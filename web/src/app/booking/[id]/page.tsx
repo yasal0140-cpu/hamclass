@@ -17,15 +17,20 @@ export default function BookingPage() {
   const [ad, setAd] = useState<any>(null);
 
   const bookingSchema = z.object({
-    startTime: z.string().refine((val) => !isNaN(Date.parse(val)), 'Valid start time required'),
-    endTime: z.string().refine((val) => !isNaN(Date.parse(val)), 'Valid end time required'),
+    startTime: z
+      .string()
+      .refine((val) => !isNaN(Date.parse(val)), 'Valid start time required'),
+    endTime: z
+      .string()
+      .refine((val) => !isNaN(Date.parse(val)), 'Valid end time required'),
   });
 
   useEffect(() => {
     const fetchAd = async () => {
       if (!adId) return;
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+        const apiUrl =
+          process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
         const response = await fetch(`${apiUrl}/api/v1/ads/${adId}`);
         if (response.ok) {
           const adData = await response.json();
@@ -39,16 +44,14 @@ export default function BookingPage() {
     fetchAd();
   }, [adId]);
 
-  const onSubmit = async (data: {
-    startTime: string;
-    endTime: string;
-  }) => {
+  const onSubmit = async (data: { startTime: string; endTime: string }) => {
     try {
       bookingSchema.parse(data);
       setLoading(true);
       setError(null);
 
-      const token = typeof window !== 'undefined' ? localStorage.getItem('token') : null;
+      const token =
+        typeof window !== 'undefined' ? localStorage.getItem('token') : null;
       if (!token) {
         setError('Please sign in to book a class');
         setLoading(false);
@@ -59,7 +62,9 @@ export default function BookingPage() {
 
       const start = new Date(data.startTime);
       const end = new Date(data.endTime);
-      const hours = Math.ceil((end.getTime() - start.getTime()) / (1000 * 60 * 60));
+      const hours = Math.ceil(
+        (end.getTime() - start.getTime()) / (1000 * 60 * 60),
+      );
       const pricePerHour = ad?.pricePerHour || 500000;
       const priceTotal = pricePerHour * hours;
       const commission = Math.round(priceTotal * 0.12);
@@ -112,16 +117,19 @@ export default function BookingPage() {
 
       const payment = await paymentResponse.json();
 
-      const confirmResponse = await fetch(`${apiUrl}/api/v1/payments/${payment.id}/confirm`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
+      const confirmResponse = await fetch(
+        `${apiUrl}/api/v1/payments/${payment.id}/confirm`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            providerRef: 'fake_' + payment.id,
+          }),
         },
-        body: JSON.stringify({
-          providerRef: 'fake_' + payment.id,
-        }),
-      });
+      );
 
       if (!confirmResponse.ok) {
         const result = await confirmResponse.json();
@@ -142,8 +150,8 @@ export default function BookingPage() {
     <main className="min-h-screen bg-background p-4">
       <div className="max-w-3xl mx-auto">
         <nav className="mb-6">
-          <Link 
-            href="/" 
+          <Link
+            href="/"
             className="inline-flex items-center gap-2 text-muted-foreground hover:text-primary transition-colors"
           >
             <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
@@ -151,10 +159,8 @@ export default function BookingPage() {
             </svg>
             Home
           </Link>
-          
-          <span className="ml-4 text-sm text-muted-foreground">
-            / Booking
-          </span>
+
+          <span className="ml-4 text-sm text-muted-foreground">/ Booking</span>
         </nav>
 
         {ad && (
@@ -167,7 +173,9 @@ export default function BookingPage() {
                 </p>
               </div>
               <div className="text-right">
-                <p className="text-2xl font-bold">{Math.round(pricePerHour / 10)} تومان</p>
+                <p className="text-2xl font-bold">
+                  {Math.round(pricePerHour / 10)} تومان
+                </p>
                 <p className="text-xs text-muted-foreground">per hour</p>
               </div>
             </div>
@@ -178,36 +186,33 @@ export default function BookingPage() {
           <h1 className="text-2xl font-bold mb-4">
             Book a Class{ad ? ': ' + ad.courseTitle : ''}
           </h1>
-          
+
           {error && (
             <div className="bg-red-100 border-l-4 border-red-500 text-red-700 p-3 rounded mb-4">
               {error}
             </div>
           )}
 
-          <form 
-            onSubmit={handleSubmit(onSubmit)} 
-            className="space-y-4"
-          >
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
               <label className="block text-sm font-medium mb-1">
                 Start Time
               </label>
-              <input 
-                {...register('startTime', { required: 'Start time is required' })} 
-                type="datetime-local" 
+              <input
+                {...register('startTime', {
+                  required: 'Start time is required',
+                })}
+                type="datetime-local"
                 className="w-full rounded-lg border border-border p-2 focus:ring-2 focus:ring-primary focus:border-transparent"
                 defaultValue=""
               />
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1">
-                End Time
-              </label>
-              <input 
-                {...register('endTime', { required: 'End time is required' })} 
-                type="datetime-local" 
+              <label className="block text-sm font-medium mb-1">End Time</label>
+              <input
+                {...register('endTime', { required: 'End time is required' })}
+                type="datetime-local"
                 className="w-full rounded-lg border border-border p-2 focus:ring-2 focus:ring-primary focus:border-transparent"
                 defaultValue=""
               />
@@ -223,17 +228,21 @@ export default function BookingPage() {
               <div className="grid grid-cols-2 gap-2 text-right">
                 <div>
                   <p className="text-sm font-medium">Price per hour</p>
-                  <p className="text-2xl font-bold">{Math.round(pricePerHour / 10)} تومان</p>
+                  <p className="text-2xl font-bold">
+                    {Math.round(pricePerHour / 10)} تومان
+                  </p>
                 </div>
                 <div>
                   <p className="text-sm font-medium">12% Commission</p>
-                  <p className="text-lg text-muted-foreground">~{Math.round((pricePerHour * 0.12) / 10)} تومان</p>
+                  <p className="text-lg text-muted-foreground">
+                    ~{Math.round((pricePerHour * 0.12) / 10)} تومان
+                  </p>
                 </div>
               </div>
             </div>
 
-            <button 
-              type="submit" 
+            <button
+              type="submit"
               disabled={loading}
               className="w-full rounded-lg bg-primary px-4 py-2 text-primary-foreground font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
             >
@@ -244,7 +253,8 @@ export default function BookingPage() {
 
         <footer className="mt-8 pt-6 border-t text-center text-sm text-muted-foreground">
           <p>
-            Cancellation policy: Full refund if canceled ≥24 hours before class start.
+            Cancellation policy: Full refund if canceled ≥24 hours before class
+            start.
           </p>
         </footer>
       </div>

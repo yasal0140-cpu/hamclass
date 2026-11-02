@@ -31,10 +31,10 @@ describe('JwtStrategy age confirmation', () => {
     });
 
     await expect(
-      strategy.validate(
-        { path: '/api/v1/bookings' } as any,
-        { sub: 'user-1', email: 'user@example.com' },
-      ),
+      strategy.validate({ path: '/api/v1/bookings' } as any, {
+        sub: 'user-1',
+        email: 'user@example.com',
+      }),
     ).rejects.toThrow(new UnauthorizedException('Age confirmation required'));
   });
 
@@ -46,10 +46,10 @@ describe('JwtStrategy age confirmation', () => {
     });
 
     await expect(
-      strategy.validate(
-        { path: '/api/v1/users/confirm-age' } as any,
-        { sub: 'user-1', email: 'user@example.com' },
-      ),
+      strategy.validate({ path: '/api/v1/users/confirm-age' } as any, {
+        sub: 'user-1',
+        email: 'user@example.com',
+      }),
     ).resolves.toMatchObject({ id: 'user-1' });
   });
 
@@ -63,10 +63,10 @@ describe('JwtStrategy age confirmation', () => {
     mockPrismaService.user.findUnique.mockResolvedValue(user);
 
     await expect(
-      strategy.validate(
-        { path: '/api/v1/bookings' } as any,
-        { sub: 'user-1', email: 'user@example.com' },
-      ),
+      strategy.validate({ path: '/api/v1/bookings' } as any, {
+        sub: 'user-1',
+        email: 'user@example.com',
+      }),
     ).resolves.toEqual({
       id: 'user-1',
       emailVerified: true,

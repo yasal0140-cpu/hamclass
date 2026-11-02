@@ -1,4 +1,9 @@
-import { Injectable, BadRequestException, NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { normalizeUniversityName } from '../university/university-normalization';
 
@@ -99,15 +104,18 @@ export default class AdService {
         status: 'active',
       },
     });
-
   }
 
-  async update(adId: string, data: {
-    courseTitle?: string;
-    pricePerHour?: number;
-    deliveryMode?: string;
-    status?: string;
-  }, userId: string) {
+  async update(
+    adId: string,
+    data: {
+      courseTitle?: string;
+      pricePerHour?: number;
+      deliveryMode?: string;
+      status?: string;
+    },
+    userId: string,
+  ) {
     const ad = await this.findById(adId);
     if (ad.userId !== userId) {
       throw new ForbiddenException('You can only update your own ads');

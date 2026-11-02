@@ -1,4 +1,10 @@
-import { BadRequestException, Inject, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Inject,
+  Injectable,
+  Optional,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import {
   CreateBucketCommand,
   GetObjectCommand,
@@ -13,13 +19,16 @@ export const S3_CLIENT = 'S3_CLIENT';
 
 @Injectable()
 export class ObjectStorageService {
-  constructor(@Inject(S3_CLIENT) private readonly client: S3Client) {}
+  constructor(
+    @Optional() @Inject(S3_CLIENT) private readonly client?: S3Client,
+  ) {}
 
   async putPrivateObject(key: string, body: Uint8Array, contentType: string) {
     this.validateKey(key);
+    const client = this.getClient();
 
     try {
-      await this.client.send(new HeadBucketCommand({ Bucket: bucketName }));
+      await client.send(new HeadBucketCommand({ Bucket: bucketName }));
     } catch (error) {
       const status =
         typeof error === 'object' && error !== null && '$metadata' in error
@@ -30,10 +39,10 @@ export class ObjectStorageService {
         throw error;
       }
 
-      await this.client.send(new CreateBucketCommand({ Bucket: bucketName }));
+      await client.send(new CreateBucketCommand({ Bucket: bucketName }));
     }
 
-    await this.client.send(
+    await client.send(
       new PutObjectCommand({
         Bucket: bucketName,
         Key: key,
@@ -57,8 +66,9 @@ export class ObjectStorageService {
       );
     }
 
+    const client = this.getClient();
     return getSignedUrl(
-      this.client,
+      client,
       new GetObjectCommand({
         Bucket: bucketName,
         Key: key,
@@ -73,5 +83,15 @@ export class ObjectStorageService {
         'Object key must be a non-empty relative path',
       );
     }
+  }
+
+  private getClient() {
+    if (!this.client) {
+      throw new ServiceUnavailableException(
+        'S3-compatible storage is disabled',
+      );
+    }
+
+    return this.client;
   }
 }

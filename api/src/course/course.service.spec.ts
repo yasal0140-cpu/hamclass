@@ -30,7 +30,12 @@ describe('CourseService', () => {
   describe('listCourses', () => {
     it('should return active courses', async () => {
       const mockCourses = [
-        { id: 'course_1', title: 'Calculus II', isActive: true, universityId: 'uni_1' },
+        {
+          id: 'course_1',
+          title: 'Calculus II',
+          isActive: true,
+          universityId: 'uni_1',
+        },
       ];
       mockPrismaService.course.findMany.mockResolvedValue(mockCourses);
 
@@ -39,14 +44,21 @@ describe('CourseService', () => {
       expect(result).toEqual(mockCourses);
       expect(mockPrismaService.course.findMany).toHaveBeenCalledWith({
         where: { isActive: true },
-        include: { university: { select: { id: true, name: true, slug: true } } },
+        include: {
+          university: { select: { id: true, name: true, slug: true } },
+        },
         orderBy: { title: 'asc' },
       });
     });
 
     it('should filter by universityId when provided', async () => {
       const mockCourses = [
-        { id: 'course_1', title: 'Calculus II', isActive: true, universityId: 'uni_1' },
+        {
+          id: 'course_1',
+          title: 'Calculus II',
+          isActive: true,
+          universityId: 'uni_1',
+        },
       ];
       mockPrismaService.course.findMany.mockResolvedValue(mockCourses);
 
@@ -55,7 +67,9 @@ describe('CourseService', () => {
       expect(result).toEqual(mockCourses);
       expect(mockPrismaService.course.findMany).toHaveBeenCalledWith({
         where: { isActive: true, universityId: 'uni_1' },
-        include: { university: { select: { id: true, name: true, slug: true } } },
+        include: {
+          university: { select: { id: true, name: true, slug: true } },
+        },
         orderBy: { title: 'asc' },
       });
     });

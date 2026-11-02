@@ -29,7 +29,11 @@ export default class UniversityService {
           ? {
               OR: [
                 { name: { contains: search, mode: 'insensitive' } },
-                { aliases: { some: { normalizedName: { contains: normalizedSearch } } } },
+                {
+                  aliases: {
+                    some: { normalizedName: { contains: normalizedSearch } },
+                  },
+                },
               ],
             }
           : {}),
@@ -116,7 +120,9 @@ export default class UniversityService {
       where: { normalizedName, status: 'pending' },
     });
     if (pending) {
-      throw new BadRequestException('This university is already awaiting review');
+      throw new BadRequestException(
+        'This university is already awaiting review',
+      );
     }
 
     return this.prisma.universitySuggestion.create({

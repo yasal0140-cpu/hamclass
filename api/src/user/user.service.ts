@@ -31,7 +31,9 @@ export default class UserService {
 
   async confirmAdult(userId: string, adultConfirmed: boolean) {
     if (adultConfirmed !== true) {
-      throw new BadRequestException('You must confirm that you are at least 18');
+      throw new BadRequestException(
+        'You must confirm that you are at least 18',
+      );
     }
 
     const user = await this.prisma.user.findUnique({ where: { id: userId } });
@@ -57,7 +59,9 @@ export default class UserService {
     adultConfirmed: boolean;
   }) {
     if (data.adultConfirmed !== true) {
-      throw new BadRequestException('You must confirm that you are at least 18');
+      throw new BadRequestException(
+        'You must confirm that you are at least 18',
+      );
     }
 
     // Check if user already exists
@@ -103,7 +107,10 @@ export default class UserService {
     });
 
     // Create email verification record
-    await this.emailVerificationService.createVerificationRecord(user.id, user.email);
+    await this.emailVerificationService.createVerificationRecord(
+      user.id,
+      user.email,
+    );
 
     // Return user without password
     const { passwordHash, ...result } = user;
@@ -115,7 +122,8 @@ export default class UserService {
   }
 
   private async hashPassword(password: string): Promise<string> {
-    const saltRounds = this.configService.get<number>('BCRYPT_SALT_ROUNDS') || 10;
+    const saltRounds =
+      this.configService.get<number>('BCRYPT_SALT_ROUNDS') || 10;
     return bcrypt.hash(password, saltRounds);
   }
 

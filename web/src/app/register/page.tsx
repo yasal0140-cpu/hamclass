@@ -28,7 +28,10 @@ const registerSchema = z.object({
   }),
   universityId: z.string().uuid().optional().or(z.literal('')),
   major: z.string().optional(),
-  biography: z.string().max(500, 'Biography must be under 500 characters').optional(),
+  biography: z
+    .string()
+    .max(500, 'Biography must be under 500 characters')
+    .optional(),
 });
 
 export default function RegisterPage() {
@@ -94,7 +97,9 @@ export default function RegisterPage() {
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium mb-1">Full Name</label>
+              <label className="block text-sm font-medium mb-1">
+                Full Name
+              </label>
               <input
                 {...register('name')}
                 type="text"
@@ -104,7 +109,9 @@ export default function RegisterPage() {
                 }`}
               />
               {errors.name && (
-                <p className="text-xs text-red-500 mt-1">{errors.name.message}</p>
+                <p className="text-xs text-red-500 mt-1">
+                  {errors.name.message}
+                </p>
               )}
             </div>
 
@@ -119,7 +126,9 @@ export default function RegisterPage() {
                 }`}
               />
               {errors.email && (
-                <p className="text-xs text-red-500 mt-1">{errors.email.message}</p>
+                <p className="text-xs text-red-500 mt-1">
+                  {errors.email.message}
+                </p>
               )}
             </div>
 
@@ -134,7 +143,9 @@ export default function RegisterPage() {
                 }`}
               />
               {errors.username && (
-                <p className="text-xs text-red-500 mt-1">{errors.username.message}</p>
+                <p className="text-xs text-red-500 mt-1">
+                  {errors.username.message}
+                </p>
               )}
             </div>
 
@@ -149,7 +160,9 @@ export default function RegisterPage() {
                 }`}
               />
               {errors.password && (
-                <p className="text-xs text-red-500 mt-1">{errors.password.message}</p>
+                <p className="text-xs text-red-500 mt-1">
+                  {errors.password.message}
+                </p>
               )}
             </div>
 
@@ -175,7 +188,9 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1">University</label>
+              <label className="block text-sm font-medium mb-1">
+                University
+              </label>
               <Controller
                 name="universityId"
                 control={control}
@@ -191,7 +206,9 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1">Major (optional)</label>
+              <label className="block text-sm font-medium mb-1">
+                Major (optional)
+              </label>
               <input
                 {...register('major')}
                 type="text"
@@ -201,7 +218,9 @@ export default function RegisterPage() {
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1">Biography (optional, max 500 chars)</label>
+              <label className="block text-sm font-medium mb-1">
+                Biography (optional, max 500 chars)
+              </label>
               <textarea
                 {...register('biography')}
                 rows={3}
@@ -209,7 +228,9 @@ export default function RegisterPage() {
                 className="w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary border-border"
               />
               {errors.biography && (
-                <p className="text-xs text-red-500 mt-1">{errors.biography.message}</p>
+                <p className="text-xs text-red-500 mt-1">
+                  {errors.biography.message}
+                </p>
               )}
             </div>
 

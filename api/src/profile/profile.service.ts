@@ -118,9 +118,7 @@ export default class ProfileService {
     const updated = await this.prisma.user.update({
       where: { id: userId },
       data: {
-        ...(dto.name !== undefined
-          ? { name: dto.name.trim() }
-          : {}),
+        ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
         ...(username ? { username } : {}),
         ...(dto.universityId !== undefined
           ? {

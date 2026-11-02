@@ -58,7 +58,12 @@ describe('BookingService', () => {
       const start = new Date('2026-01-15T10:00:00Z');
       const end = new Date('2026-01-15T12:00:00Z');
 
-      const result = await service.createBooking('learner_1', 'ad_1', start, end);
+      const result = await service.createBooking(
+        'learner_1',
+        'ad_1',
+        start,
+        end,
+      );
 
       expect(result.priceTotal).toBe(1000000);
       expect(result.commission).toBe(120000);
@@ -69,7 +74,12 @@ describe('BookingService', () => {
       mockAdService.findById.mockResolvedValue(null);
 
       await expect(
-        service.createBooking('learner_1', 'nonexistent', new Date(), new Date())
+        service.createBooking(
+          'learner_1',
+          'nonexistent',
+          new Date(),
+          new Date(),
+        ),
       ).rejects.toThrow(BadRequestException);
     });
 
@@ -78,7 +88,7 @@ describe('BookingService', () => {
       mockPrismaService.booking.findFirst.mockResolvedValue({ id: 'existing' });
 
       await expect(
-        service.createBooking('learner_1', 'ad_1', new Date(), new Date())
+        service.createBooking('learner_1', 'ad_1', new Date(), new Date()),
       ).rejects.toThrow(BadRequestException);
     });
   });

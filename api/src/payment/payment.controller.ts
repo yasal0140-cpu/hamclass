@@ -1,4 +1,13 @@
-import { Controller, Post, Body, Get, Param, UseGuards, Request, Query } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Get,
+  Param,
+  UseGuards,
+  Request,
+  Query,
+} from '@nestjs/common';
 import PaymentService from './payment.service';
 import { AuthGuard } from '../auth/auth.guard';
 
@@ -34,15 +43,32 @@ export default class PaymentController {
 
   @Post(':id/confirm')
   @UseGuards(AuthGuard)
-  async confirm(@Param('id') paymentId: string, @Body() body: { providerRef: string; gatewayFee?: number }) {
-    return this.paymentService.confirmPayment(paymentId, body.providerRef, body.gatewayFee);
+  async confirm(
+    @Param('id') paymentId: string,
+    @Body() body: { providerRef: string; gatewayFee?: number },
+  ) {
+    return this.paymentService.confirmPayment(
+      paymentId,
+      body.providerRef,
+      body.gatewayFee,
+    );
   }
 
   @Post(':id/simulate')
   @UseGuards(AuthGuard)
   async simulate(
     @Param('id') paymentId: string,
-    @Body() body: { scenario: 'success' | 'cancel' | 'failure' | 'delayed' | 'duplicate' | 'refund' | 'payout' },
+    @Body()
+    body: {
+      scenario:
+        | 'success'
+        | 'cancel'
+        | 'failure'
+        | 'delayed'
+        | 'duplicate'
+        | 'refund'
+        | 'payout';
+    },
   ) {
     return this.paymentService.simulatePayment(paymentId, body.scenario);
   }
@@ -55,14 +81,28 @@ export default class PaymentController {
 
   @Post(':id/refund')
   @UseGuards(AuthGuard)
-  async refund(@Param('id') paymentId: string, @Body() body: { refundAmount: number }) {
+  async refund(
+    @Param('id') paymentId: string,
+    @Body() body: { refundAmount: number },
+  ) {
     return this.paymentService.refundPayment(paymentId, body.refundAmount);
   }
 
   @Post('webhook')
   async webhook(
-    @Body() body: { provider: string; providerRef: string; status: string; gatewayFee?: number },
+    @Body()
+    body: {
+      provider: string;
+      providerRef: string;
+      status: string;
+      gatewayFee?: number;
+    },
   ) {
-    return this.paymentService.handleWebhook(body.provider, body.providerRef, body.status, body.gatewayFee);
+    return this.paymentService.handleWebhook(
+      body.provider,
+      body.providerRef,
+      body.status,
+      body.gatewayFee,
+    );
   }
 }

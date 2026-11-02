@@ -32,11 +32,11 @@ export default class BookingController {
 
   @Post(':id/cancel')
   @UseGuards(AuthGuard)
-  async cancel(@Param('id') bookingId: string, @Body() body: { hoursBeforeStart: number }) {
-    return this.bookingService.cancelBooking(
-      bookingId,
-      body.hoursBeforeStart,
-    );
+  async cancel(
+    @Param('id') bookingId: string,
+    @Body() body: { hoursBeforeStart: number },
+  ) {
+    return this.bookingService.cancelBooking(bookingId, body.hoursBeforeStart);
   }
 
   @Get(':id')

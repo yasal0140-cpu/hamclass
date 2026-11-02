@@ -38,8 +38,7 @@ export default function ProfileSettingsPage() {
       return;
     }
 
-    const apiUrl =
-      process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
     const controller = new AbortController();
     fetch(`${apiUrl}/api/v1/profile/me`, {
       headers: { Authorization: `Bearer ${token}` },
@@ -86,8 +85,7 @@ export default function ProfileSettingsPage() {
     try {
       const token = localStorage.getItem('token');
       if (!token) throw new Error('Please sign in again');
-      const apiUrl =
-        process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
       const response = await fetch(`${apiUrl}/api/v1/profile/me`, {
         method: 'PUT',
         headers: {
@@ -140,8 +138,16 @@ export default function ProfileSettingsPage() {
           </Link>
         </nav>
         <h1 className="text-2xl font-bold">Profile settings</h1>
-        {error && <p role="alert" className="text-red-700">{error}</p>}
-        {saved && <p role="status" className="text-green-700">Profile saved.</p>}
+        {error && (
+          <p role="alert" className="text-red-700">
+            {error}
+          </p>
+        )}
+        {saved && (
+          <p role="status" className="text-green-700">
+            Profile saved.
+          </p>
+        )}
 
         <form onSubmit={save} className="space-y-4">
           <div>
@@ -159,7 +165,10 @@ export default function ProfileSettingsPage() {
             />
           </div>
           <div>
-            <label htmlFor="username" className="mb-1 block text-sm font-medium">
+            <label
+              htmlFor="username"
+              className="mb-1 block text-sm font-medium"
+            >
               Username
             </label>
             <input
@@ -193,7 +202,10 @@ export default function ProfileSettingsPage() {
             />
           </div>
           <div>
-            <label htmlFor="biography" className="mb-1 block text-sm font-medium">
+            <label
+              htmlFor="biography"
+              className="mb-1 block text-sm font-medium"
+            >
               Biography (optional, up to 500 characters)
             </label>
             <textarea

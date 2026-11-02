@@ -8,7 +8,15 @@ export default class ReviewController {
 
   @Post()
   @UseGuards(AuthGuard)
-  async create(@Body() body: { bookingId: string; tutorId: string; rating: number; comment?: string }) {
+  async create(
+    @Body()
+    body: {
+      bookingId: string;
+      tutorId: string;
+      rating: number;
+      comment?: string;
+    },
+  ) {
     return this.reviewService.create(
       body.bookingId,
       body.tutorId,

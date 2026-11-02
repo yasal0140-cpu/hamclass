@@ -13,7 +13,7 @@ export default function Home() {
         <h1 className="text-3xl font-bold mb-6">
           🎓 Student Tutoring Platform
         </h1>
-        
+
         <section className="space-y-4">
           <div>
             <h2 className="text-xl font-medium">Welcome</h2>
@@ -23,20 +23,24 @@ export default function Home() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Link 
-              href="/search" 
+            <Link
+              href="/search"
               className="group rounded-lg bg-primary text-primary-foreground p-4 hover:opacity-90 transition-opacity"
             >
               <h3 className="text-lg font-medium mb-1">Search Tutors</h3>
-              <p className="text-sm text-muted-foreground">Browse courses and tutors</p>
+              <p className="text-sm text-muted-foreground">
+                Browse courses and tutors
+              </p>
             </Link>
 
-            <Link 
+            <Link
               href="/ad/create"
               className="group rounded-lg bg-secondary text-secondary-foreground p-4 hover:opacity-90 transition-opacity"
             >
               <h3 className="text-lg font-medium mb-1">Post an Ad</h3>
-              <p className="text-sm text-muted-foreground">Share your expertise</p>
+              <p className="text-sm text-muted-foreground">
+                Share your expertise
+              </p>
             </Link>
           </div>
 

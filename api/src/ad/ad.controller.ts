@@ -52,7 +52,11 @@ export default class AdController {
 
   @Patch(':id')
   @UseGuards(AuthGuard)
-  async update(@Param('id') adId: string, @Body() data: any, @Request() req: any) {
+  async update(
+    @Param('id') adId: string,
+    @Body() data: any,
+    @Request() req: any,
+  ) {
     return this.adService.update(adId, data, req.user.id);
   }
 

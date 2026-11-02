@@ -69,7 +69,9 @@ describe('UserService', () => {
         role: 'user',
         emailVerified: false,
       });
-      mockEmailVerificationService.createVerificationRecord.mockResolvedValue({});
+      mockEmailVerificationService.createVerificationRecord.mockResolvedValue(
+        {},
+      );
 
       const result = await service.create(createDto);
 
@@ -89,10 +91,9 @@ describe('UserService', () => {
           role: 'user',
         },
       });
-      expect(mockEmailVerificationService.createVerificationRecord).toHaveBeenCalledWith(
-        'user_1',
-        'test@example.com'
-      );
+      expect(
+        mockEmailVerificationService.createVerificationRecord,
+      ).toHaveBeenCalledWith('user_1', 'test@example.com');
     });
 
     it('should throw BadRequestException if email already exists', async () => {
@@ -100,7 +101,9 @@ describe('UserService', () => {
         id: 'existing',
         email: 'test@example.com',
       });
-      await expect(service.create(createDto)).rejects.toThrow(BadRequestException);
+      await expect(service.create(createDto)).rejects.toThrow(
+        BadRequestException,
+      );
     });
 
     it('requires explicit adult confirmation before creating an account', async () => {
@@ -138,7 +141,9 @@ describe('UserService', () => {
         email: createDto.email,
         passwordHash: 'hashed_password',
       });
-      mockEmailVerificationService.createVerificationRecord.mockResolvedValue({});
+      mockEmailVerificationService.createVerificationRecord.mockResolvedValue(
+        {},
+      );
 
       await service.create({ ...createDto, universityId: 'uni-1' });
 
@@ -155,9 +160,15 @@ describe('UserService', () => {
     it('should return true when passwords match', async () => {
       (bcrypt.compare as jest.Mock).mockResolvedValue(true);
 
-      const result = await service.validateUser('password123', 'hashed_password');
+      const result = await service.validateUser(
+        'password123',
+        'hashed_password',
+      );
       expect(result).toBe(true);
-      expect(bcrypt.compare).toHaveBeenCalledWith('password123', 'hashed_password');
+      expect(bcrypt.compare).toHaveBeenCalledWith(
+        'password123',
+        'hashed_password',
+      );
     });
 
     it('should return false when passwords do not match', async () => {

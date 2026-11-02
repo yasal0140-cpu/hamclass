@@ -52,7 +52,9 @@ export default class CourseService {
       },
     });
     if (existing) {
-      throw new BadRequestException('Course already exists for this university');
+      throw new BadRequestException(
+        'Course already exists for this university',
+      );
     }
 
     return this.prisma.course.create({

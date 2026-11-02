@@ -9,7 +9,9 @@ export default function VerifyEmailPage() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token');
   const email = searchParams.get('email');
-  const [status, setStatus] = useState<'idle' | 'verifying' | 'success' | 'error'>('idle');
+  const [status, setStatus] = useState<
+    'idle' | 'verifying' | 'success' | 'error'
+  >('idle');
   const [message, setMessage] = useState('');
 
   useEffect(() => {
@@ -22,10 +24,11 @@ export default function VerifyEmailPage() {
     const verify = async () => {
       setStatus('verifying');
       try {
-        const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+        const apiUrl =
+          process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
         const response = await fetch(
           `${apiUrl}/api/v1/email-verification/verify?token=${token}`,
-          { method: 'POST' }
+          { method: 'POST' },
         );
 
         if (response.ok) {
@@ -67,7 +70,9 @@ export default function VerifyEmailPage() {
               <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-4">
                 <span className="text-green-600 font-bold text-2xl">✓</span>
               </div>
-              <h1 className="text-2xl font-bold text-green-600">Email Verified!</h1>
+              <h1 className="text-2xl font-bold text-green-600">
+                Email Verified!
+              </h1>
               <p className="text-muted-foreground">{message}</p>
               <Link
                 href="/login"
@@ -83,11 +88,14 @@ export default function VerifyEmailPage() {
               <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center mx-auto mb-4">
                 <span className="text-red-600 font-bold text-2xl">✕</span>
               </div>
-              <h1 className="text-2xl font-bold text-red-600">Verification Failed</h1>
+              <h1 className="text-2xl font-bold text-red-600">
+                Verification Failed
+              </h1>
               <p className="text-muted-foreground">{message}</p>
               {email && (
                 <p className="text-sm text-muted-foreground mt-2">
-                  If the link expired, you can request a new verification email after signing in.
+                  If the link expired, you can request a new verification email
+                  after signing in.
                 </p>
               )}
               <Link

@@ -45,7 +45,15 @@ export default class AdminService {
 
   async getAllUsers() {
     return this.prisma.user.findMany({
-      select: { id: true, name: true, email: true, username: true, role: true, emailVerified: true, createdAt: true },
+      select: {
+        id: true,
+        name: true,
+        email: true,
+        username: true,
+        role: true,
+        emailVerified: true,
+        createdAt: true,
+      },
       orderBy: { createdAt: 'desc' },
     });
   }

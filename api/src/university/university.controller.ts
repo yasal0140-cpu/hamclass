@@ -9,7 +9,10 @@ import {
   Query,
 } from '@nestjs/common';
 import UniversityService from './university.service';
-import { CreateUniversityDto, SuggestUniversityDto } from './dto/create-university.dto';
+import {
+  CreateUniversityDto,
+  SuggestUniversityDto,
+} from './dto/create-university.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
 
@@ -35,13 +38,19 @@ export default class UniversityController {
 
   @Post()
   @UseGuards(AuthGuard, AdminGuard)
-  async createUniversity(@Body() dto: CreateUniversityDto, @Request() req: any) {
+  async createUniversity(
+    @Body() dto: CreateUniversityDto,
+    @Request() req: any,
+  ) {
     return this.universityService.createUniversity(dto, req.user.id);
   }
 
   @Post('suggest')
   @UseGuards(AuthGuard)
-  async suggestUniversity(@Body() dto: SuggestUniversityDto, @Request() req: any) {
+  async suggestUniversity(
+    @Body() dto: SuggestUniversityDto,
+    @Request() req: any,
+  ) {
     return this.universityService.suggestUniversity(dto, req.user.id);
   }
 
@@ -58,6 +67,10 @@ export default class UniversityController {
     @Body() body: { reason: string },
     @Request() req: any,
   ) {
-    return this.universityService.rejectSuggestion(id, req.user.id, body.reason);
+    return this.universityService.rejectSuggestion(
+      id,
+      req.user.id,
+      body.reason,
+    );
   }
 }

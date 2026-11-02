@@ -5,6 +5,7 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+import { ServiceUnavailableException } from '@nestjs/common';
 import { ObjectStorageService } from './object-storage.service';
 
 jest.mock('@aws-sdk/s3-request-presigner', () => ({
@@ -68,5 +69,20 @@ describe('ObjectStorageService', () => {
     await expect(
       service.createPrivateDownloadUrl('resources/notes.pdf', 901),
     ).rejects.toThrow('Download URL expiry must be between 1 and 900 seconds');
+  });
+
+  it('fails explicitly when storage is disabled without affecting app startup', async () => {
+    const disabledService = new ObjectStorageService(undefined);
+
+    await expect(
+      disabledService.putPrivateObject(
+        'resources/notes.pdf',
+        Buffer.from('file'),
+        'application/pdf',
+      ),
+    ).rejects.toThrow(ServiceUnavailableException);
+    await expect(
+      disabledService.createPrivateDownloadUrl('resources/notes.pdf'),
+    ).rejects.toThrow(ServiceUnavailableException);
   });
 });

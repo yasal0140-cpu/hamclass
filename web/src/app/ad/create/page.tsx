@@ -40,8 +40,7 @@ export default function CreateAdPage() {
         return;
       }
 
-      const apiUrl =
-        process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
       const response = await fetch(`${apiUrl}/api/v1/ads`, {
         method: 'POST',
         headers: {
@@ -84,12 +83,18 @@ export default function CreateAdPage() {
         <section className="mb-8">
           <h1 className="mb-4 text-2xl font-bold">Post a Tutoring Ad</h1>
           {error && (
-            <p role="alert" className="mb-4 rounded bg-red-100 p-3 text-red-700">
+            <p
+              role="alert"
+              className="mb-4 rounded bg-red-100 p-3 text-red-700"
+            >
               {error}
             </p>
           )}
           {success && (
-            <p role="status" className="mb-4 rounded bg-green-100 p-3 text-green-700">
+            <p
+              role="status"
+              className="mb-4 rounded bg-green-100 p-3 text-green-700"
+            >
               Ad posted successfully.
             </p>
           )}
@@ -111,7 +116,10 @@ export default function CreateAdPage() {
             />
 
             <div>
-              <label htmlFor="courseTitle" className="mb-1 block text-sm font-medium">
+              <label
+                htmlFor="courseTitle"
+                className="mb-1 block text-sm font-medium"
+              >
                 Course title
               </label>
               <input
@@ -125,7 +133,10 @@ export default function CreateAdPage() {
             </div>
 
             <div>
-              <label htmlFor="pricePerHourToman" className="mb-1 block text-sm font-medium">
+              <label
+                htmlFor="pricePerHourToman"
+                className="mb-1 block text-sm font-medium"
+              >
                 Price per hour (toman)
               </label>
               <input
@@ -146,7 +157,10 @@ export default function CreateAdPage() {
             </div>
 
             <div>
-              <label htmlFor="deliveryMode" className="mb-1 block text-sm font-medium">
+              <label
+                htmlFor="deliveryMode"
+                className="mb-1 block text-sm font-medium"
+              >
                 Delivery mode
               </label>
               <select

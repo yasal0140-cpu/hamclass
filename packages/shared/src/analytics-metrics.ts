@@ -59,7 +59,9 @@ export function calculateRate(
     denominator < 0 ||
     numerator > denominator
   ) {
-    throw new RangeError('Rate counts must be non-negative integers with numerator <= denominator');
+    throw new RangeError(
+      'Rate counts must be non-negative integers with numerator <= denominator',
+    );
   }
   if (denominator === 0) {
     return null;

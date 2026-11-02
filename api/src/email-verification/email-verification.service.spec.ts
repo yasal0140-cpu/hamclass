@@ -39,7 +39,10 @@ describe('EmailVerificationService', () => {
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       });
 
-      const result = await service.createVerificationRecord('user_1', 'test@example.com');
+      const result = await service.createVerificationRecord(
+        'user_1',
+        'test@example.com',
+      );
 
       expect(result).toBeDefined();
       expect(result.verificationId).toBe('ev_1');
@@ -63,7 +66,9 @@ describe('EmailVerificationService', () => {
         userId: 'user_1',
         user: { id: 'user_1', email: 'test@example.com' },
       };
-      mockPrismaService.emailVerification.findUnique.mockResolvedValue(verification);
+      mockPrismaService.emailVerification.findUnique.mockResolvedValue(
+        verification,
+      );
       mockPrismaService.$transaction.mockResolvedValue([]);
 
       const result = await service.verifyToken('valid_token');
@@ -82,7 +87,9 @@ describe('EmailVerificationService', () => {
     it('should throw NotFoundException for invalid token', async () => {
       mockPrismaService.emailVerification.findUnique.mockResolvedValue(null);
 
-      await expect(service.verifyToken('invalid_token')).rejects.toThrow(NotFoundException);
+      await expect(service.verifyToken('invalid_token')).rejects.toThrow(
+        NotFoundException,
+      );
     });
 
     it('should throw BadRequestException for already used token', async () => {
@@ -93,9 +100,13 @@ describe('EmailVerificationService', () => {
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         userId: 'user_1',
       };
-      mockPrismaService.emailVerification.findUnique.mockResolvedValue(verification);
+      mockPrismaService.emailVerification.findUnique.mockResolvedValue(
+        verification,
+      );
 
-      await expect(service.verifyToken('used_token')).rejects.toThrow(BadRequestException);
+      await expect(service.verifyToken('used_token')).rejects.toThrow(
+        BadRequestException,
+      );
     });
 
     it('should throw BadRequestException for expired token', async () => {
@@ -106,9 +117,13 @@ describe('EmailVerificationService', () => {
         expiresAt: new Date(Date.now() - 1000),
         userId: 'user_1',
       };
-      mockPrismaService.emailVerification.findUnique.mockResolvedValue(verification);
+      mockPrismaService.emailVerification.findUnique.mockResolvedValue(
+        verification,
+      );
 
-      await expect(service.verifyToken('expired_token')).rejects.toThrow(BadRequestException);
+      await expect(service.verifyToken('expired_token')).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 
@@ -116,7 +131,9 @@ describe('EmailVerificationService', () => {
     it('should throw NotFoundException for non-existent user', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
 
-      await expect(service.resendVerification('nonexistent')).rejects.toThrow(NotFoundException);
+      await expect(service.resendVerification('nonexistent')).rejects.toThrow(
+        NotFoundException,
+      );
     });
 
     it('should throw BadRequestException if email already verified', async () => {
@@ -125,7 +142,9 @@ describe('EmailVerificationService', () => {
         emailVerified: true,
       });
 
-      await expect(service.resendVerification('user_1')).rejects.toThrow(BadRequestException);
+      await expect(service.resendVerification('user_1')).rejects.toThrow(
+        BadRequestException,
+      );
     });
   });
 });

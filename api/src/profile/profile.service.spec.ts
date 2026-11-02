@@ -171,7 +171,9 @@ describe('updateProfile', () => {
       username: 'testuser',
     };
     mockPrismaService.user.findUnique.mockResolvedValue(mockUser);
-    mockPrismaService.user.findUnique.mockResolvedValueOnce(mockUser).mockResolvedValueOnce({ id: 'other', username: 'taken_user' });
+    mockPrismaService.user.findUnique
+      .mockResolvedValueOnce(mockUser)
+      .mockResolvedValueOnce({ id: 'other', username: 'taken_user' });
 
     await expect(service.updateProfile(userId, dto)).rejects.toThrow(
       BadRequestException,

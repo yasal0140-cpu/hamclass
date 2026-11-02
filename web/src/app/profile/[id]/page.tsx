@@ -32,8 +32,7 @@ export default function ProfilePage({ params }: { params: { id: string } }) {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const apiUrl =
-      process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
     const controller = new AbortController();
 
     fetch(`${apiUrl}/api/v1/profile/${encodeURIComponent(params.id)}`, {
@@ -90,10 +89,14 @@ export default function ProfilePage({ params }: { params: { id: string } }) {
         </nav>
 
         <section className="mb-8">
-          <h1 className="text-2xl font-bold">{profile.name || profile.username}</h1>
+          <h1 className="text-2xl font-bold">
+            {profile.name || profile.username}
+          </h1>
           <p className="text-muted-foreground">@{profile.username}</p>
           {profile.university && (
-            <p className="text-sm text-muted-foreground">{profile.university}</p>
+            <p className="text-sm text-muted-foreground">
+              {profile.university}
+            </p>
           )}
           {profile.major && (
             <p className="text-sm text-muted-foreground">{profile.major}</p>

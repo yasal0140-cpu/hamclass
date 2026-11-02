@@ -124,7 +124,9 @@ export default class BookingService {
         include: {
           ad: {
             include: {
-              user: { select: { name: true, username: true, university: true } },
+              user: {
+                select: { name: true, username: true, university: true },
+              },
             },
           },
           review: true,

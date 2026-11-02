@@ -15,7 +15,10 @@ export default class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(request: { path: string }, payload: { sub: string; email: string }) {
+  async validate(
+    request: { path: string },
+    payload: { sub: string; email: string },
+  ) {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
     });

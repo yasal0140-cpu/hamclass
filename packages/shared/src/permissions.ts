@@ -15,6 +15,7 @@ export const permissionNames = {
 } as const;
 
 export type PermissionName = {
-  [Category in keyof typeof permissionNames]:
-    (typeof permissionNames)[Category][keyof (typeof permissionNames)[Category]];
+  [
+    Category in keyof typeof permissionNames
+  ]: (typeof permissionNames)[Category][keyof (typeof permissionNames)[Category]];
 }[keyof typeof permissionNames];

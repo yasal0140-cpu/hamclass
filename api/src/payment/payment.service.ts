@@ -1,4 +1,8 @@
-import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 export type FakePaymentScenario =
@@ -66,7 +70,9 @@ export default class PaymentService {
     }
 
     if (!payment.booking) {
-      throw new BadRequestException('Payment is not associated with a class booking');
+      throw new BadRequestException(
+        'Payment is not associated with a class booking',
+      );
     }
 
     return payment;
@@ -87,7 +93,11 @@ export default class PaymentService {
     });
   }
 
-  async confirmPayment(paymentId: string, providerRef: string, gatewayFee?: number) {
+  async confirmPayment(
+    paymentId: string,
+    providerRef: string,
+    gatewayFee?: number,
+  ) {
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
       include: { booking: true },
@@ -98,7 +108,9 @@ export default class PaymentService {
     }
 
     if (!payment.booking) {
-      throw new BadRequestException('Payment is not associated with a class booking');
+      throw new BadRequestException(
+        'Payment is not associated with a class booking',
+      );
     }
 
     if (
@@ -148,7 +160,9 @@ export default class PaymentService {
     }
 
     if (!payment.booking) {
-      throw new BadRequestException('Payment is not associated with a class booking');
+      throw new BadRequestException(
+        'Payment is not associated with a class booking',
+      );
     }
 
     if (payment.status === 'released') {
@@ -193,7 +207,9 @@ export default class PaymentService {
     }
 
     if (!payment.booking) {
-      throw new BadRequestException('Payment is not associated with a class booking');
+      throw new BadRequestException(
+        'Payment is not associated with a class booking',
+      );
     }
 
     if (payment.status === 'refunded') {
@@ -207,7 +223,9 @@ export default class PaymentService {
       refundAmount < 0 ||
       refundAmount > payment.amount
     ) {
-      throw new BadRequestException('Refund amount is outside the payment amount');
+      throw new BadRequestException(
+        'Refund amount is outside the payment amount',
+      );
     }
 
     const updated = await this.prisma.payment.update({
@@ -296,14 +314,21 @@ export default class PaymentService {
     });
   }
 
-  async handleWebhook(provider: string, providerRef: string, status: string, gatewayFee?: number) {
+  async handleWebhook(
+    provider: string,
+    providerRef: string,
+    status: string,
+    gatewayFee?: number,
+  ) {
     const payment = await this.prisma.payment.findFirst({
       where: { provider, providerRef },
       include: { booking: true },
     });
 
     if (!payment) {
-      throw new NotFoundException('Payment not found for this provider reference');
+      throw new NotFoundException(
+        'Payment not found for this provider reference',
+      );
     }
 
     if (status === 'success' || status === 'completed' || status === 'paid') {

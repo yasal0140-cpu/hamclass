@@ -28,10 +28,7 @@ export default class ProfileController {
 
   @Put('me')
   @UseGuards(AuthGuard)
-  async updateMyProfile(
-    @Request() req: any,
-    @Body() dto: UpdateProfileDto,
-  ) {
+  async updateMyProfile(@Request() req: any, @Body() dto: UpdateProfileDto) {
     return this.profileService.updateProfile(req.user.id, dto);
   }
 }

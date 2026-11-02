@@ -52,7 +52,10 @@ export default class UserController {
     }
 
     if (!user.emailVerified) {
-      return { error: 'Email not verified. Please check your inbox to verify your account.' };
+      return {
+        error:
+          'Email not verified. Please check your inbox to verify your account.',
+      };
     }
     if (!user.passwordHash) {
       return { error: 'Invalid credentials' };
