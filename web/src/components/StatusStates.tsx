@@ -1,0 +1,63 @@
+import fa from '../locales/fa';
+
+type StateKind =
+  'loading' | 'empty' | 'error' | 'deleted' | 'suspended' | 'no-permission';
+
+type StatusStatesProps = {
+  kind: StateKind;
+  title?: string;
+  description?: string;
+  action?: React.ReactNode;
+};
+
+const defaults: Record<StateKind, string> = {
+  loading: fa.loading,
+  empty: fa.noResults,
+  error: fa.loadingError,
+  deleted: fa.deleted,
+  suspended: fa.suspended,
+  'no-permission': fa.noPermission,
+};
+
+export function StatusStates({
+  kind,
+  title,
+  description,
+  action,
+}: StatusStatesProps) {
+  return (
+    <section
+      className="status-panel"
+      role={
+        kind === 'loading' ? 'status' : kind === 'error' ? 'alert' : 'region'
+      }
+      aria-live={kind === 'loading' ? 'polite' : undefined}
+      aria-label={title || defaults[kind]}
+    >
+      <h2 className="text-lg font-semibold">{title || defaults[kind]}</h2>
+      {description && <p>{description}</p>}
+      {action}
+    </section>
+  );
+}
+
+export const LoadingState = (props: Omit<StatusStatesProps, 'kind'>) => (
+  <StatusStates kind="loading" {...props} />
+);
+export const EmptyState = (props: Omit<StatusStatesProps, 'kind'>) => (
+  <StatusStates kind="empty" {...props} />
+);
+export const ErrorState = (props: Omit<StatusStatesProps, 'kind'>) => (
+  <StatusStates kind="error" {...props} />
+);
+export const DeletedState = (props: Omit<StatusStatesProps, 'kind'>) => (
+  <StatusStates kind="deleted" {...props} />
+);
+export const SuspendedState = (props: Omit<StatusStatesProps, 'kind'>) => (
+  <StatusStates kind="suspended" {...props} />
+);
+export const NoPermissionState = (props: Omit<StatusStatesProps, 'kind'>) => (
+  <StatusStates kind="no-permission" {...props} />
+);
+
+export const statusLabels = fa.stateStatus;

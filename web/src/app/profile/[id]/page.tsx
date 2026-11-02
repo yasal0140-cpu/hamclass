@@ -2,6 +2,9 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { formatToman, formatTehranTime } from 'shared';
+import { DeletedState, LoadingState } from '../../../components/StatusStates';
+import fa from '../../../locales/fa';
 
 type PublicProfile = {
   id: string;
@@ -39,7 +42,7 @@ export default function ProfilePage({ params }: { params: { id: string } }) {
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (!response.ok) throw new Error('Profile not found');
+        if (!response.ok) throw new Error(fa.profileNotFound);
         setProfile((await response.json()) as PublicProfile);
       })
       .catch((requestError: unknown) => {
@@ -47,7 +50,7 @@ export default function ProfilePage({ params }: { params: { id: string } }) {
           setError(
             requestError instanceof Error
               ? requestError.message
-              : 'Unable to load this profile',
+              : fa.loadingError,
           );
         }
       })
@@ -61,7 +64,7 @@ export default function ProfilePage({ params }: { params: { id: string } }) {
   if (loading) {
     return (
       <main className="flex min-h-screen items-center justify-center">
-        <p role="status">Loading profile…</p>
+        <LoadingState title={fa.loading} />
       </main>
     );
   }
@@ -70,9 +73,9 @@ export default function ProfilePage({ params }: { params: { id: string } }) {
     return (
       <main className="min-h-screen p-4">
         <div className="mx-auto max-w-md text-center">
-          <h1 className="text-2xl font-bold">{error || 'Profile not found'}</h1>
+          <DeletedState title={error ? fa.loadingError : fa.profileNotFound} />
           <Link href="/" className="text-primary hover:underline">
-            Back to Home
+            {fa.backHome}
           </Link>
         </div>
       </main>
@@ -84,7 +87,7 @@ export default function ProfilePage({ params }: { params: { id: string } }) {
       <div className="mx-auto max-w-3xl">
         <nav className="mb-6">
           <Link href="/" className="text-muted-foreground hover:text-primary">
-            Back to Home
+            {fa.backHome}
           </Link>
         </nav>
 
@@ -104,27 +107,29 @@ export default function ProfilePage({ params }: { params: { id: string } }) {
           {profile.biography && <p className="mt-4">{profile.biography}</p>}
           <div className="mt-4 flex gap-6 text-sm">
             <p>
-              <strong>{profile.averageRating || '—'}</strong> average rating
+              <strong>{profile.averageRating || '—'}</strong> {fa.averageRating}
             </p>
             <p>
-              <strong>{profile.reviewCount}</strong> reviews
+              <strong>{profile.reviewCount}</strong> {fa.reviews}
             </p>
             <p>
-              <strong>{profile.activeAds.length}</strong> active ads
+              <strong>{profile.activeAds.length}</strong> {fa.activeAds}
             </p>
           </div>
         </section>
 
         {profile.activeAds.length > 0 && (
           <section className="mb-8">
-            <h2 className="mb-4 text-xl font-bold">Tutoring ads</h2>
+            <h2 className="mb-4 text-xl font-bold">{fa.tutoringAds}</h2>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               {profile.activeAds.map((ad) => (
                 <article key={ad.id} className="rounded-lg border p-4">
                   <h3 className="font-medium">{ad.courseTitle}</h3>
-                  <p>{Math.round(ad.pricePerHour / 10)} toman / hour</p>
+                  <p>
+                    {formatToman(ad.pricePerHour)} / {fa.hour}
+                  </p>
                   <p className="text-sm text-muted-foreground">
-                    {ad.deliveryMode.replace('_', ' ')}
+                    {fa.deliveryModes[ad.deliveryMode] || ad.deliveryMode}
                   </p>
                 </article>
               ))}
@@ -134,15 +139,21 @@ export default function ProfilePage({ params }: { params: { id: string } }) {
 
         {profile.reviews.length > 0 && (
           <section>
-            <h2 className="mb-4 text-xl font-bold">Reviews</h2>
+            <h2 className="mb-4 text-xl font-bold">{fa.reviews}</h2>
             <div className="space-y-4">
               {profile.reviews.map((review) => (
                 <article key={review.id} className="rounded-lg border p-4">
-                  <p aria-label={`${review.rating} out of 5 stars`}>
+                  <p aria-label={`${fa.rating}: ${review.rating} از ۵`}>
                     {'★'.repeat(review.rating)}
                     {'☆'.repeat(5 - review.rating)}
                   </p>
                   {review.comment && <p className="mt-2">{review.comment}</p>}
+                  <time
+                    dateTime={review.createdAt}
+                    className="text-sm text-muted-foreground"
+                  >
+                    {formatTehranTime(new Date(review.createdAt))}
+                  </time>
                 </article>
               ))}
             </div>

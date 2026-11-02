@@ -3,6 +3,12 @@
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
 import UniversityPicker from '../../../components/UniversityPicker';
+import {
+  LoadingState,
+  NoPermissionState,
+} from '../../../components/StatusStates';
+import fa from '../../../locales/fa';
+import { containsProhibitedPublicText } from 'shared';
 
 type ProfileForm = {
   name: string;
@@ -45,7 +51,7 @@ export default function ProfileSettingsPage() {
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (!response.ok) throw new Error('Unable to load your profile');
+        if (!response.ok) throw new Error(fa.loadingError);
         const profile = await response.json();
         setForm({
           name: profile.name || '',
@@ -61,7 +67,7 @@ export default function ProfileSettingsPage() {
           setError(
             requestError instanceof Error
               ? requestError.message
-              : 'Unable to load your profile',
+              : fa.loadingError,
           );
         }
       })
@@ -83,8 +89,15 @@ export default function ProfileSettingsPage() {
     setError(null);
     setSaved(false);
     try {
+      if (
+        [form.name, form.major, form.biography].some((value) =>
+          containsProhibitedPublicText(value),
+        )
+      ) {
+        throw new Error(fa.publicTextBlocked);
+      }
       const token = localStorage.getItem('token');
-      if (!token) throw new Error('Please sign in again');
+      if (!token) throw new Error(fa.loginFailed);
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
       const response = await fetch(`${apiUrl}/api/v1/profile/me`, {
         method: 'PUT',
@@ -102,7 +115,7 @@ export default function ProfileSettingsPage() {
       });
       if (!response.ok) {
         const result = await response.json().catch(() => null);
-        throw new Error(result?.message || 'Unable to save profile');
+        throw new Error(fa.submitError);
       }
       const updated = await response.json();
       setForm((current) => ({
@@ -112,9 +125,10 @@ export default function ProfileSettingsPage() {
       setSaved(true);
     } catch (requestError) {
       setError(
-        requestError instanceof Error
-          ? requestError.message
-          : 'Unable to save profile',
+        requestError instanceof Error &&
+          requestError.message === fa.publicTextBlocked
+          ? fa.publicTextBlocked
+          : fa.submitError,
       );
     } finally {
       setSaving(false);
@@ -124,7 +138,7 @@ export default function ProfileSettingsPage() {
   if (loading) {
     return (
       <main className="min-h-screen p-4">
-        <p role="status">Loading your profile…</p>
+        <LoadingState title={fa.loading} />
       </main>
     );
   }
@@ -134,25 +148,29 @@ export default function ProfileSettingsPage() {
       <section className="mx-auto max-w-2xl space-y-5">
         <nav>
           <Link href="/" className="text-primary hover:underline">
-            Home
+            {fa.home}
           </Link>
         </nav>
-        <h1 className="text-2xl font-bold">Profile settings</h1>
-        {error && (
-          <p role="alert" className="text-red-700">
-            {error}
-          </p>
+        <h1 className="text-2xl font-bold">{fa.profileSettings}</h1>
+        {error === fa.noPermission ? (
+          <NoPermissionState />
+        ) : (
+          error && (
+            <p role="alert" className="text-red-700">
+              {error}
+            </p>
+          )
         )}
         {saved && (
           <p role="status" className="text-green-700">
-            Profile saved.
+            {fa.profileSaved}
           </p>
         )}
 
         <form onSubmit={save} className="space-y-4">
           <div>
             <label htmlFor="name" className="mb-1 block text-sm font-medium">
-              Name
+              {fa.fullName}
             </label>
             <input
               id="name"
@@ -169,7 +187,7 @@ export default function ProfileSettingsPage() {
               htmlFor="username"
               className="mb-1 block text-sm font-medium"
             >
-              Username
+              {fa.username}
             </label>
             <input
               id="username"
@@ -184,14 +202,14 @@ export default function ProfileSettingsPage() {
           </div>
           <UniversityPicker
             id="universityId"
-            label="University"
+            label={fa.university}
             value={form.universityId}
             selectedName={form.universityName}
             onChange={(universityId) => update('universityId', universityId)}
           />
           <div>
             <label htmlFor="major" className="mb-1 block text-sm font-medium">
-              Major (optional)
+              {fa.majorOptional}
             </label>
             <input
               id="major"
@@ -206,7 +224,7 @@ export default function ProfileSettingsPage() {
               htmlFor="biography"
               className="mb-1 block text-sm font-medium"
             >
-              Biography (optional, up to 500 characters)
+              {fa.bioOptional}
             </label>
             <textarea
               id="biography"
@@ -222,7 +240,7 @@ export default function ProfileSettingsPage() {
             disabled={saving}
             className="rounded-lg bg-primary px-4 py-2 text-primary-foreground disabled:opacity-50"
           >
-            {saving ? 'Saving…' : 'Save profile'}
+            {saving ? fa.loading : fa.save}
           </button>
         </form>
       </section>

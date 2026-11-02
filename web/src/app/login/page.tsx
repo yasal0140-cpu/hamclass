@@ -5,6 +5,8 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useRouter } from 'next/navigation';
+import fa from '../../locales/fa';
+import { getSafeReturnTo } from '../../lib/safe-return-to';
 
 type LoginForm = {
   email: string;
@@ -12,8 +14,8 @@ type LoginForm = {
 };
 
 const loginSchema = z.object({
-  email: z.string().email('Invalid email address'),
-  password: z.string().min(6, 'Password must be at least 6 characters'),
+  email: z.string().email(fa.invalidEmail),
+  password: z.string().min(6, fa.passwordTooShort),
 });
 
 export default function LoginPage() {
@@ -30,28 +32,37 @@ export default function LoginPage() {
     setLoading(true);
     setError(null);
     try {
+      const validated = loginSchema.parse(data);
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
       const response = await fetch(`${apiUrl}/api/v1/users/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data),
+        body: JSON.stringify(validated),
       });
 
       const result = await response.json();
 
       if (!response.ok) {
-        throw new Error(result.error || 'Login failed');
+        throw new Error(fa.loginFailed);
       }
 
       if (result.accessToken) {
         localStorage.setItem('token', result.accessToken);
         localStorage.setItem('user', JSON.stringify(result.user));
-        router.push('/search');
+        const returnTo = getSafeReturnTo(
+          new URLSearchParams(window.location.search).get('returnTo'),
+          window.location.origin,
+        );
+        router.push(returnTo || '/search');
       } else {
-        setError(result.error || 'Login failed');
+        setError(fa.loginFailed);
       }
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Login failed');
+      setError(
+        err instanceof z.ZodError
+          ? err.issues[0]?.message || fa.loginFailed
+          : fa.loginFailed,
+      );
     } finally {
       setLoading(false);
     }
@@ -62,52 +73,83 @@ export default function LoginPage() {
       <div className="max-w-md mx-auto">
         <nav className="mb-8">
           <Link href="/" className="text-muted-foreground hover:text-primary">
-            ← Back to Home
+            {fa.backHome}
           </Link>
         </nav>
 
         <section className="space-y-6">
-          <h1 className="text-3xl font-bold text-center">Sign In</h1>
-          <p className="text-center text-muted-foreground">
-            Welcome back to your tutoring platform
-          </p>
+          <h1 className="text-3xl font-bold text-center">{fa.signIn}</h1>
+          <p className="text-center text-muted-foreground">{fa.signInIntro}</p>
 
           {error && (
-            <div className="bg-red-100 border-l-4 border-red-500 text-red-700 p-3 rounded mb-4">
+            <div
+              role="alert"
+              className="mb-4 rounded border-s-4 border-red-700 bg-red-50 p-3 text-red-900"
+            >
               {error}
             </div>
           )}
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
-              <label className="block text-sm font-medium mb-1">Email</label>
+              <label
+                htmlFor="login-email"
+                className="mb-1 block text-sm font-medium"
+              >
+                {fa.email}
+              </label>
               <input
+                id="login-email"
                 {...register('email')}
                 type="email"
-                placeholder="you@ut.ac.ir"
+                dir="ltr"
+                autoComplete="email"
+                aria-invalid={Boolean(errors.email)}
+                aria-describedby={
+                  errors.email ? 'login-email-error' : undefined
+                }
                 className={`w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary ${
                   errors.email ? 'border-red-500' : 'border-border'
                 }`}
               />
               {errors.email && (
-                <p className="text-xs text-red-500 mt-1">
+                <p
+                  id="login-email-error"
+                  role="alert"
+                  className="mt-1 text-xs text-red-700"
+                >
                   {errors.email.message}
                 </p>
               )}
             </div>
 
             <div>
-              <label className="block text-sm font-medium mb-1">Password</label>
+              <label
+                htmlFor="login-password"
+                className="mb-1 block text-sm font-medium"
+              >
+                {fa.password}
+              </label>
               <input
+                id="login-password"
                 {...register('password')}
                 type="password"
-                placeholder="••••••••"
+                dir="ltr"
+                autoComplete="current-password"
+                aria-invalid={Boolean(errors.password)}
+                aria-describedby={
+                  errors.password ? 'login-password-error' : undefined
+                }
                 className={`w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary ${
                   errors.password ? 'border-red-500' : 'border-border'
                 }`}
               />
               {errors.password && (
-                <p className="text-xs text-red-500 mt-1">
+                <p
+                  id="login-password-error"
+                  role="alert"
+                  className="mt-1 text-xs text-red-700"
+                >
                   {errors.password.message}
                 </p>
               )}
@@ -118,14 +160,14 @@ export default function LoginPage() {
               disabled={loading}
               className="w-full rounded-lg bg-primary px-4 py-2 text-primary-foreground font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
             >
-              {loading ? 'Signing in...' : 'Sign In'}
+              {loading ? fa.loading : fa.signIn}
             </button>
           </form>
 
           <p className="text-center text-sm text-muted-foreground">
-            Don't have an account?{' '}
+            {fa.noAccount}{' '}
             <Link href="/register" className="text-primary hover:underline">
-              Create one
+              {fa.createOne}
             </Link>
           </p>
         </section>

@@ -3,41 +3,44 @@
 import Link from 'next/link';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { z } from 'zod';
-import { useSearchParams } from 'next/navigation';
-import { usePathname } from 'next/navigation';
+import { formatToman } from 'shared';
+import { DirectionalIcon } from '../../components/AccessibilityPrimitives';
+import {
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from '../../components/StatusStates';
+import fa from '../../locales/fa';
+
+type SearchForm = { university: string; course: string };
+type AdResult = {
+  id: string;
+  courseTitle: string;
+  pricePerHour: number;
+  deliveryMode: string;
+  user: { name: string | null; university: string | null };
+};
 
 export default function SearchPage() {
-  const [query, setQuery] = useState('');
-  const [results, setResults] = useState([]);
+  const [results, setResults] = useState<AdResult[]>([]);
   const [loading, setLoading] = useState(false);
+  const [searched, setSearched] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const pathname = usePathname();
+  const { register, handleSubmit } = useForm<SearchForm>();
 
-  const { register, handleSubmit, reset } = useForm();
-
-  const searchSchema = z.object({
-    university: z.string().min(1, 'University is required'),
-    course: z.string().min(1, 'Course title is required'),
-  });
-
-  const onSubmit = async (data: { university: string; course: string }) => {
+  const onSubmit = async (data: SearchForm) => {
     setLoading(true);
     setError(null);
+    setSearched(true);
     try {
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
       const response = await fetch(
         `${apiUrl}/api/v1/ads?university=${encodeURIComponent(data.university)}&courseTitle=${encodeURIComponent(data.course)}`,
       );
-
-      if (!response.ok) {
-        throw new Error('Search failed');
-      }
-
-      const results = await response.json();
-      setResults(results);
-    } catch (err) {
-      setError('Search failed. Please try again.');
+      if (!response.ok) throw new Error(fa.searchError);
+      setResults((await response.json()) as AdResult[]);
+    } catch {
+      setError(fa.searchError);
       setResults([]);
     } finally {
       setLoading(false);
@@ -46,107 +49,106 @@ export default function SearchPage() {
 
   return (
     <main className="min-h-screen bg-background p-4">
-      <div className="max-w-4xl mx-auto">
+      <div className="mx-auto max-w-4xl">
         <nav className="mb-6">
           <Link
             href="/"
-            className="inline-flex items-center gap-2 text-muted-foreground hover:text-primary transition-colors"
+            className="inline-flex items-center gap-2 text-muted-foreground hover:text-primary"
           >
-            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M10 9v6l4 2V9L10 9zM3 5v14c0 1 1 2 2 2h14c1 0 2-1 2-2V5l-2 1-1-2-2-1H5l-1 2-2-1H3Z" />
-            </svg>
-            Home
+            <DirectionalIcon>←</DirectionalIcon>
+            {fa.home}
           </Link>
         </nav>
-
         <section className="mb-8">
-          <h1 className="text-2xl font-bold mb-4">Search Tutors</h1>
-
+          <h1 className="mb-4 text-2xl font-bold">{fa.search}</h1>
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
             <div>
-              <label className="block text-sm font-medium mb-1">
-                University
+              <label
+                htmlFor="search-university"
+                className="mb-1 block text-sm font-medium"
+              >
+                {fa.university}
               </label>
               <select
-                {...register('university', {
-                  required: 'University is required',
-                })}
-                className="w-full rounded-lg border border-border p-2 focus:ring-2 focus:ring-primary focus:border-transparent"
+                id="search-university"
+                {...register('university')}
+                required
+                className="w-full rounded-lg border border-border p-2"
               >
-                <option value="">Select university</option>
-                <option value="University of Tehran">
-                  University of Tehran
-                </option>
-                <option value="Amirkabir University of Technology">
-                  Amirkabir
-                </option>
-                <option value="Sharif University of Technology">Sharif</option>
+                <option value="">{fa.selectUniversity}</option>
+                {fa.universityOptions.map(([value, label]) => (
+                  <option value={value} key={value}>
+                    {label}
+                  </option>
+                ))}
               </select>
             </div>
-
             <div>
-              <label className="block text-sm font-medium mb-1">
-                Course Title
+              <label
+                htmlFor="search-course"
+                className="mb-1 block text-sm font-medium"
+              >
+                {fa.course}
               </label>
               <input
-                {...register('course', {
-                  required: 'Course title is required',
-                })}
+                id="search-course"
+                {...register('course')}
                 type="text"
-                placeholder="e.g., Calculus II, Physics I"
-                className="w-full rounded-lg border border-border p-2 focus:ring-2 focus:ring-primary focus:border-transparent"
-                defaultValue=""
+                required
+                minLength={1}
+                placeholder={fa.coursePlaceholder}
+                className="w-full rounded-lg border border-border p-2"
               />
             </div>
-
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-lg bg-primary px-4 py-2 text-primary-foreground font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+              className="w-full rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground disabled:opacity-60"
             >
-              {loading ? 'Searching...' : 'Search Tutors'}
+              {loading ? fa.searching : fa.searchButton}
             </button>
           </form>
         </section>
 
+        {loading && <LoadingState />}
+        {error && <ErrorState title={error} />}
+        {searched && !loading && !error && results.length === 0 && (
+          <EmptyState />
+        )}
         {results.length > 0 && (
-          <section className="space-y-4">
-            <h2 className="text-xl font-medium">Results</h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          <section
+            aria-labelledby="search-results-heading"
+            className="space-y-4"
+          >
+            <h2 id="search-results-heading" className="text-xl font-medium">
+              {fa.results}
+            </h2>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {results.map((ad) => (
-                <div
-                  key={ad.id}
-                  className="group rounded-lg border p-4 hover:shadow-lg transition-shadow"
-                >
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <h3 className="text-lg font-medium">{ad.courseTitle}</h3>
-                      <p className="text-sm text-muted-foreground">
-                        {ad.user.name} – {ad.user.university}
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <p className="text-2xl font-bold">
-                        {Math.round(ad.pricePerHour / 10)} تومان
-                      </p>
-                      <p className="text-xs text-muted-foreground">per hour</p>
-                    </div>
-                  </div>
-                  <Link
-                    href={`/ad/${ad.id}`}
-                    className="mt-3 inline-flex items-center gap-2 text-primary hover:underline"
+                <article key={ad.id} className="rounded-lg border p-4">
+                  <h3
+                    className="truncate-inline max-w-full text-lg font-medium"
+                    title={ad.courseTitle}
                   >
-                    Request Class
+                    {ad.courseTitle}
+                  </h3>
+                  <p className="text-sm text-muted-foreground">
+                    {ad.user.name} — {ad.user.university}
+                  </p>
+                  <p className="mt-2 text-xl font-bold">
+                    {formatToman(ad.pricePerHour)}
+                  </p>
+                  <Link
+                    href={`/ad/${encodeURIComponent(ad.id)}`}
+                    className="mt-3 inline-flex rounded text-primary underline"
+                  >
+                    {fa.requestClass}
                   </Link>
-                </div>
+                </article>
               ))}
             </div>
           </section>
         )}
-
-        <footer className="mt-8 pt-6 border-t text-center text-sm text-muted-foreground">
-          <p>Press Enter to search, use arrow keys to navigate</p>
-        </footer>
       </div>
     </main>
   );
