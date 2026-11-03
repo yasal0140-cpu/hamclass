@@ -1,4 +1,12 @@
-import { Controller, Post, Body, Get, Param, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Get,
+  Param,
+  UseGuards,
+  Request,
+} from '@nestjs/common';
 import BookingService from './booking.service';
 import CreateBookingDto from './dto/create-booking.dto';
 import { AuthGuard } from '../auth/auth.guard';
@@ -9,9 +17,9 @@ export default class BookingController {
 
   @Post()
   @UseGuards(AuthGuard)
-  async create(@Body() dto: CreateBookingDto) {
+  async create(@Body() dto: CreateBookingDto, @Request() req: any) {
     return this.bookingService.createBooking(
-      dto.learnerId,
+      req.user.id,
       dto.adId,
       dto.startTime,
       dto.endTime,
@@ -20,14 +28,14 @@ export default class BookingController {
 
   @Post(':id/confirm')
   @UseGuards(AuthGuard)
-  async confirm(@Param('id') bookingId: string) {
-    return this.bookingService.confirmBooking(bookingId);
+  async confirm(@Param('id') bookingId: string, @Request() req: any) {
+    return this.bookingService.confirmBooking(bookingId, req.user.id);
   }
 
   @Post(':id/complete')
   @UseGuards(AuthGuard)
-  async complete(@Param('id') bookingId: string) {
-    return this.bookingService.completeBooking(bookingId);
+  async complete(@Param('id') bookingId: string, @Request() req: any) {
+    return this.bookingService.completeBooking(bookingId, req.user.id);
   }
 
   @Post(':id/cancel')
@@ -35,8 +43,13 @@ export default class BookingController {
   async cancel(
     @Param('id') bookingId: string,
     @Body() body: { hoursBeforeStart: number },
+    @Request() req: any,
   ) {
-    return this.bookingService.cancelBooking(bookingId, body.hoursBeforeStart);
+    return this.bookingService.cancelBooking(
+      bookingId,
+      body.hoursBeforeStart,
+      req.user.id,
+    );
   }
 
   @Get(':id')

@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerPostingService } from '../ledger/ledger-posting.service';
+import { transitionPayoutRequest } from './payout-request.machine';
 
 @Injectable()
 export class PayoutService {
@@ -41,6 +42,7 @@ export class PayoutService {
           }
           return existing;
         }
+        const transition = transitionPayoutRequest('new', 'reserve', 'tutor');
 
         const payoutAccount = await transaction.payoutAccount.findFirst({
           where: { id: payoutAccountId, userId, status: 'active' },
@@ -65,8 +67,7 @@ export class PayoutService {
           where: { accountId: ledgerAccount.id },
           _sum: { debit: true, credit: true },
         });
-        const available =
-          (totals._sum.credit ?? 0) - (totals._sum.debit ?? 0);
+        const available = (totals._sum.credit ?? 0) - (totals._sum.debit ?? 0);
         if (amount > available) {
           throw new BadRequestException('Payout exceeds withdrawable balance');
         }
@@ -77,7 +78,7 @@ export class PayoutService {
             payoutAccountId,
             amount,
             idempotencyKey,
-            status: 'pending',
+            status: transition.state,
           },
         });
         await this.ledgerPosting.postInTransaction(transaction, {

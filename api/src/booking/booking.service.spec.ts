@@ -46,6 +46,7 @@ describe('BookingService', () => {
     const rows = [
       {
         id: 'booking-1',
+        learnerId: 'learner-1',
         tutorId: 'tutor-1',
         status: 'pending',
         startTime,
@@ -53,6 +54,7 @@ describe('BookingService', () => {
       },
       {
         id: 'booking-2',
+        learnerId: 'learner-2',
         tutorId: 'tutor-1',
         status: 'pending',
         startTime,
@@ -109,8 +111,8 @@ describe('BookingService', () => {
     );
 
     const results = await Promise.allSettled([
-      service.confirmBooking('booking-1'),
-      service.confirmBooking('booking-2'),
+      service.confirmBooking('booking-1', 'tutor-1'),
+      service.confirmBooking('booking-2', 'tutor-1'),
     ]);
 
     expect(
@@ -123,6 +125,22 @@ describe('BookingService', () => {
 
   it('should be defined', () => {
     expect(service).toBeDefined();
+  });
+
+  it('rejects booking acceptance by a non-tutor participant', async () => {
+    mockPrismaService.booking.findUnique.mockResolvedValue({
+      id: 'booking-1',
+      learnerId: 'learner-1',
+      tutorId: 'tutor-1',
+      status: 'pending',
+      startTime: new Date('2026-01-15T10:00:00Z'),
+      endTime: new Date('2026-01-15T11:00:00Z'),
+    });
+
+    await expect(
+      service.confirmBooking('booking-1', 'learner-1'),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockPrismaService.booking.updateMany).not.toHaveBeenCalled();
   });
 
   describe('createBooking', () => {

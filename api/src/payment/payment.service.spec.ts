@@ -3,6 +3,13 @@ import PaymentService from './payment.service';
 
 describe('PaymentService fake payment flows', () => {
   const callbacks = new Map<string, Record<string, unknown>>();
+  const paymentRequests = new Map<string, Record<string, unknown>>();
+  const booking = {
+    id: 'booking-1',
+    learnerId: 'learner-1',
+    tutorId: 'tutor-1',
+    status: 'confirmed',
+  };
   const payment = {
     id: 'payment-1',
     bookingId: 'booking-1',
@@ -13,7 +20,12 @@ describe('PaymentService fake payment flows', () => {
     status: 'pending',
     provider: 'fake',
     providerRef: null as string | null,
-    booking: { learnerId: 'learner-1', tutorId: 'tutor-1' },
+    booking: {
+      id: 'booking-1',
+      learnerId: 'learner-1',
+      tutorId: 'tutor-1',
+      status: 'payment_pending',
+    },
   };
   const prisma = {
     payment: {
@@ -27,6 +39,10 @@ describe('PaymentService fake payment flows', () => {
       findUnique: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+    },
+    booking: {
+      findUnique: jest.fn(),
+      updateMany: jest.fn(),
     },
     $queryRaw: jest.fn().mockResolvedValue([]),
     $transaction: jest.fn(),
@@ -51,14 +67,33 @@ describe('PaymentService fake payment flows', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     callbacks.clear();
+    paymentRequests.clear();
     transactionTail = Promise.resolve();
     Object.assign(payment, {
       status: 'pending',
       provider: 'fake',
       providerRef: null,
     });
-    prisma.payment.findUnique.mockImplementation(async () => ({ ...payment }));
-    prisma.payment.findFirst.mockImplementation(async () => ({ ...payment }));
+
+    prisma.payment.findUnique.mockImplementation(
+      async ({ where }: { where: { id?: string; idempotencyKey?: string } }) =>
+        where.idempotencyKey
+          ? (paymentRequests.get(where.idempotencyKey) ?? null)
+          : { ...payment, booking: { ...booking } },
+    );
+    prisma.payment.create.mockImplementation(
+      async ({ data }: { data: Record<string, unknown> }) => {
+        const created = { id: 'payment-new', ...data, booking: { ...booking } };
+        if (typeof data.idempotencyKey === 'string') {
+          paymentRequests.set(data.idempotencyKey, created);
+        }
+        return created;
+      },
+    );
+    prisma.payment.findFirst.mockImplementation(async () => ({
+      ...payment,
+      booking: { ...booking },
+    }));
     prisma.payment.update.mockImplementation(async ({ data }) => {
       Object.assign(payment, data);
       return { ...payment };
@@ -68,6 +103,13 @@ describe('PaymentService fake payment flows', () => {
         return { count: 0 };
       }
       Object.assign(payment, data);
+      return { count: 1 };
+    });
+    Object.assign(booking, { status: 'payment_pending' });
+    prisma.booking.findUnique.mockImplementation(async () => ({ ...booking }));
+    prisma.booking.updateMany.mockImplementation(async ({ where, data }) => {
+      if (booking.status !== where.status) return { count: 0 };
+      Object.assign(booking, data);
       return { count: 1 };
     });
     prisma.paymentCallback.findUnique.mockImplementation(
@@ -81,7 +123,13 @@ describe('PaymentService fake payment flows', () => {
       },
     );
     prisma.paymentCallback.update.mockImplementation(
-      async ({ where, data }: { where: { idempotencyKey: string }; data: Record<string, unknown> }) => {
+      async ({
+        where,
+        data,
+      }: {
+        where: { idempotencyKey: string };
+        data: Record<string, unknown>;
+      }) => {
         const callback = callbacks.get(where.idempotencyKey);
         if (callback) {
           Object.assign(callback, data);
@@ -94,6 +142,7 @@ describe('PaymentService fake payment flows', () => {
   });
 
   it('accepts only positive integer payments with a balanced split', async () => {
+    Object.assign(booking, { status: 'confirmed' });
     await service.createPayment({
       bookingId: 'booking-1',
       type: 'class',
@@ -113,6 +162,7 @@ describe('PaymentService fake payment flows', () => {
         }),
       }),
     );
+    expect(booking.status).toBe('payment_pending');
     await expect(
       service.createPayment({
         type: 'class',
@@ -121,6 +171,27 @@ describe('PaymentService fake payment flows', () => {
         tutorShare: 800,
         provider: 'fake',
       }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('returns an existing payment only for a matching idempotency request', async () => {
+    const data = {
+      bookingId: 'booking-1',
+      type: 'class' as const,
+      amount: 1000,
+      commission: 120,
+      tutorShare: 880,
+      provider: 'fake',
+      actorId: 'learner-1',
+      idempotencyKey: 'checkout:repeat',
+    };
+    const created = await service.createPayment(data);
+    const repeated = await service.createPayment(data);
+
+    expect(repeated).toEqual(created);
+    expect(prisma.payment.create).toHaveBeenCalledTimes(1);
+    await expect(
+      service.createPayment({ ...data, amount: 1200 }),
     ).rejects.toThrow(BadRequestException);
   });
 
@@ -133,6 +204,7 @@ describe('PaymentService fake payment flows', () => {
     });
 
     expect(prisma.payment.updateMany).toHaveBeenCalledTimes(1);
+    expect(booking.status).toBe('paid');
     expect(ledgerPosting.postInTransaction).toHaveBeenCalledTimes(1);
     expect(ledgerPosting.postInTransaction).toHaveBeenCalledWith(
       prisma,
@@ -211,6 +283,7 @@ describe('PaymentService fake payment flows', () => {
 
     jest.clearAllMocks();
     Object.assign(payment, { status: 'pending', providerRef: null });
+    Object.assign(booking, { status: 'payment_pending' });
     await expect(
       service.simulatePayment(payment.id, 'payout'),
     ).resolves.toMatchObject({
@@ -231,8 +304,21 @@ describe('PaymentService fake payment flows', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
+  it('rejects payment release and refund attempts from the wrong actor', async () => {
+    Object.assign(payment, { status: 'held' });
+
+    await expect(
+      service.releasePayment(payment.id, 'learner-1'),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.refundPayment(payment.id, 100, 'tutor-1'),
+    ).rejects.toThrow(BadRequestException);
+    expect(ledgerPosting.postInTransaction).not.toHaveBeenCalled();
+  });
+
   it('omits zero-value split lines for small partial refunds', async () => {
     Object.assign(payment, { status: 'held' });
+    Object.assign(booking, { status: 'paid' });
     await service.refundPayment(payment.id, 1);
 
     expect(ledgerPosting.postInTransaction).toHaveBeenCalledWith(
@@ -267,6 +353,7 @@ describe('PaymentService fake payment flows', () => {
 
   it('does not post twice for repeated refunds', async () => {
     Object.assign(payment, { status: 'held' });
+    Object.assign(booking, { status: 'paid' });
 
     await Promise.all([
       service.refundPayment(payment.id, payment.amount),

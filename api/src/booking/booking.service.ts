@@ -2,6 +2,14 @@ import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import AdService from '../ad/ad.service';
 import { calculateClassAmounts } from 'shared';
+import {
+  BookingActor,
+  BookingEvent,
+  BookingTransitionError,
+  bookingStateFromStatus,
+  bookingStatusFromState,
+  transitionBooking,
+} from './booking.machine';
 
 @Injectable()
 export default class BookingService {
@@ -88,7 +96,7 @@ export default class BookingService {
     );
   }
 
-  async confirmBooking(bookingId: string) {
+  async confirmBooking(bookingId: string, actorId?: string) {
     return this.prisma.$transaction(
       async (transaction) => {
         await transaction.$queryRaw`
@@ -100,12 +108,12 @@ export default class BookingService {
         if (!booking) {
           throw new BadRequestException('Booking not found');
         }
-        if (booking.status === 'confirmed') {
-          return booking;
-        }
-        if (booking.status !== 'pending') {
-          throw new BadRequestException('Booking cannot be accepted');
-        }
+        const transition = this.transitionBooking(
+          bookingStateFromStatus(booking.status),
+          'accept',
+          this.bookingActor(booking, actorId),
+        );
+        if (transition.idempotent) return booking;
 
         await transaction.$queryRaw`
           SELECT "id" FROM "User" WHERE "id" = ${booking.tutorId}::uuid FOR UPDATE
@@ -127,7 +135,7 @@ export default class BookingService {
 
         const changed = await transaction.booking.updateMany({
           where: { id: bookingId, status: 'pending' },
-          data: { status: 'confirmed' },
+          data: { status: bookingStatusFromState(transition.state) },
         });
         if (changed.count !== 1) {
           throw new BadRequestException('Booking is no longer pending');
@@ -138,48 +146,70 @@ export default class BookingService {
     );
   }
 
-  async completeBooking(bookingId: string) {
-    return this.prisma.booking.update({
-      where: { id: bookingId },
-      data: { status: 'completed' },
+  async completeBooking(bookingId: string, actorId?: string) {
+    return this.prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw`
+        SELECT "id" FROM "Booking" WHERE "id" = ${bookingId}::uuid FOR UPDATE
+      `;
+      const booking = await transaction.booking.findUnique({
+        where: { id: bookingId },
+      });
+      if (!booking) throw new BadRequestException('Booking not found');
+      const transition = this.transitionBooking(
+        bookingStateFromStatus(booking.status),
+        'complete',
+        this.bookingActor(booking, actorId),
+      );
+      if (transition.idempotent) return booking;
+      return transaction.booking.update({
+        where: { id: bookingId },
+        data: { status: bookingStatusFromState(transition.state) },
+      });
     });
   }
 
-  async cancelBooking(bookingId: string, hoursBeforeStart: number) {
-    const booking = await this.prisma.booking.findUnique({
-      where: { id: bookingId },
-      include: { ad: true },
-    });
+  async cancelBooking(
+    bookingId: string,
+    hoursBeforeStart: number,
+    actorId?: string,
+  ) {
+    return this.prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw`
+        SELECT "id" FROM "Booking" WHERE "id" = ${bookingId}::uuid FOR UPDATE
+      `;
+      const booking = await transaction.booking.findUnique({
+        where: { id: bookingId },
+        include: { ad: true },
+      });
 
-    if (!booking) {
-      throw new BadRequestException('Booking not found');
-    }
+      if (!booking) throw new BadRequestException('Booking not found');
 
-    // Check cancellation policy: >=24 hours before start gets full refund
-    const now = new Date();
-    const timeDiff = booking.endTime.getTime() - now.getTime();
-    const hoursUntilStart = timeDiff / (1000 * 60 * 60);
+      const now = new Date();
+      const hoursUntilStart =
+        (booking.endTime.getTime() - now.getTime()) / (1000 * 60 * 60);
+      const event: BookingEvent = hoursUntilStart < 0 ? 'dispute' : 'cancel';
+      const transition = this.transitionBooking(
+        bookingStateFromStatus(booking.status),
+        event,
+        this.bookingActor(booking, actorId),
+      );
+      if (transition.idempotent) return booking;
 
-    let refundAmount = booking.priceTotal;
-    let tutorRelease = booking.commission; // tutor gets commission back if canceled early
-    let status = 'cancelled';
+      let refundAmount = booking.priceTotal;
+      let tutorRelease = booking.commission;
+      if (hoursUntilStart >= 0 && hoursUntilStart < 24) {
+        refundAmount = Math.round(booking.priceTotal * 0.5);
+        tutorRelease = Math.round(booking.commission * 0.5);
+      }
 
-    if (hoursUntilStart >= 24) {
-      // Full refund
-      status = 'cancelled';
-    } else if (hoursUntilStart >= 0) {
-      // Later cancellation: 50% refund, 50% tutor release, without commission
-      refundAmount = Math.round(booking.priceTotal * 0.5);
-      tutorRelease = Math.round(booking.commission * 0.5);
-      status = 'cancelled';
-    } else {
-      // After class start: use dispute only
-      status = 'disputed';
-    }
-
-    return this.prisma.booking.update({
-      where: { id: bookingId },
-      data: { status, refundAmount, tutorRelease },
+      return transaction.booking.update({
+        where: { id: bookingId },
+        data: {
+          status: bookingStatusFromState(transition.state),
+          refundAmount,
+          tutorRelease,
+        },
+      });
     });
   }
 
@@ -220,6 +250,31 @@ export default class BookingService {
         },
         orderBy: { createdAt: 'desc' },
       });
+    }
+  }
+
+  private bookingActor(
+    booking: { learnerId: string; tutorId: string },
+    actorId?: string,
+  ): BookingActor {
+    if (!actorId) return 'system';
+    if (actorId === booking.learnerId) return 'learner';
+    if (actorId === booking.tutorId) return 'tutor';
+    throw new BadRequestException('Actor is not a booking participant');
+  }
+
+  private transitionBooking(
+    state: ReturnType<typeof bookingStateFromStatus>,
+    event: BookingEvent,
+    actor: BookingActor,
+  ) {
+    try {
+      return transitionBooking(state, event, actor);
+    } catch (error) {
+      if (error instanceof BookingTransitionError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
     }
   }
 }

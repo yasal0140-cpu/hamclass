@@ -77,8 +77,8 @@ export default class PaymentController {
 
   @Post(':id/release')
   @UseGuards(AuthGuard)
-  async release(@Param('id') paymentId: string) {
-    return this.paymentService.releasePayment(paymentId);
+  async release(@Param('id') paymentId: string, @Request() req: any) {
+    return this.paymentService.releasePayment(paymentId, req.user.id);
   }
 
   @Post(':id/refund')
@@ -86,8 +86,13 @@ export default class PaymentController {
   async refund(
     @Param('id') paymentId: string,
     @Body() body: { refundAmount: number },
+    @Request() req: any,
   ) {
-    return this.paymentService.refundPayment(paymentId, body.refundAmount);
+    return this.paymentService.refundPayment(
+      paymentId,
+      body.refundAmount,
+      req.user.id,
+    );
   }
 
   @Post('webhook')

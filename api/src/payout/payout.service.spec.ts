@@ -29,7 +29,11 @@ describe('PayoutService', () => {
         requests.get(where.idempotencyKey) ?? null,
     );
     transaction.payoutRequest.create.mockImplementation(
-      async ({ data }: { data: { idempotencyKey: string; amount: number } }) => {
+      async ({
+        data,
+      }: {
+        data: { idempotencyKey: string; amount: number };
+      }) => {
         const request = { id: `payout-${requests.size + 1}`, ...data };
         requests.set(data.idempotencyKey, request);
         return request;

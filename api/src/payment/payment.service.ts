@@ -7,6 +7,13 @@ import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerPostingService } from '../ledger/ledger-posting.service';
+import { transitionPaymentAttempt } from './payment-attempt.machine';
+import {
+  BookingTransitionError,
+  bookingStateFromStatus,
+  bookingStatusFromState,
+  transitionBooking,
+} from '../booking/booking.machine';
 
 export type FakePaymentScenario =
   | 'success'
@@ -55,30 +62,90 @@ export default class PaymentService {
       throw new BadRequestException('Invalid payment amount split');
     }
 
-    const payment = await this.prisma.payment.create({
-      data: {
-        bookingId: data.bookingId,
-        type: data.type,
-        amount: data.amount,
-        commission: data.commission,
-        tutorShare: data.tutorShare,
-        status: 'pending',
-        provider: data.provider,
-        createdById: data.actorId,
-        idempotencyKey: data.idempotencyKey,
-      },
-      include: {
-        booking: {
-          include: {
-            learner: { select: { id: true, name: true, email: true } },
-            tutor: { select: { id: true, name: true, email: true } },
-            ad: true,
-          },
-        },
-      },
-    });
+    return this.prisma.$transaction(
+      async (transaction) => {
+        if (data.idempotencyKey) {
+          const existing = await transaction.payment.findUnique({
+            where: { idempotencyKey: data.idempotencyKey },
+            include: { booking: true },
+          });
+          if (existing) {
+            if (
+              existing.bookingId !== data.bookingId ||
+              existing.type !== data.type ||
+              existing.amount !== data.amount ||
+              existing.commission !== data.commission ||
+              existing.tutorShare !== data.tutorShare ||
+              existing.provider !== data.provider ||
+              existing.createdById !== data.actorId
+            ) {
+              throw new BadRequestException(
+                'Payment idempotency key was reused with different details',
+              );
+            }
+            return existing;
+          }
+        }
 
-    return payment;
+        if (data.bookingId) {
+          await transaction.$queryRaw`
+            SELECT "id" FROM "Booking" WHERE "id" = ${data.bookingId}::uuid FOR UPDATE
+          `;
+          const booking = await transaction.booking.findUnique({
+            where: { id: data.bookingId },
+          });
+          if (!booking) throw new NotFoundException('Booking not found');
+          if (data.actorId && data.actorId !== booking.learnerId) {
+            throw new BadRequestException('Only the learner can start payment');
+          }
+          const transition = this.transitionBooking(
+            bookingStateFromStatus(booking.status),
+            'payment_pending',
+            data.actorId ? 'learner' : 'system',
+          );
+          if (!transition.idempotent) {
+            const changed = await transaction.booking.updateMany({
+              where: { id: booking.id, status: booking.status },
+              data: { status: bookingStatusFromState(transition.state) },
+            });
+            if (changed.count !== 1) {
+              throw new BadRequestException(
+                'Booking state changed during payment',
+              );
+            }
+          }
+        }
+
+        const initialTransition = transitionPaymentAttempt(
+          'new',
+          'start',
+          data.actorId ? 'buyer' : 'system',
+        );
+        return transaction.payment.create({
+          data: {
+            bookingId: data.bookingId,
+            type: data.type,
+            amount: data.amount,
+            commission: data.commission,
+            tutorShare: data.tutorShare,
+            status: initialTransition.state,
+            provider: data.provider,
+            createdById: data.actorId,
+            idempotencyKey: data.idempotencyKey,
+          },
+          include: {
+            booking: {
+              include: {
+                learner: { select: { id: true, name: true, email: true } },
+                tutor: { select: { id: true, name: true, email: true } },
+                ad: true,
+              },
+            },
+          },
+        });
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   }
 
   async findById(paymentId: string) {
@@ -181,11 +248,53 @@ export default class PaymentService {
       if (payment.status !== 'pending') {
         throw new BadRequestException('Payment already processed');
       }
+      const transition = transitionPaymentAttempt(
+        'pending',
+        'pay',
+        callback ? 'provider' : 'system',
+      );
+      await transaction.$queryRaw`
+        SELECT "id" FROM "Booking" WHERE "id" = ${payment.booking.id}::uuid FOR UPDATE
+      `;
+      let bookingState = bookingStateFromStatus(payment.booking.status);
+      if (bookingState === 'ACCEPTED') {
+        const pendingTransition = this.transitionBooking(
+          bookingState,
+          'payment_pending',
+          'system',
+        );
+        const pendingChanged = await transaction.booking.updateMany({
+          where: {
+            id: payment.booking.id,
+            status: payment.booking.status,
+          },
+          data: { status: bookingStatusFromState(pendingTransition.state) },
+        });
+        if (pendingChanged.count !== 1) {
+          throw new BadRequestException('Booking state changed during payment');
+        }
+        bookingState = pendingTransition.state;
+      }
+      const bookingTransition = this.transitionBooking(
+        bookingState,
+        'pay',
+        callback ? 'provider' : 'system',
+      );
+      const bookingChanged = await transaction.booking.updateMany({
+        where: {
+          id: payment.booking.id,
+          status: bookingStatusFromState(bookingState),
+        },
+        data: { status: bookingStatusFromState(bookingTransition.state) },
+      });
+      if (bookingChanged.count !== 1) {
+        throw new BadRequestException('Booking state changed during payment');
+      }
 
       const changed = await transaction.payment.updateMany({
         where: { id: paymentId, status: 'pending' },
         data: {
-          status: 'held',
+          status: transition.state,
           providerRef,
           gatewayFee,
           payloadHash: callback?.payloadHash,
@@ -249,7 +358,7 @@ export default class PaymentService {
     });
   }
 
-  async releasePayment(paymentId: string) {
+  async releasePayment(paymentId: string, actorId?: string) {
     return this.withLockedPayment(paymentId, async (transaction) => {
       const payment = await transaction.payment.findUnique({
         where: { id: paymentId },
@@ -263,16 +372,29 @@ export default class PaymentService {
           'Payment is not associated with a class booking',
         );
       }
+      const actor =
+        actorId === undefined
+          ? 'system'
+          : actorId === payment.booking.tutorId
+            ? 'tutor'
+            : 'system';
+      if (actorId !== undefined && actor === 'system') {
+        throw new BadRequestException(
+          'Only the tutor can release this payment',
+        );
+      }
       if (payment.status === 'released') {
+        transitionPaymentAttempt('released', 'release', actor);
         return payment;
       }
       if (payment.status !== 'held') {
         throw new BadRequestException('Payment is not in held status');
       }
+      const transition = transitionPaymentAttempt('held', 'release', actor);
 
       const changed = await transaction.payment.updateMany({
         where: { id: paymentId, status: 'held' },
-        data: { status: 'released', updatedAt: new Date() },
+        data: { status: transition.state, updatedAt: new Date() },
       });
       if (changed.count !== 1) {
         throw new BadRequestException('Payment is no longer held');
@@ -302,7 +424,11 @@ export default class PaymentService {
     });
   }
 
-  async refundPayment(paymentId: string, refundAmount: number) {
+  async refundPayment(
+    paymentId: string,
+    refundAmount: number,
+    actorId?: string,
+  ) {
     return this.withLockedPayment(paymentId, async (transaction) => {
       const payment = await transaction.payment.findUnique({
         where: { id: paymentId },
@@ -316,7 +442,19 @@ export default class PaymentService {
           'Payment is not associated with a class booking',
         );
       }
+      const actor =
+        actorId === undefined
+          ? 'system'
+          : actorId === payment.booking.learnerId
+            ? 'buyer'
+            : 'system';
+      if (actorId !== undefined && actor === 'system') {
+        throw new BadRequestException(
+          'Only the learner can refund this payment',
+        );
+      }
       if (payment.status === 'refunded') {
+        transitionPaymentAttempt('refunded', 'refund', actor);
         return payment;
       }
       if (payment.status !== 'held') {
@@ -331,10 +469,11 @@ export default class PaymentService {
           'Refund amount is outside the payment amount',
         );
       }
+      const transition = transitionPaymentAttempt('held', 'refund', actor);
 
       const changed = await transaction.payment.updateMany({
         where: { id: paymentId, status: 'held' },
-        data: { status: 'refunded', updatedAt: new Date() },
+        data: { status: transition.state, updatedAt: new Date() },
       });
       if (changed.count !== 1) {
         throw new BadRequestException('Payment is no longer held');
@@ -374,6 +513,21 @@ export default class PaymentService {
         referenceId: payment.id,
         entries: refundEntries,
       });
+      const bookingTransition = this.transitionBooking(
+        bookingStateFromStatus(payment.booking.status),
+        'cancel',
+        'system',
+      );
+      const bookingChanged = await transaction.booking.updateMany({
+        where: {
+          id: payment.booking.id,
+          status: payment.booking.status,
+        },
+        data: { status: bookingStatusFromState(bookingTransition.state) },
+      });
+      if (bookingChanged.count !== 1) {
+        throw new BadRequestException('Booking state changed during refund');
+      }
       return transaction.payment.findUnique({ where: { id: paymentId } });
     });
   }
@@ -430,14 +584,24 @@ export default class PaymentService {
     status: 'failed' | 'cancelled',
   ) {
     if (payment.status === status) {
+      transitionPaymentAttempt(
+        status,
+        status === 'cancelled' ? 'cancel' : 'fail',
+        'system',
+      );
       return payment;
     }
     if (payment.status !== 'pending') {
       throw new BadRequestException('Only pending payments can fail or cancel');
     }
+    const transition = transitionPaymentAttempt(
+      'pending',
+      status === 'cancelled' ? 'cancel' : 'fail',
+      'system',
+    );
     return this.prisma.payment.update({
       where: { id: paymentId },
-      data: { status },
+      data: { status: transition.state },
     });
   }
 
@@ -473,12 +637,7 @@ export default class PaymentService {
     };
 
     if (status === 'success' || status === 'completed' || status === 'paid') {
-      return this.confirmPayment(
-        payment.id,
-        providerRef,
-        gatewayFee,
-        callback,
-      );
+      return this.confirmPayment(payment.id, providerRef, gatewayFee, callback);
     } else if (status === 'failed' || status === 'cancelled') {
       return this.withLockedPayment(payment.id, async (transaction) => {
         const current = await transaction.payment.findUnique({
@@ -518,9 +677,18 @@ export default class PaymentService {
           throw new BadRequestException('Payment already processed');
         }
         if (current.status === 'pending') {
+          const transition = transitionPaymentAttempt(
+            'pending',
+            status === 'cancelled' ? 'cancel' : 'fail',
+            'provider',
+          );
           await transaction.payment.updateMany({
             where: { id: payment.id, status: 'pending' },
-            data: { status, payloadHash, updatedAt: new Date() },
+            data: {
+              status: transition.state,
+              payloadHash,
+              updatedAt: new Date(),
+            },
           });
         }
         await this.markCallbackProcessed(transaction, callback);
@@ -555,6 +723,21 @@ export default class PaymentService {
         where: { idempotencyKey: callback.idempotencyKey },
         data: { status: 'processed', processedAt: new Date() },
       });
+    }
+  }
+
+  private transitionBooking(
+    state: ReturnType<typeof bookingStateFromStatus>,
+    event: Parameters<typeof transitionBooking>[1],
+    actor: Parameters<typeof transitionBooking>[2],
+  ) {
+    try {
+      return transitionBooking(state, event, actor);
+    } catch (error) {
+      if (error instanceof BookingTransitionError) {
+        throw new BadRequestException(error.message);
+      }
+      throw error;
     }
   }
 }

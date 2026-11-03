@@ -68,8 +68,12 @@ describe('ResourceService stock reservation', () => {
       service.createOrder('buyer-2', 'resource-1', 'checkout-2'),
     ]);
 
-    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
-    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
+    expect(
+      results.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(1);
+    expect(
+      results.filter((result) => result.status === 'rejected'),
+    ).toHaveLength(1);
     expect(stock).toBe(0);
     expect(transaction.resourceOrder.create).toHaveBeenCalledTimes(1);
   });

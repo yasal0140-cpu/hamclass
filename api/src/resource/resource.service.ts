@@ -1,5 +1,6 @@
 import { Injectable, BadRequestException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { transitionResourceOrder } from './resource-order.machine';
 import { v4 as uuidv4 } from 'uuid';
 import { containsProhibitedPublicText } from 'shared';
 
@@ -80,13 +81,17 @@ export default class ResourceService {
           where: { idempotencyKey },
         });
         if (existing) {
-          if (existing.buyerId !== buyerId || existing.resourceId !== resourceId) {
+          if (
+            existing.buyerId !== buyerId ||
+            existing.resourceId !== resourceId
+          ) {
             throw new BadRequestException(
               'Order idempotency key was reused with different details',
             );
           }
           return existing;
         }
+        const transition = transitionResourceOrder('new', 'create', 'buyer');
 
         const reserved = await transaction.resource.updateMany({
           where: { id: resourceId, deletedAt: null, stock: { gt: 0 } },
@@ -114,6 +119,7 @@ export default class ResourceService {
           data: {
             buyerId,
             resourceId,
+            status: transition.state,
             price: resource.price,
             idempotencyKey,
             createdById: buyerId,
