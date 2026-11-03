@@ -25,6 +25,7 @@ export default class ProfileService {
         universityRel: { select: { name: true } },
         major: true,
         biography: true,
+        photo: true,
         createdAt: true,
         ads: {
           where: { status: 'active' },
@@ -69,6 +70,7 @@ export default class ProfileService {
       id: user.id,
       name: user.name,
       username: user.username,
+      avatarUrl: user.photo ? `/api/v1/avatar/${user.photo}` : null,
       university: user.universityRel?.name ?? user.university,
       universityId: user.universityId,
       major: user.major,

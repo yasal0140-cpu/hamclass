@@ -18,6 +18,7 @@ type ProfileForm = {
   universityName: string;
   major: string;
   biography: string;
+  avatarUrl: string | null;
 };
 
 const emptyProfile: ProfileForm = {
@@ -27,6 +28,7 @@ const emptyProfile: ProfileForm = {
   universityName: '',
   major: '',
   biography: '',
+  avatarUrl: null,
 };
 
 export default function ProfileSettingsPage() {
@@ -34,6 +36,7 @@ export default function ProfileSettingsPage() {
   const [form, setForm] = useState(emptyProfile);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -61,6 +64,7 @@ export default function ProfileSettingsPage() {
           universityName: profile.university || '',
           major: profile.major || '',
           biography: profile.biography || '',
+          avatarUrl: profile.avatarUrl || null,
         });
       })
       .catch((requestError: unknown) => {
@@ -134,6 +138,51 @@ export default function ProfileSettingsPage() {
     }
   };
 
+  const uploadAvatar = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (!file) return;
+    setUploadingAvatar(true);
+    setError(null);
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const formData = new FormData();
+      formData.append('avatar', file);
+      const response = await fetch(`${apiUrl}/api/v1/avatar/upload`, {
+        method: 'POST',
+        credentials: 'include',
+        body: formData,
+      });
+      if (!response.ok) throw new Error(fa.avatarUploadFailed);
+      const result = await response.json();
+      setForm((current) => ({ ...current, avatarUrl: result.avatarUrl }));
+      setSaved(false);
+    } catch {
+      setError(fa.avatarUploadFailed);
+    } finally {
+      setUploadingAvatar(false);
+      event.target.value = '';
+    }
+  };
+
+  const removeAvatar = async () => {
+    setUploadingAvatar(true);
+    setError(null);
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const response = await fetch(`${apiUrl}/api/v1/avatar/me`, {
+        method: 'DELETE',
+        credentials: 'include',
+      });
+      if (!response.ok) throw new Error(fa.avatarUploadFailed);
+      setForm((current) => ({ ...current, avatarUrl: null }));
+      setSaved(false);
+    } catch {
+      setError(fa.avatarUploadFailed);
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
   const signOut = async (allDevices: boolean) => {
     setSigningOut(true);
     setError(null);
@@ -201,6 +250,57 @@ export default function ProfileSettingsPage() {
             {fa.profileSaved}
           </p>
         )}
+
+        <div className="rounded-lg border p-4 flex items-center gap-4">
+          <div className="shrink-0 relative">
+            {form.avatarUrl ? (
+              <img
+                src={form.avatarUrl}
+                alt={fa.avatar}
+                className="w-24 h-24 rounded-full object-cover border"
+              />
+            ) : (
+              <div className="w-24 h-24 rounded-full bg-muted flex items-center justify-center text-muted-foreground">
+                {form.username?.charAt(0)?.toUpperCase() || '?'}
+              </div>
+            )}
+            {form.avatarUrl && (
+              <button
+                type="button"
+                onClick={removeAvatar}
+                disabled={uploadingAvatar}
+                className="absolute -right-1 -bottom-1 rounded-full bg-red-600 px-2 py-1 text-xs text-white disabled:opacity-50"
+                aria-label={fa.avatarRemove}
+              >
+                ✕
+              </button>
+            )}
+          </div>
+          <div className="flex-1">
+            <label
+              htmlFor="avatarInput"
+              className="mb-1 block text-sm font-medium"
+            >
+              {fa.avatar}
+            </label>
+            <input
+              id="avatarInput"
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              onChange={uploadAvatar}
+              disabled={uploadingAvatar}
+              className="block w-full text-sm text-muted-foreground
+                file:mr-4 file:py-2 file:px-4
+                file:rounded-full file:border-0
+                file:text-sm file:font-semibold
+                file:bg-primary file:text-primary-foreground
+                hover:file:bg-primary-foreground hover:file:text-primary"
+            />
+            <p className="text-xs text-muted-foreground mt-1">
+              {fa.avatarHelp}
+            </p>
+          </div>
+        </div>
 
         <form onSubmit={save} className="space-y-4">
           <div>

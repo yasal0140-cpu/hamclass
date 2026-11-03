@@ -10,6 +10,7 @@ type PublicProfile = {
   id: string;
   name: string | null;
   username: string;
+  avatarUrl: string | null;
   university: string | null;
   major: string | null;
   biography: string | null;
@@ -95,6 +96,13 @@ export default function ProfilePage({ params }: { params: { id: string } }) {
           <h1 className="text-2xl font-bold">
             {profile.name || profile.username}
           </h1>
+          {profile.avatarUrl && (
+            <img
+              src={profile.avatarUrl}
+              alt={profile.name || profile.username}
+              className="w-20 h-20 rounded-full object-cover mb-3 border"
+            />
+          )}
           <p className="text-muted-foreground">@{profile.username}</p>
           {profile.university && (
             <p className="text-sm text-muted-foreground">
