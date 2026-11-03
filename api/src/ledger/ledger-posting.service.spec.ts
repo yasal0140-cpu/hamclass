@@ -1,5 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
-import { LedgerPostingService, LedgerPostingInput } from './ledger-posting.service';
+import {
+  LedgerPostingService,
+  LedgerPostingInput,
+} from './ledger-posting.service';
 
 describe('LedgerPostingService', () => {
   const input: LedgerPostingInput = {
@@ -73,10 +76,9 @@ describe('LedgerPostingService', () => {
       ]),
     });
 
-    expect(prisma.$transaction).toHaveBeenCalledWith(
-      expect.any(Function),
-      { isolationLevel: 'Serializable' },
-    );
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
+      isolationLevel: 'Serializable',
+    });
     expect(transaction.ledgerPosting.create).toHaveBeenCalledTimes(3);
   });
 
