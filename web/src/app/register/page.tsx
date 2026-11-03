@@ -5,9 +5,13 @@ import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useRouter } from 'next/navigation';
+import { Mail, User, Lock, CheckCircle2, AlertTriangle } from 'lucide-react';
 import { containsProhibitedPublicText } from 'shared';
-import UniversityPicker from '../../components/UniversityPicker';
-import fa from '../../locales/fa';
+import UniversityPicker from '@/components/UniversityPicker';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+import fa from '@/locales/fa';
 
 type RegistrationForm = {
   name: string;
@@ -73,7 +77,7 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-      const onSubmit = async (data: RegistrationForm) => {
+  const onSubmit = async (data: RegistrationForm) => {
     setLoading(true);
     setError(null);
     try {
@@ -118,7 +122,7 @@ export default function RegisterPage() {
   };
 
   return (
-    <main className="min-h-screen bg-background p-4">
+    <main className="min-h-screen bg-background p-4" id="main-content">
       <div className="max-w-md mx-auto">
         <nav className="mb-8">
           <Link href="/" className="text-muted-foreground hover:text-primary">
@@ -127,218 +131,114 @@ export default function RegisterPage() {
         </nav>
 
         <section className="space-y-6">
-          <h1 className="text-3xl font-bold text-center">{fa.createAccount}</h1>
-          <p className="text-center text-muted-foreground">{fa.homeIntro}</p>
+          <div className="text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 mx-auto mb-4">
+              <CheckCircle2 className="h-7 w-7 text-primary" />
+            </div>
+            <h1 className="text-3xl font-bold text-center">{fa.createAccount}</h1>
+            <p className="text-center text-muted-foreground">{fa.homeIntro}</p>
+          </div>
 
           {error && (
-            <div
-              role="alert"
-              className="mb-4 rounded border-s-4 border-red-700 bg-red-50 p-3 text-red-900"
-            >
-              {error}
-            </div>
+            <Card className="p-4 border-red-200 bg-red-50">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
+                <p className="text-sm text-red-900" role="alert">
+                  {error}
+                </p>
+              </div>
+            </Card>
           )}
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div>
-              <label
-                htmlFor="register-name"
-                className="mb-1 block text-sm font-medium"
-              >
-                {fa.fullName}
-              </label>
-              <input
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label={fa.fullName}
                 id="register-name"
                 {...register('name', {
                   required: fa.fullName,
                   minLength: { value: 2, message: fa.nameTooShort },
-                  validate: (value) =>
-                    !containsProhibitedPublicText(value) ||
-                    fa.publicTextBlocked,
                 })}
                 type="text"
-                aria-invalid={Boolean(errors.name)}
-                aria-describedby={
-                  errors.name ? 'register-name-error' : undefined
-                }
-                className={`w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary ${
-                  errors.name ? 'border-red-500' : 'border-border'
-                }`}
+                leftIcon={<User className="h-4 w-4 text-muted-foreground" />}
+                error={errors.name?.message}
               />
-              {errors.name && (
-                <p
-                  id="register-name-error"
-                  className="mt-1 text-xs text-red-700"
-                  role="alert"
-                >
-                  {errors.name.message}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor="register-email"
-                className="mb-1 block text-sm font-medium"
-              >
-                {fa.email}
-              </label>
-              <input
+              <Input
+                label={fa.email}
                 id="register-email"
                 {...register('email', {
                   required: fa.invalidEmail,
-                  validate: (value) =>
-                    z.string().email().safeParse(value).success ||
-                    fa.invalidEmail,
                 })}
                 type="email"
-                dir="ltr"
-                autoComplete="email"
-                aria-invalid={Boolean(errors.email)}
-                aria-describedby={
-                  errors.email ? 'register-email-error' : undefined
-                }
-                className={`w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary ${
-                  errors.email ? 'border-red-500' : 'border-border'
-                }`}
+                leftIcon={<Mail className="h-4 w-4 text-muted-foreground" />}
+                error={errors.email?.message}
               />
-              {errors.email && (
-                <p
-                  id="register-email-error"
-                  className="mt-1 text-xs text-red-700"
-                  role="alert"
-                >
-                  {errors.email.message}
-                </p>
-              )}
             </div>
 
-            <div>
-              <label
-                htmlFor="register-username"
-                className="mb-1 block text-sm font-medium"
-              >
-                {fa.username}
-              </label>
-              <input
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label={fa.username}
                 id="register-username"
                 {...register('username', {
                   required: fa.usernameTooShort,
                   minLength: { value: 3, message: fa.usernameTooShort },
                 })}
                 type="text"
-                aria-invalid={Boolean(errors.username)}
-                aria-describedby={
-                  errors.username ? 'register-username-error' : undefined
-                }
-                className={`w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary ${
-                  errors.username ? 'border-red-500' : 'border-border'
-                }`}
+                error={errors.username?.message}
               />
-              {errors.username && (
-                <p
-                  id="register-username-error"
-                  className="mt-1 text-xs text-red-700"
-                  role="alert"
-                >
-                  {errors.username.message}
-                </p>
-              )}
-            </div>
-
-            <div>
-              <label
-                htmlFor="register-password"
-                className="mb-1 block text-sm font-medium"
-              >
-                {fa.password}
-              </label>
-              <input
+              <Input
+                label={fa.password}
                 id="register-password"
                 {...register('password', {
                   required: fa.passwordTooShort,
                   minLength: { value: 12, message: fa.passwordTooShort },
                 })}
                 type="password"
-                autoComplete="new-password"
-                placeholder="••••••••"
-                aria-invalid={Boolean(errors.password)}
-                aria-describedby={
-                  errors.password ? 'register-password-error' : undefined
-                }
-                className={`w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary ${
-                  errors.password ? 'border-red-500' : 'border-border'
-                }`}
+                leftIcon={<Lock className="h-4 w-4 text-muted-foreground" />}
+                error={errors.password?.message}
               />
-              {errors.password && (
-                <p
-                  id="register-password-error"
-                  className="mt-1 text-xs text-red-700"
-                  role="alert"
-                >
-                  {errors.password.message}
-                </p>
-              )}
             </div>
 
-            <label className="flex items-start gap-2 text-sm">
+            <div className="flex items-start gap-2 text-sm">
               <input
                 {...register('termsAccepted', { required: true })}
                 type="checkbox"
-                className="mt-1"
+                className="mt-1 shrink-0"
               />
-              <span>
+              <span className="leading-relaxed">
                 {fa.acceptTerms}{' '}
                 <Link className="text-primary underline" href="/policies">
                   {fa.termsTitle}
                 </Link>
               </span>
-            </label>
-            <label className="flex items-start gap-2 text-sm">
+            </div>
+            <div className="flex items-start gap-2 text-sm">
               <input
                 {...register('privacyAccepted', { required: true })}
                 type="checkbox"
-                className="mt-1"
+                className="mt-1 shrink-0"
               />
-              <span>
+              <span className="leading-relaxed">
                 {fa.acceptPrivacy}{' '}
                 <Link className="text-primary underline" href="/policies">
                   {fa.privacyTitle}
                 </Link>
               </span>
-            </label>
-
-            <div>
-              <label className="flex items-start gap-2 text-sm">
-                <input
-                  {...register('adultConfirmed', {
-                    required: fa.confirmAdult,
-                  })}
-                  type="checkbox"
-                  aria-invalid={Boolean(errors.adultConfirmed)}
-                  aria-describedby={
-                    errors.adultConfirmed
-                      ? 'register-adult-confirmed-error'
-                      : undefined
-                  }
-                  className="mt-1"
-                />
-                <span>
-                  {fa.confirmAdult}{' '}
-                  <Link className="text-primary underline" href="/policies">
-                    {fa.readProjectGuide}
-                  </Link>
-                </span>
-              </label>
-              {errors.adultConfirmed && (
-                <p
-                  id="register-adult-confirmed-error"
-                  className="mt-1 text-xs text-red-700"
-                  role="alert"
-                >
-                  {errors.adultConfirmed.message}
-                </p>
-              )}
+            </div>
+            <div className="flex items-start gap-2 text-sm">
+              <input
+                {...register('adultConfirmed', {
+                  required: fa.confirmAdult,
+                })}
+                type="checkbox"
+                className="mt-1 shrink-0"
+              />
+              <span className="leading-relaxed">
+                {fa.confirmAdult}{' '}
+                <Link className="text-primary underline" href="/policies">
+                  {fa.readProjectGuide}
+                </Link>
+              </span>
             </div>
 
             <div>
@@ -356,40 +256,20 @@ export default function RegisterPage() {
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="register-major"
-                className="mb-1 block text-sm font-medium"
-              >
-                {fa.majorOptional}
-              </label>
-              <input
-                id="register-major"
-                {...register('major', {
-                  validate: (value) =>
-                    !value ||
-                    !containsProhibitedPublicText(value) ||
-                    fa.publicTextBlocked,
-                })}
-                type="text"
-                aria-invalid={Boolean(errors.major)}
-                aria-describedby={
-                  errors.major ? 'register-major-error' : undefined
-                }
-                className="w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary border-border"
-              />
-              {errors.major && (
-                <p
-                  id="register-major-error"
-                  className="mt-1 text-xs text-red-700"
-                  role="alert"
-                >
-                  {errors.major.message}
-                </p>
-              )}
-            </div>
+            <Input
+              label={fa.majorOptional}
+              id="register-major"
+              {...register('major', {
+                validate: (value) =>
+                  !value ||
+                  !containsProhibitedPublicText(value) ||
+                  fa.publicTextBlocked,
+              })}
+              type="text"
+              error={errors.major?.message}
+            />
 
-            <div>
+            <div className="space-y-2">
               <label
                 htmlFor="register-biography"
                 className="mb-1 block text-sm font-medium"
@@ -406,18 +286,10 @@ export default function RegisterPage() {
                     fa.publicTextBlocked,
                 })}
                 rows={3}
-                aria-invalid={Boolean(errors.biography)}
-                aria-describedby={
-                  errors.biography ? 'register-biography-error' : undefined
-                }
-                className="w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary border-border"
+                className="w-full rounded-card border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${errors.biography ? 'border-destructive' : ''}"
               />
               {errors.biography && (
-                <p
-                  id="register-biography-error"
-                  className="mt-1 text-xs text-red-700"
-                  role="alert"
-                >
+                <p className="mt-1 text-xs text-red-700" role="alert">
                   {errors.biography.message}
                 </p>
               )}
@@ -426,7 +298,7 @@ export default function RegisterPage() {
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-lg bg-primary px-4 py-2 text-primary-foreground font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+              className="w-full rounded-card bg-primary px-4 py-3 text-primary-foreground font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {loading ? fa.loading : fa.createAccount}
             </button>
