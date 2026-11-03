@@ -208,4 +208,128 @@ describe('UniversityService', () => {
       'You do not have permission for this action',
     );
   });
+
+  describe('mergeUniversities', () => {
+    const transactionClient = {
+      university: { update: jest.fn() },
+      universityAlias: { updateMany: jest.fn() },
+      user: { updateMany: jest.fn() },
+      ad: { updateMany: jest.fn() },
+      course: { updateMany: jest.fn() },
+      auditLog: { create: jest.fn() },
+    };
+
+    beforeEach(() => {
+      mockPrismaService.$transaction.mockImplementation(
+        async (operation: (client: typeof transactionClient) => Promise<unknown>) =>
+          operation(transactionClient),
+      );
+    });
+
+    it('rejects merging a university into itself', async () => {
+      await expect(
+        service.mergeUniversities('uni-1', 'uni-1', 'admin-1', ['super-admin'], 'reason'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects merge without a reason', async () => {
+      await expect(
+        service.mergeUniversities('uni-1', 'uni-2', 'admin-1', ['super-admin'], '  '),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects when source university does not exist', async () => {
+      mockPrismaService.university.findUnique.mockResolvedValue(null);
+      await expect(
+        service.mergeUniversities('missing', 'uni-2', 'admin-1', ['super-admin'], 'reason'),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('rejects when target university does not exist', async () => {
+      mockPrismaService.university.findUnique
+        .mockResolvedValueOnce({ id: 'uni-1', name: 'Source', isActive: true })
+        .mockResolvedValueOnce(null);
+      await expect(
+        service.mergeUniversities('uni-1', 'missing', 'admin-1', ['super-admin'], 'reason'),
+      ).rejects.toThrow(NotFoundException);
+    });
+
+    it('rejects when target university is inactive', async () => {
+      mockPrismaService.university.findUnique
+        .mockResolvedValueOnce({ id: 'uni-1', name: 'Source', isActive: true })
+        .mockResolvedValueOnce({ id: 'uni-2', name: 'Target', isActive: false });
+      await expect(
+        service.mergeUniversities('uni-1', 'uni-2', 'admin-1', ['super-admin'], 'reason'),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('merges source into target in a transaction', async () => {
+      mockPrismaService.university.findUnique
+        .mockResolvedValueOnce({ id: 'uni-1', name: 'Source University' })
+        .mockResolvedValueOnce({ id: 'uni-2', name: 'Target University', isActive: true });
+      transactionClient.university.update.mockResolvedValue({});
+      transactionClient.universityAlias.updateMany.mockResolvedValue({});
+      transactionClient.user.updateMany.mockResolvedValue({});
+      transactionClient.ad.updateMany.mockResolvedValue({});
+      transactionClient.course.updateMany.mockResolvedValue({});
+      transactionClient.auditLog.create.mockResolvedValue({});
+
+      const result = await service.mergeUniversities(
+        'uni-1',
+        'uni-2',
+        'admin-1',
+        ['super-admin'],
+        'Duplicate entry',
+      );
+
+      expect(result).toMatchObject({
+        sourceId: 'uni-1',
+        targetId: 'uni-2',
+        reason: 'Duplicate entry',
+      });
+      expect(transactionClient.universityAlias.updateMany).toHaveBeenCalledWith({
+        where: { universityId: 'uni-1' },
+        data: { universityId: 'uni-2' },
+      });
+      expect(transactionClient.user.updateMany).toHaveBeenCalledWith({
+        where: { universityId: 'uni-1' },
+        data: { universityId: 'uni-2', university: 'Target University' },
+      });
+      expect(transactionClient.ad.updateMany).toHaveBeenCalledWith({
+        where: { universityId: 'uni-1' },
+        data: { universityId: 'uni-2', university: 'Target University' },
+      });
+      expect(transactionClient.course.updateMany).toHaveBeenCalledWith({
+        where: { universityId: 'uni-1' },
+        data: { universityId: 'uni-2' },
+      });
+      expect(transactionClient.university.update).toHaveBeenCalledWith({
+        where: { id: 'uni-1' },
+        data: {
+          isActive: false,
+          moderationReason: 'Merged into another university',
+        },
+      });
+      expect(transactionClient.auditLog.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          action: 'merge_university',
+          userId: 'admin-1',
+          targetType: 'university',
+          targetId: 'uni-1',
+        }),
+      });
+    });
+
+    it('requires super-admin permission for merge', async () => {
+      await expect(
+        service.mergeUniversities(
+          'uni-1',
+          'uni-2',
+          'user-1',
+          ['moderator'],
+          'reason',
+        ),
+      ).rejects.toThrow('You do not have permission for this action');
+    });
+  });
 });

@@ -57,3 +57,13 @@ export class SuggestUniversityDto {
   @MaxLength(1000)
   reason?: string;
 }
+
+export class MergeUniversityDto {
+  @IsString()
+  @IsUUID()
+  targetId!: string;
+
+  @IsString()
+  @MinLength(1)
+  reason!: string;
+}

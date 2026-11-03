@@ -12,6 +12,7 @@ import UniversityService from './university.service';
 import {
   CreateUniversityDto,
   SuggestUniversityDto,
+  MergeUniversityDto,
 } from './dto/create-university.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
@@ -80,6 +81,22 @@ export default class UniversityController {
       req.user.id,
       body.reason,
       req.user.roles,
+    );
+  }
+
+  @Post(':id/merge')
+  @UseGuards(AuthGuard, AdminGuard)
+  async mergeUniversity(
+    @Param('id') id: string,
+    @Body() dto: MergeUniversityDto,
+    @Request() req: any,
+  ) {
+    return this.universityService.mergeUniversities(
+      id,
+      dto.targetId,
+      req.user.id,
+      req.user.roles,
+      dto.reason,
     );
   }
 }

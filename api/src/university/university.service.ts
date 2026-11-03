@@ -261,4 +261,74 @@ export default class UniversityService {
       return reviewed;
     });
   }
+
+  async mergeUniversities(
+    sourceId: string,
+    targetId: string,
+    adminId: string,
+    roles: readonly string[],
+    reason: string,
+  ) {
+    assertPermission(roles, 'universities:manage');
+
+    if (sourceId === targetId) {
+      throw new BadRequestException('Cannot merge a university into itself');
+    }
+
+    if (typeof reason !== 'string' || !reason.trim()) {
+      throw new BadRequestException('A merge reason is required');
+    }
+
+    const [source, target] = await Promise.all([
+      this.prisma.university.findUnique({ where: { id: sourceId } }),
+      this.prisma.university.findUnique({ where: { id: targetId } }),
+    ]);
+
+    if (!source || !target) {
+      throw new NotFoundException('University not found');
+    }
+
+    if (!target.isActive) {
+      throw new BadRequestException('Target university is not active');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.universityAlias.updateMany({
+        where: { universityId: sourceId },
+        data: { universityId: targetId },
+      });
+
+      await tx.user.updateMany({
+        where: { universityId: sourceId },
+        data: { universityId: targetId, university: target.name },
+      });
+
+      await tx.ad.updateMany({
+        where: { universityId: sourceId },
+        data: { universityId: targetId, university: target.name },
+      });
+
+      await tx.course.updateMany({
+        where: { universityId: sourceId },
+        data: { universityId: targetId },
+      });
+
+      await tx.university.update({
+        where: { id: sourceId },
+        data: { isActive: false, moderationReason: 'Merged into another university' },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          userId: adminId,
+          action: 'merge_university',
+          targetType: 'university',
+          targetId: sourceId,
+          details: `Merged university "${source.name}" into "${target.name}". Reason: ${reason.trim()}`,
+        },
+      });
+
+      return { sourceId, targetId, reason: reason.trim() };
+    });
+  }
 }
