@@ -27,13 +27,37 @@ export default class AdService {
     const ad = await this.prisma.ad.findUnique({
       where: { id: adId },
       include: {
-        user: { select: { id: true, name: true, username: true } },
+        user: {
+          select: {
+            id: true,
+            name: true,
+            username: true,
+            biography: true,
+          },
+        },
+        reviews: {
+          where: { status: 'visible', deletedAt: null },
+          select: { id: true, rating: true, comment: true },
+          orderBy: { createdAt: 'desc' },
+        },
       },
     });
     if (!ad || ad.status === 'deleted') {
       throw new NotFoundException('Ad not found');
     }
-    return ad;
+    const rating =
+      ad.reviews && ad.reviews.length > 0
+        ? ad.reviews.reduce((sum, r) => sum + r.rating, 0) /
+          ad.reviews.length
+        : 0;
+    return {
+      ...ad,
+      user: {
+        ...ad.user,
+        rating: Math.round(rating * 10) / 10,
+        reviewCount: ad.reviews ? ad.reviews.length : 0,
+      },
+    };
   }
 
   async findAll(university?: string, courseTitle?: string) {

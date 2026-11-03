@@ -159,6 +159,7 @@ const fa = {
   avatarHelp: 'فایل JPEG، PNG یا WebP، حداکثر ۲ مگابایت',
   avatarUploadFailed: 'بارگذاری تصویر انجام نشد.',
   tutoringAds: 'آگهی‌های تدریس',
+  tutorSummary: 'خلاصه مدرس',
   dashboard: 'پیشخوان',
   myAds: 'آگهی‌های من',
   requestsSent: 'درخواست‌های ارسال‌شده',

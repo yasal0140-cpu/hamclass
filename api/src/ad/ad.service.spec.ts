@@ -41,11 +41,26 @@ describe('AdService', () => {
 
   describe('findById', () => {
     it('should return an ad when found', async () => {
-      const ad = { id: 'ad_1', userId: 'user_1', title: 'Test Ad' };
+      const ad = {
+        id: 'ad_1',
+        userId: 'user_1',
+        user: { id: 'user_1', name: null, username: 'testuser', biography: null },
+        reviews: [],
+      };
       mockPrismaService.ad.findUnique.mockResolvedValue(ad);
 
       const result = await service.findById('ad_1');
-      expect(result).toEqual(ad);
+      expect(result).toEqual({
+        ...ad,
+        user: {
+          id: 'user_1',
+          name: null,
+          username: 'testuser',
+          biography: null,
+          rating: 0,
+          reviewCount: 0,
+        },
+      });
     });
 
     it('should throw NotFoundException when ad not found', async () => {
