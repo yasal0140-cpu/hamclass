@@ -3,18 +3,18 @@ generator client {
 }
 
 model UniversityAlias {
-  id             String     @id @default(uuid())
+  id             String     @id @default(uuid()) @db.Uuid
   university     University @relation(fields: [universityId], references: [id], onDelete: Cascade)
-  universityId   String
+  universityId   String     @db.Uuid
   name           String
   normalizedName String     @unique
-  createdAt      DateTime   @default(now())
+  createdAt      DateTime   @default(now()) @db.Timestamptz(6)
 
   @@index([universityId])
 }
 
 model UniversitySuggestion {
-  id                   String      @id @default(uuid())
+  id                   String      @id @default(uuid()) @db.Uuid
   name                 String
   normalizedName       String
   city                 String?
@@ -23,13 +23,13 @@ model UniversitySuggestion {
   status               String      @default("pending")
   reviewReason         String?
   submittedBy          User        @relation("UniversitySuggestionSubmitter", fields: [submittedById], references: [id])
-  submittedById        String
+  submittedById        String      @db.Uuid
   reviewedBy           User?       @relation("UniversitySuggestionReviewer", fields: [reviewedById], references: [id])
-  reviewedById         String?
+  reviewedById         String?     @db.Uuid
   approvedUniversity   University? @relation("SuggestionApprovedUniversity", fields: [approvedUniversityId], references: [id])
-  approvedUniversityId String?
-  createdAt            DateTime    @default(now())
-  updatedAt            DateTime    @updatedAt
+  approvedUniversityId String?     @db.Uuid
+  createdAt            DateTime    @default(now()) @db.Timestamptz(6)
+  updatedAt            DateTime    @updatedAt @db.Timestamptz(6)
 
   @@index([normalizedName, status])
   @@index([status, createdAt])
@@ -46,7 +46,7 @@ datasource db {
 // Display conversion: amount / 10 for toman
 
 model User {
-  id            String   @id @default(uuid())
+  id            String   @id @default(uuid()) @db.Uuid
   name          String?
   email         String   @unique
   username      String   @unique
@@ -56,13 +56,14 @@ model User {
   photo         String?  @default("")
   role          String   @default("user") // "user" | "tutor" | "admin"
   emailVerified Boolean  @default(false)
-  adultConfirmedAt DateTime?
+  adultConfirmedAt DateTime? @db.Timestamptz(6)
+  status        String   @default("active")
   passwordHash  String?
-  createdAt     DateTime @default(now())
-  updatedAt     DateTime @updatedAt
+  createdAt     DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime @updatedAt @db.Timestamptz(6)
 
   // Relations
-  universityId          String?
+  universityId          String?                  @db.Uuid
   universityRel         University?            @relation(fields: [universityId], references: [id])
   ads                   Ad[]
   learnerBookings       Booking[]              @relation("Learner")
@@ -79,17 +80,28 @@ model User {
   auditLogs             AuditLog[]
   universitySuggestions UniversitySuggestion[] @relation("UniversitySuggestionSubmitter")
   universityDecisions   UniversitySuggestion[] @relation("UniversitySuggestionReviewer")
+  userRoles             UserRole[]
+  consents              Consent[]
+  paymentAttempts       PaymentAttempt[]      @relation("PaymentAttemptActor")
+  payoutAccounts        PayoutAccount[]
+  payoutRequests        PayoutRequest[]
+  reviewRevisions       ReviewRevision[]      @relation("ReviewRevisionActor")
+  resourceFiles         ResourceFile[]        @relation("ResourceFileUploader")
+  entitlements          Entitlement[]
+  moderationActions    ModerationAction[]    @relation("ModerationActionActor")
+  ledgerTransactions   LedgerTransaction[]   @relation("LedgerTransactionActor")
+  ledgerAccounts       LedgerAccount[]
 }
 
 model University {
-  id        String   @id @default(uuid())
+  id        String   @id @default(uuid()) @db.Uuid
   name      String   @unique
   slug      String   @unique
   city      String?
   country   String   @default("Iran")
   isActive  Boolean  @default(true)
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
   users               User[]
   courses             Course[]
@@ -99,41 +111,41 @@ model University {
 }
 
 model EmailVerification {
-  id        String   @id @default(uuid())
+  id        String   @id @default(uuid()) @db.Uuid
   user      User     @relation(fields: [userId], references: [id])
-  userId    String
+  userId    String   @db.Uuid
   token     String   @unique
-  expiresAt DateTime
+  expiresAt DateTime @db.Timestamptz(6)
   used      Boolean  @default(false)
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
 }
 
 model Course {
-  id           String     @id @default(uuid())
+  id           String     @id @default(uuid()) @db.Uuid
   title        String
   code         String?
   university   University @relation(fields: [universityId], references: [id])
-  universityId String
+  universityId String     @db.Uuid
   isActive     Boolean    @default(true)
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
+  createdAt    DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(6)
 
   @@unique([universityId, title])
 }
 
 model Ad {
-  id            String     @id @default(uuid())
+  id            String     @id @default(uuid()) @db.Uuid
   user          User       @relation(fields: [userId], references: [id])
-  userId        String
+  userId        String     @db.Uuid
   university    String? // Legacy free-text; new ads must use universityId
-  universityId  String // Required: references approved University
+  universityId  String     @db.Uuid // Required: references approved University
   universityRel University @relation(fields: [universityId], references: [id])
   courseTitle   String
   pricePerHour  Int // price in minor units (ials)
   deliveryMode  String // "online" | "in_person" | "both"
   status        String     @default("active") // "active" | "archived" | "disabled"
-  createdAt     DateTime   @default(now())
-  updatedAt     DateTime   @updatedAt
+  createdAt     DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime   @updatedAt @db.Timestamptz(6)
 
   // Relations
   bookings Booking[]
@@ -141,23 +153,23 @@ model Ad {
 }
 
 model Booking {
-  id           String   @id @default(uuid())
+  id           String   @id @default(uuid()) @db.Uuid
   learner      User     @relation("Learner", fields: [learnerId], references: [id])
-  learnerId    String
+  learnerId    String   @db.Uuid
   tutor        User     @relation("Tutor", fields: [tutorId], references: [id])
-  tutorId      String
+  tutorId      String   @db.Uuid
   ad           Ad       @relation(fields: [adId], references: [id])
-  adId         String
+  adId         String   @db.Uuid
   status       String // "pending" | "confirmed" | "completed" | "cancelled" | "disputed"
-  startTime    DateTime
-  endTime      DateTime
+  startTime    DateTime @db.Timestamptz(6)
+  endTime      DateTime @db.Timestamptz(6)
   priceTotal   Int // total in minor units
   commission   Int // 12% tutor-paid commission in minor units
   tutorShare   Int // priceTotal - commission
   refundAmount Int? // refund amount for cancelled bookings
   tutorRelease Int? // tutor release amount for cancelled bookings
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  createdAt    DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(6)
 
   // Relations
   review  Review?  @relation("ReviewBooking")
@@ -165,24 +177,25 @@ model Booking {
 }
 
 model Review {
-  id        String   @id @default(uuid())
+  id        String   @id @default(uuid()) @db.Uuid
   booking   Booking  @relation("ReviewBooking", fields: [bookingId], references: [id])
-  bookingId String
+  bookingId String   @db.Uuid
   ad        Ad?      @relation(fields: [adId], references: [id])
-  adId      String?
+  adId      String?  @db.Uuid
   tutor     User     @relation("ReviewedTutor", fields: [tutorId], references: [id])
-  tutorId   String
+  tutorId   String   @db.Uuid
   rating    Int // 1 to 5
   comment   String?
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  revisions ReviewRevision[]
 
   @@unique(bookingId)
 }
 
 model Resource {
-  id             String          @id @default(uuid())
+  id             String          @id @default(uuid()) @db.Uuid
   seller         User            @relation("ResourceSeller", fields: [sellerId], references: [id])
-  sellerId       String
+  sellerId       String          @db.Uuid
   title          String
   course         String
   type           String // "book" | "notes" | "summary"
@@ -191,15 +204,16 @@ model Resource {
   stock          Int // number of copies available
   description    String?
   isDigital      Boolean         @default(true) // Phase 1: digital only
-  createdAt      DateTime        @default(now())
-  updatedAt      DateTime        @updatedAt
+  createdAt      DateTime        @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime        @updatedAt @db.Timestamptz(6)
   resourceOrders ResourceOrder[]
+  files          ResourceFile[]
 }
 
 model Payment {
-  id          String   @id @default(uuid())
+  id          String   @id @default(uuid()) @db.Uuid
   booking     Booking? @relation(fields: [bookingId], references: [id])
-  bookingId   String?  @unique
+  bookingId   String?  @unique @db.Uuid
   type        String // "class" | "resource"
   amount      Int // amount in minor units
   commission  Int // platform commission in minor units
@@ -208,33 +222,35 @@ model Payment {
   gatewayFee  Int? // gateway fee in minor units
   provider    String // payment provider name
   providerRef String? // gateway reference ID
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @db.Timestamptz(6)
+  attempts    PaymentAttempt[]
+  transactions FinancialTransaction[]
 }
 
 model LedgerEntry {
-  id          String   @id @default(uuid())
+  id          String   @id @default(uuid()) @db.Uuid
   user        User     @relation("LedgerUser", fields: [userId], references: [id])
-  userId      String
+  userId      String   @db.Uuid
   type        String // "commission" | "payout" | "refund" | "gateway_fee"
   amount      Int // amount in minor units (can be negative for refunds)
   description String
-  relatedId   String? // references booking, payment, etc.
+  relatedId   String?  @db.Uuid // references booking, payment, etc.
   relatedType String? // "Booking" | "Payment" | "Refund"
-  createdAt   DateTime @default(now())
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
 
   @@index([userId, createdAt])
 }
 
 model Notification {
-  id        String   @id @default(uuid())
+  id        String   @id @default(uuid()) @db.Uuid
   user      User     @relation("NotificationUser", fields: [userId], references: [id])
-  userId    String
+  userId    String   @db.Uuid
   type      String // "booking" | "payment" | "review" | "system"
   title     String
   message   String
   read      Boolean  @default(false)
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
 }
 
 model Settings {
@@ -243,55 +259,240 @@ model Settings {
 }
 
 model Report {
-  id         String   @id @default(uuid())
+  id         String   @id @default(uuid()) @db.Uuid
   reporter   User     @relation(fields: [reporterId], references: [id])
-  reporterId String
+  reporterId String   @db.Uuid
   targetType String // "ad" | "review" | "user" | "resource"
-  targetId   String
+  targetId   String   @db.Uuid
   reason     String
   status     String   @default("open") // "open" | "resolved" | "dismissed"
-  createdAt  DateTime @default(now())
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
 }
 
 model ResourceOrder {
-  id         String   @id @default(uuid())
+  id         String   @id @default(uuid()) @db.Uuid
   buyer      User     @relation(fields: [buyerId], references: [id])
-  buyerId    String
+  buyerId    String   @db.Uuid
   resource   Resource @relation(fields: [resourceId], references: [id])
-  resourceId String
+  resourceId String   @db.Uuid
   status     String   @default("pending") // "pending" | "completed" | "cancelled"
   price      Int // amount in minor units
-  paymentId  String?  @unique
-  createdAt  DateTime @default(now())
-  updatedAt  DateTime @updatedAt
+  paymentId  String?  @unique @db.Uuid
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(6)
+  entitlements Entitlement[]
 }
 
 model Session {
-  id        String   @id @default(uuid())
+  id        String   @id @default(uuid()) @db.Uuid
   user      User     @relation(fields: [userId], references: [id])
-  userId    String
+  userId    String   @db.Uuid
   token     String   @unique
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  expiresAt DateTime @db.Timestamptz(6)
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
 }
 
 model PasswordReset {
-  id        String   @id @default(uuid())
+  id        String   @id @default(uuid()) @db.Uuid
   user      User     @relation(fields: [userId], references: [id])
-  userId    String
+  userId    String   @db.Uuid
   token     String   @unique
-  expiresAt DateTime
+  expiresAt DateTime @db.Timestamptz(6)
   used      Boolean  @default(false)
-  createdAt DateTime @default(now())
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
 }
 
 model AuditLog {
-  id         String   @id @default(uuid())
+  id         String   @id @default(uuid()) @db.Uuid
   user       User     @relation(fields: [userId], references: [id])
-  userId     String
+  userId     String   @db.Uuid
   action     String
   targetType String?
-  targetId   String?
+  targetId   String?  @db.Uuid
   details    String?
-  createdAt  DateTime @default(now())
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+}
+
+model Role {
+  id        String     @id @default(uuid()) @db.Uuid
+  name      String     @unique
+  createdAt DateTime   @default(now()) @db.Timestamptz(6)
+  users     UserRole[]
+}
+
+model UserRole {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  roleId    String   @db.Uuid
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role     @relation(fields: [roleId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, roleId])
+  @@index([roleId])
+}
+
+model Consent {
+  id          String   @id @default(uuid()) @db.Uuid
+  userId      String   @db.Uuid
+  policy      String
+  version     String
+  acceptedAt  DateTime @default(now()) @db.Timestamptz(6)
+  user        User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, policy, version])
+  @@index([userId, acceptedAt])
+}
+
+model ModerationAction {
+  id             String   @id @default(uuid()) @db.Uuid
+  targetType     String
+  targetId       String   @db.Uuid
+  action         String
+  reason         String?
+  actorId        String   @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  actor          User     @relation("ModerationActionActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([targetType, targetId, createdAt])
+  @@index([actorId, createdAt])
+}
+
+model PaymentAttempt {
+  id             String   @id @default(uuid()) @db.Uuid
+  paymentId      String   @db.Uuid
+  actorId        String?  @db.Uuid
+  idempotencyKey String   @unique
+  providerRef    String?
+  payloadHash    String?
+  status         String   @default("pending")
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime @updatedAt @db.Timestamptz(6)
+  payment        Payment  @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+  actor          User?    @relation("PaymentAttemptActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([paymentId, createdAt])
+  @@index([providerRef])
+}
+
+model FinancialTransaction {
+  id             String   @id @default(uuid()) @db.Uuid
+  paymentId      String?  @db.Uuid
+  type           String
+  amount         Int
+  providerRef    String?
+  payloadHash    String?
+  idempotencyKey String   @unique
+  createdAt      DateTime @default(now()) @db.Timestamptz(6)
+  payment        Payment? @relation(fields: [paymentId], references: [id], onDelete: Restrict)
+
+  @@index([paymentId, createdAt])
+  @@index([providerRef])
+}
+
+model LedgerAccount {
+  id        String          @id @default(uuid()) @db.Uuid
+  code      String          @unique
+  type      String
+  userId    String?         @db.Uuid
+  createdAt DateTime        @default(now()) @db.Timestamptz(6)
+  entries   LedgerPosting[]
+  user      User?           @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@index([userId, type])
+}
+
+model LedgerTransaction {
+  id             String          @id @default(uuid()) @db.Uuid
+  idempotencyKey String          @unique
+  referenceType  String
+  referenceId    String?
+  actorId        String?         @db.Uuid
+  createdAt      DateTime        @default(now()) @db.Timestamptz(6)
+  entries        LedgerPosting[]
+  actor          User?           @relation("LedgerTransactionActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([referenceType, referenceId])
+}
+
+model LedgerPosting {
+  id            String           @id @default(uuid()) @db.Uuid
+  transactionId String           @db.Uuid
+  accountId     String           @db.Uuid
+  debit         Int              @default(0)
+  credit        Int              @default(0)
+  createdAt     DateTime         @default(now()) @db.Timestamptz(6)
+  transaction   LedgerTransaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  account       LedgerAccount    @relation(fields: [accountId], references: [id], onDelete: Restrict)
+
+  @@index([accountId, createdAt])
+  @@index([transactionId])
+}
+
+model PayoutAccount {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  provider  String
+  reference String
+  status    String   @default("active")
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @db.Timestamptz(6)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  requests  PayoutRequest[]
+
+  @@index([userId, status])
+}
+
+model PayoutRequest {
+  id             String        @id @default(uuid()) @db.Uuid
+  userId         String        @db.Uuid
+  payoutAccountId String       @db.Uuid
+  amount         Int
+  status         String        @default("pending")
+  idempotencyKey String        @unique
+  createdAt      DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt      DateTime      @updatedAt @db.Timestamptz(6)
+  user           User          @relation(fields: [userId], references: [id], onDelete: Restrict)
+  payoutAccount  PayoutAccount @relation(fields: [payoutAccountId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status, createdAt])
+}
+
+model ReviewRevision {
+  id        String   @id @default(uuid()) @db.Uuid
+  reviewId  String   @db.Uuid
+  actorId   String?  @db.Uuid
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  review    Review   @relation(fields: [reviewId], references: [id], onDelete: Restrict)
+  actor     User?    @relation("ReviewRevisionActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([reviewId, createdAt])
+}
+
+model ResourceFile {
+  id         String   @id @default(uuid()) @db.Uuid
+  resourceId String   @db.Uuid
+  uploaderId String?  @db.Uuid
+  storageKey String   @unique
+  status     String   @default("pending")
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  resource   Resource @relation(fields: [resourceId], references: [id], onDelete: Restrict)
+  uploader  User?    @relation("ResourceFileUploader", fields: [uploaderId], references: [id], onDelete: SetNull)
+
+  @@index([resourceId, status])
+}
+
+model Entitlement {
+  id             String        @id @default(uuid()) @db.Uuid
+  orderId        String        @db.Uuid
+  buyerId        String        @db.Uuid
+  status         String        @default("active")
+  idempotencyKey String        @unique
+  createdAt      DateTime      @default(now()) @db.Timestamptz(6)
+  order          ResourceOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  buyer          User          @relation(fields: [buyerId], references: [id], onDelete: Restrict)
+
+  @@index([buyerId, status])
 }
