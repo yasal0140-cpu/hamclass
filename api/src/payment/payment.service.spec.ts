@@ -21,8 +21,8 @@ describe('PaymentService fake payment flows', () => {
       findFirst: jest.fn(),
       update: jest.fn(),
     },
-    ledgerEntry: { create: jest.fn() },
   };
+  const ledgerPosting = { post: jest.fn().mockResolvedValue({}) };
   let service: PaymentService;
 
   beforeEach(() => {
@@ -38,8 +38,8 @@ describe('PaymentService fake payment flows', () => {
       Object.assign(payment, data);
       return { ...payment };
     });
-    prisma.ledgerEntry.create.mockResolvedValue({});
-    service = new PaymentService(prisma as any);
+    ledgerPosting.post.mockResolvedValue({});
+    service = new PaymentService(prisma as any, ledgerPosting as any);
   });
 
   it('simulates a successful payment and posts the commission once', async () => {
@@ -51,7 +51,22 @@ describe('PaymentService fake payment flows', () => {
     });
 
     expect(prisma.payment.update).toHaveBeenCalledTimes(1);
-    expect(prisma.ledgerEntry.create).toHaveBeenCalledTimes(1);
+    expect(ledgerPosting.post).toHaveBeenCalledTimes(1);
+    expect(ledgerPosting.post).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyKey: 'payment-confirm:payment-1',
+        entries: expect.arrayContaining([
+          expect.objectContaining({
+            accountCode: 'provider_clearing',
+            debit: 1000,
+          }),
+          expect.objectContaining({
+            accountCode: 'platform_commission',
+            credit: 120,
+          }),
+        ]),
+      }),
+    );
   });
 
   it('simulates successful and duplicate callbacks without duplicate ledger entries', async () => {
@@ -62,7 +77,7 @@ describe('PaymentService fake payment flows', () => {
     });
 
     expect(prisma.payment.update).toHaveBeenCalledTimes(1);
-    expect(prisma.ledgerEntry.create).toHaveBeenCalledTimes(1);
+    expect(ledgerPosting.post).toHaveBeenCalledTimes(1);
   });
 
   it('keeps delayed payments pending until a later success callback', async () => {
@@ -80,7 +95,7 @@ describe('PaymentService fake payment flows', () => {
       service.handleWebhook('fake', 'fake_payment-1', 'success'),
     ).resolves.toMatchObject({ status: 'held' });
 
-    expect(prisma.ledgerEntry.create).toHaveBeenCalledTimes(1);
+    expect(ledgerPosting.post).toHaveBeenCalledTimes(1);
   });
 
   it.each([
@@ -95,7 +110,7 @@ describe('PaymentService fake payment flows', () => {
         status,
       });
 
-      expect(prisma.ledgerEntry.create).not.toHaveBeenCalled();
+      expect(ledgerPosting.post).not.toHaveBeenCalled();
     },
   );
 
@@ -105,7 +120,7 @@ describe('PaymentService fake payment flows', () => {
     ).resolves.toMatchObject({
       status: 'refunded',
     });
-    expect(prisma.ledgerEntry.create).toHaveBeenCalledTimes(2);
+    expect(ledgerPosting.post).toHaveBeenCalledTimes(2);
 
     jest.clearAllMocks();
     Object.assign(payment, { status: 'pending', providerRef: null });
@@ -114,7 +129,7 @@ describe('PaymentService fake payment flows', () => {
     ).resolves.toMatchObject({
       status: 'released',
     });
-    expect(prisma.ledgerEntry.create).toHaveBeenCalledTimes(2);
+    expect(ledgerPosting.post).toHaveBeenCalledTimes(2);
   });
 
   it('does not simulate a non-fake provider or accept an excessive refund', async () => {
@@ -127,5 +142,26 @@ describe('PaymentService fake payment flows', () => {
     await expect(
       service.refundPayment(payment.id, payment.amount + 1),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('omits zero-value split lines for small partial refunds', async () => {
+    Object.assign(payment, { status: 'held' });
+    await service.refundPayment(payment.id, 1);
+
+    expect(ledgerPosting.post).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyKey: 'payment-refund:payment-1',
+        entries: [
+          expect.objectContaining({
+            accountCode: 'platform_commission',
+            debit: 1,
+          }),
+          expect.objectContaining({
+            accountCode: 'provider_clearing',
+            credit: 1,
+          }),
+        ],
+      }),
+    );
   });
 });

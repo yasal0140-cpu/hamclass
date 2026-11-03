@@ -4,6 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { LedgerPostingService } from '../ledger/ledger-posting.service';
 
 export type FakePaymentScenario =
   | 'success'
@@ -16,7 +17,10 @@ export type FakePaymentScenario =
 
 @Injectable()
 export default class PaymentService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private ledgerPosting: LedgerPostingService,
+  ) {}
 
   async createPayment(data: {
     bookingId?: string;
@@ -136,17 +140,53 @@ export default class PaymentService {
       },
     });
 
-    // Create ledger entry for the commission
-    await this.prisma.ledgerEntry.create({
-      data: {
-        userId: payment.booking.tutorId,
-        type: 'commission',
-        amount: -payment.commission,
-        description: `Commission for booking ${payment.bookingId}`,
-        relatedId: payment.id,
-        relatedType: 'Payment',
-      },
+    await this.ledgerPosting.post({
+      idempotencyKey: `payment-confirm:${payment.id}`,
+      referenceType: 'payment-confirm',
+      referenceId: payment.id,
+      entries: [
+        {
+          accountCode: 'provider_clearing',
+          accountType: 'asset',
+          debit: payment.amount,
+          credit: 0,
+        },
+        {
+          accountCode: `tutor_pending:${payment.booking.tutorId}`,
+          accountType: 'liability',
+          userId: payment.booking.tutorId,
+          debit: 0,
+          credit: payment.tutorShare,
+        },
+        {
+          accountCode: 'platform_commission',
+          accountType: 'revenue',
+          debit: 0,
+          credit: payment.commission,
+        },
+      ].filter((entry) => entry.debit > 0 || entry.credit > 0),
     });
+    if (gatewayFee && gatewayFee > 0) {
+      await this.ledgerPosting.post({
+        idempotencyKey: `provider-fee:${payment.id}`,
+        referenceType: 'provider-fee',
+        referenceId: payment.id,
+        entries: [
+          {
+            accountCode: 'provider_costs',
+            accountType: 'expense',
+            debit: gatewayFee,
+            credit: 0,
+          },
+          {
+            accountCode: 'provider_clearing',
+            accountType: 'asset',
+            debit: 0,
+            credit: gatewayFee,
+          },
+        ],
+      });
+    }
 
     return updated;
   }
@@ -183,16 +223,26 @@ export default class PaymentService {
       },
     });
 
-    // Create ledger entry for tutor share release
-    await this.prisma.ledgerEntry.create({
-      data: {
-        userId: payment.booking.tutorId,
-        type: 'payout',
-        amount: payment.tutorShare,
-        description: `Payout for booking ${payment.bookingId}`,
-        relatedId: payment.id,
-        relatedType: 'Payment',
-      },
+    await this.ledgerPosting.post({
+      idempotencyKey: `payment-release:${payment.id}`,
+      referenceType: 'payment-release',
+      referenceId: payment.id,
+      entries: [
+        {
+          accountCode: `tutor_pending:${payment.booking.tutorId}`,
+          accountType: 'liability',
+          userId: payment.booking.tutorId,
+          debit: payment.tutorShare,
+          credit: 0,
+        },
+        {
+          accountCode: `tutor_withdrawable:${payment.booking.tutorId}`,
+          accountType: 'liability',
+          userId: payment.booking.tutorId,
+          debit: 0,
+          credit: payment.tutorShare,
+        },
+      ],
     });
 
     return updated;
@@ -238,16 +288,39 @@ export default class PaymentService {
       },
     });
 
-    // Create ledger entry for refund
-    await this.prisma.ledgerEntry.create({
-      data: {
-        userId: payment.booking.learnerId,
-        type: 'refund',
-        amount: refundAmount,
-        description: `Refund for booking ${payment.bookingId}`,
-        relatedId: payment.id,
-        relatedType: 'Payment',
-      },
+    const tutorRefund = Math.floor(
+      (refundAmount * payment.tutorShare) / payment.amount,
+    );
+    const commissionRefund = refundAmount - tutorRefund;
+    const refundEntries = [];
+    if (tutorRefund > 0) {
+      refundEntries.push({
+        accountCode: `tutor_pending:${payment.booking.tutorId}`,
+        accountType: 'liability',
+        userId: payment.booking.tutorId,
+        debit: tutorRefund,
+        credit: 0,
+      });
+    }
+    if (commissionRefund > 0) {
+      refundEntries.push({
+        accountCode: 'platform_commission',
+        accountType: 'revenue',
+        debit: commissionRefund,
+        credit: 0,
+      });
+    }
+    refundEntries.push({
+      accountCode: 'provider_clearing',
+      accountType: 'asset',
+      debit: 0,
+      credit: refundAmount,
+    });
+    await this.ledgerPosting.post({
+      idempotencyKey: `payment-refund:${payment.id}`,
+      referenceType: 'payment-refund',
+      referenceId: payment.id,
+      entries: refundEntries,
     });
 
     return updated;

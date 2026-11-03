@@ -1,0 +1,149 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+
+export type LedgerLine = {
+  accountCode: string;
+  accountType: string;
+  userId?: string;
+  debit: number;
+  credit: number;
+};
+
+export type LedgerPostingInput = {
+  idempotencyKey: string;
+  referenceType: string;
+  referenceId?: string;
+  actorId?: string;
+  entries: LedgerLine[];
+};
+
+@Injectable()
+export class LedgerPostingService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async post(input: LedgerPostingInput) {
+    this.validate(input);
+    return this.prisma.$transaction(
+      (transaction) => this.postInTransaction(transaction, input),
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  async reverse(
+    original: LedgerPostingInput,
+    idempotencyKey: string,
+    actorId?: string,
+  ) {
+    return this.post({
+      idempotencyKey,
+      referenceType: 'reversal',
+      referenceId: original.referenceId,
+      actorId,
+      entries: original.entries.map((entry) => ({
+        ...entry,
+        debit: entry.credit,
+        credit: entry.debit,
+      })),
+    });
+  }
+
+  async postInTransaction(
+    transaction: Prisma.TransactionClient,
+    input: LedgerPostingInput,
+  ) {
+    this.validate(input);
+    const existing = await transaction.ledgerTransaction.findUnique({
+      where: { idempotencyKey: input.idempotencyKey },
+      include: { entries: true },
+    });
+    if (existing) {
+      return existing;
+    }
+
+    const ledgerTransaction = await transaction.ledgerTransaction.create({
+      data: {
+        idempotencyKey: input.idempotencyKey,
+        referenceType: input.referenceType,
+        referenceId: input.referenceId,
+        actorId: input.actorId,
+      },
+    });
+    const entries = [];
+
+    for (const line of input.entries) {
+      const account = await transaction.ledgerAccount.upsert({
+        where: { code: line.accountCode },
+        update: {},
+        create: {
+          code: line.accountCode,
+          type: line.accountType,
+          userId: line.userId,
+        },
+      });
+      entries.push(
+        await transaction.ledgerPosting.create({
+          data: {
+            transactionId: ledgerTransaction.id,
+            accountId: account.id,
+            debit: line.debit,
+            credit: line.credit,
+          },
+        }),
+      );
+    }
+
+    return { ...ledgerTransaction, entries };
+  }
+
+  async getBalance(accountCode: string) {
+    const account = await this.prisma.ledgerAccount.findUnique({
+      where: { code: accountCode },
+      select: { id: true },
+    });
+    if (!account) {
+      return { accountCode, debits: 0, credits: 0, net: 0 };
+    }
+    const balance = await this.prisma.ledgerPosting.aggregate({
+      where: { accountId: account.id },
+      _sum: { debit: true, credit: true },
+    });
+    const debits = balance._sum.debit ?? 0;
+    const credits = balance._sum.credit ?? 0;
+    return { accountCode, debits, credits, net: debits - credits };
+  }
+
+  private validate(input: LedgerPostingInput) {
+    if (!input.idempotencyKey.trim() || input.entries.length < 2) {
+      throw new BadRequestException(
+        'Ledger postings need an idempotency key and at least two lines',
+      );
+    }
+
+    let debits = 0;
+    let credits = 0;
+    for (const entry of input.entries) {
+      if (
+        !entry.accountCode.trim() ||
+        !entry.accountType.trim() ||
+        !Number.isSafeInteger(entry.debit) ||
+        !Number.isSafeInteger(entry.credit) ||
+        entry.debit < 0 ||
+        entry.credit < 0 ||
+        (entry.debit === 0) === (entry.credit === 0)
+      ) {
+        throw new BadRequestException('Invalid ledger line');
+      }
+      debits += entry.debit;
+      credits += entry.credit;
+    }
+    if (
+      !Number.isSafeInteger(debits) ||
+      !Number.isSafeInteger(credits) ||
+      debits === 0 ||
+      debits !== credits
+    ) {
+      throw new BadRequestException('Ledger transaction must balance');
+    }
+  }
+}
