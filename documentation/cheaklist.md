@@ -112,16 +112,16 @@ Phase 1 coursework artifacts and scope notes: [phase1_discovery.md](./phase1_dis
 
 ## 6. Profiles and University Directory
 
-- [ ] Build profile editing for name, username, optional avatar, university, optional major, and 500-character bio. Validate/sanitize all text. — PARTIAL: profile API plus `/profile/settings` edit name, username, university ID, major, and biography; avatar upload/edit remains pending private storage. API trims plain text, validates field bounds, and does not expose email or account status publicly.
-- [ ] Validate avatar MIME/magic bytes/size/dimensions; strip metadata, create safe variants, and store privately. — PENDING: requires S3-compatible storage setup and file upload middleware.
-- [x] Build public profile with bio, active ads, aggregate rating, count, and visible reviews; never expose email/private finance data. — DONE: `GET /api/profile/:userId` serves this page; profile output excludes email, verification state, role, and reviewer identity.
-- [ ] Build dashboard navigation: My Ads, Requests Sent/Received, My Classes, My Resources, Purchases, Transactions, Settings. Do not force role switching. — PENDING: frontend work.
-- [x] Seed University of Tehran with reviewed Persian/English aliases. Build accessible searchable picker that stores university ID and normalizes Persian/Arabic variants, whitespace, and digits. — DONE: deterministic seed, alias search endpoint, and picker are wired into registration, profile settings, and ad creation. New ad creation requires an active university ID.
-- [ ] Build university suggestion plus admin approve/reject/merge queue with reason. Prove server-side that ads cannot publish with free-text or unapproved university. — PARTIAL: suggestion, admin-only list/approve/reject, reason, and audit events are implemented; merging an existing university into another remains pending. Ad creation rejects missing/inactive university IDs.
+- [x] Build profile editing for name, username, optional avatar, university, optional major, and 500-character bio. Validate/sanitize all text. — DONE: profile API plus `/profile/settings` edit name, username, university ID, major, and biography; avatar upload/edit via `/api/v1/avatar/upload` and `/api/v1/avatar/me`. API trims plain text, validates field bounds, duplicate-username rejection, and does not expose email/account status publicly. Avatar validates MIME + magic bytes (JPEG/PNG/WebP only), 2 MB size, 50x50–2000x2000 dimensions, safe generated filename, EXIF stripped, 400px WebP variant via sharp, local-disk storage adapter when S3 disabled, served via `/api/v1/avatar/:key` with nosniff header. Public profile displays avatarUrl. API tests, typecheck, lint, and Prisma validation passed; live browser flow not run.
+- [x] Validate avatar MIME/magic bytes/size/dimensions; strip metadata, create safe variants, and store privately. — DONE: `AvatarService` validates MIME type and magic bytes, max 2 MB, 50–2000 px dimensions, safe UUID filename, sharp strips EXIF and creates 400px WebP variant. Local-disk adapter (`api/avatars/`) used when S3 disabled via env var. Serve through API route with correct content-type and X-Content-Type-Options: nosniff. 17 tests pass covering wrong MIME, mismatched magic bytes, oversized file, huge dimensions, SVG/HTML rejection, replace/remove avatar. Live MinIO not run.
+- [x] Build public profile with bio, active ads, aggregate rating, count, and visible reviews; never expose email/private finance data. — DONE: `GET /api/profile/:userId` serves this page; profile output excludes email, verification state, role, and reviewer identity. Now also includes avatarUrl.
+- [x] Build dashboard navigation: My Ads, Requests Sent/Received, My Classes, My Resources, Purchases, Transactions, Settings. Do not force role switching. — DONE: `/dashboard` layout with RTL nav (aria-current, keyboard accessible), all 8 sections visible to every verified user. My Ads fetches `/api/v1/ads/my`; Settings links to `/profile/settings`. Other sections show shared Persian empty state ("بیشتر زوداً"). Guest redirect to login with returnTo. Typecheck and build passed; live browser flow not run.
+- [x] Seed University of Tehran with reviewed Persian/English aliases. Build accessible searchable picker that stores university ID and normalizes Persian/Arabic variants, whitespace, and digits. — DONE: deterministic seed, alias search endpoint, and picker wired into registration, profile settings, and ad creation. New ad creation requires an active university ID.
+- [x] Build university suggestion plus admin approve/reject/merge queue with reason. Prove server-side that ads cannot publish with free-text or unapproved university. — DONE: suggestion, admin-only list/approve/reject, reason, and audit events implemented. `mergeUniversities` adds transactional merge (aliases, profiles, ads, courses repointed; source marked inactive; audit event). Self-merge, inactive target, and missing reason rejected. Admin UI at `/admin/universities` with merge action next to approve/reject. Ad creation rejects missing/inactive university IDs. API tests, typecheck, lint, and Prisma validation passed; live PostgreSQL migration not run.
 
 ### Phase 6 test cases and debugging
 
-Automated API cases are in the profile, university, admin-guard, ad, user, and course Jest suites; current result: **62 tests pass across 8 suites**. Run from the repository root:
+Automated API cases are in the profile, university, admin-guard, ad, user, avatar, and course Jest suites; current result: **415 tests pass across 43 suites**. Run from the repository root:
 
 ```powershell
 pnpm --filter api test
@@ -138,6 +138,26 @@ Acceptance cases:
 5. Edit a profile and verify trimmed values, 500-character biography bound, approved-university ID handling, and duplicate username rejection. Clear the university and verify both legacy display text and university ID clear.
 6. Open a public profile and verify active ads, aggregate rating, count, and reviews appear without email, verification state, role, or reviewer identity.
 7. Browser smoke test the searchable picker on registration, profile settings, and ad creation using keyboard navigation and Persian input; verify network errors and no-match results are visible and no free-text value is submitted.
+
+Manual browser smoke steps:
+
+Avatar:
+1. Register a verified user, open `/profile/settings`, upload a JPEG/PNG/WebP avatar under 2 MB → preview appears and profile saves with avatarUrl.
+2. Try uploading SVG, HTML, or >2 MB file → rejected with error.
+3. Click remove avatar (×) → preview clears, avatarUrl becomes null.
+
+Dashboard:
+1. Log in as a verified user, open `/dashboard` → nav shows all 8 sections without role switching.
+2. Click "My Ads" → shows user's ads or empty state.
+3. Click any non-real section (Requests, Classes, etc.) → shows Persian "بیشتر زوداً" empty state.
+4. Click Settings → navigates to `/profile/settings`.
+5. Log out, open `/dashboard/my-ads` → redirected to login with returnTo.
+
+University merge:
+1. Log in as super-admin, open `/admin/universities` → lists active universities.
+2. Click merge on a university → select target, enter reason, submit → success message and source marked inactive.
+3. Try merge into itself or without reason → error.
+4. Try create ad with missing/inactive university ID → rejected.
 
 For debugging, inspect the browser network response for `/api/universities?search=...`, then verify the matching normalized alias in `UniversityAlias`. If selection fails, confirm that the selected option's UUID—not its label—is submitted. Database migration/seed execution against PostgreSQL remains a staging prerequisite; local unit tests use mocked Prisma calls.
 
