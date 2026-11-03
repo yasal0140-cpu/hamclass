@@ -65,15 +65,102 @@ async function main() {
     },
   });
 
-  const adminPassword = await hashPassword('admin123');
-  const tutorPassword = await hashPassword('tutor123');
-  const learnerPassword = await hashPassword('learner123');
+  const physics = await prisma.course.upsert({
+    where: {
+      universityId_title: {
+        universityId: university.id,
+        title: 'Classical Mechanics',
+      },
+    },
+    update: { isActive: true },
+    create: {
+      universityId: university.id,
+      title: 'Classical Mechanics',
+      code: 'PHYS-201',
+    },
+  });
+
+  const english = await prisma.course.upsert({
+    where: {
+      universityId_title: {
+        universityId: university.id,
+        title: 'English Conversation',
+      },
+    },
+    update: { isActive: true },
+    create: {
+      universityId: university.id,
+      title: 'English Conversation',
+      code: 'ENG-101',
+    },
+  });
+
+  const programming = await prisma.course.upsert({
+    where: {
+      universityId_title: {
+        universityId: university.id,
+        title: 'Introduction to Programming',
+      },
+    },
+    update: { isActive: true },
+    create: {
+      universityId: university.id,
+      title: 'Introduction to Programming',
+      code: 'CS-101',
+    },
+  });
+
+  const stats = await prisma.course.upsert({
+    where: {
+      universityId_title: {
+        universityId: university.id,
+        title: 'Statistics and Probability',
+      },
+    },
+    update: { isActive: true },
+    create: {
+      universityId: university.id,
+      title: 'Statistics and Probability',
+      code: 'STAT-301',
+    },
+  });
+
+  const chemistry = await prisma.course.upsert({
+    where: {
+      universityId_title: {
+        universityId: university.id,
+        title: 'Organic Chemistry',
+      },
+    },
+    update: { isActive: true },
+    create: {
+      universityId: university.id,
+      title: 'Organic Chemistry',
+      code: 'CHEM-210',
+    },
+  });
+
+  const linearAlgebra = await prisma.course.upsert({
+    where: {
+      universityId_title: {
+        universityId: university.id,
+        title: 'Linear Algebra',
+      },
+    },
+    update: { isActive: true },
+    create: {
+      universityId: university.id,
+      title: 'Linear Algebra',
+      code: 'MATH-202',
+    },
+  });
+
   const adultConfirmedAt = new Date();
 
   // Seed default university
-  const universityOfTehran = await prisma.user.upsert({
+  const adminUser = await prisma.user.upsert({
     where: { username: 'admin' },
-    update: { adultConfirmedAt },
+    update: { adultConfirmedAt, status: 'active', emailVerified: true },
     create: {
       id: '00000000-0000-4000-8000-000000000001',
       name: 'Admin User',
@@ -82,16 +169,16 @@ async function main() {
       university: 'University of Tehran',
       universityId: university.id,
       role: 'admin',
-      passwordHash: adminPassword,
+      passwordHash: await hashPassword('admin123'),
       emailVerified: true,
       adultConfirmedAt,
     },
   });
 
   // Seed sample tutor
-  const sampleTutor = await prisma.user.upsert({
+  const tutorUser = await prisma.user.upsert({
     where: { username: 'tutor_math' },
-    update: { adultConfirmedAt },
+    update: { adultConfirmedAt, status: 'active', emailVerified: true },
     create: {
       id: '00000000-0000-4000-8000-000000000002',
       name: 'Ali Rezaei',
@@ -102,16 +189,16 @@ async function main() {
       major: 'Mathematics',
       biography: 'PhD candidate in Mathematics at University of Tehran, 3 years of tutoring experience. Specialized in Calculus, Algebra, and Statistics.',
       role: 'tutor',
-      passwordHash: tutorPassword,
+      passwordHash: await hashPassword('tutor123'),
       emailVerified: true,
       adultConfirmedAt,
     },
   });
 
   // Seed sample learner
-  const sampleLearner = await prisma.user.upsert({
+  const learnerUser = await prisma.user.upsert({
     where: { username: 'learner_physics' },
-    update: { adultConfirmedAt },
+    update: { adultConfirmedAt, status: 'active', emailVerified: true },
     create: {
       id: '00000000-0000-4000-8000-000000000003',
       name: 'Sara Khani',
@@ -122,22 +209,215 @@ async function main() {
       major: 'Physics',
       biography: "Master's student in Physics, looking for tutoring help in Classical Mechanics.",
       role: 'learner',
-      passwordHash: learnerPassword,
+      passwordHash: await hashPassword('learner123'),
       emailVerified: true,
       adultConfirmedAt,
     },
   });
 
-  await grantRole(universityOfTehran.id, 'super-admin');
-  await grantRole(sampleTutor.id, 'user');
-  await grantRole(sampleLearner.id, 'user');
+  // Unverified user (not email-verified)
+  const unverifiedUser = await prisma.user.upsert({
+    where: { username: 'unverified_user' },
+    update: { adultConfirmedAt },
+    create: {
+      id: '00000000-0000-4000-8000-000000000004',
+      name: 'Unverified User',
+      email: 'unverified@ut.ac.ir',
+      username: 'unverified_user',
+      university: 'University of Tehran',
+      universityId: university.id,
+      major: 'Computer Science',
+      biography: 'New user who has not verified their email yet.',
+      role: 'user',
+      passwordHash: await hashPassword('unverified123'),
+      emailVerified: false,
+      adultConfirmedAt,
+    },
+  });
+
+  // Suspended user
+  const suspendedUser = await prisma.user.upsert({
+    where: { username: 'suspended_user' },
+    update: { adultConfirmedAt, status: 'suspended', moderationReason: 'Demo suspended account' },
+    create: {
+      id: '00000000-0000-4000-8000-000000000005',
+      name: 'Suspended User',
+      email: 'suspended@ut.ac.ir',
+      username: 'suspended_user',
+      university: 'University of Tehran',
+      universityId: university.id,
+      role: 'user',
+      passwordHash: await hashPassword('suspended123'),
+      emailVerified: true,
+      adultConfirmedAt,
+      status: 'suspended',
+      moderationReason: 'Demo suspended account',
+    },
+  });
+
+  await grantRole(adminUser.id, 'super-admin');
+  await grantRole(tutorUser.id, 'user');
+  await grantRole(learnerUser.id, 'user');
+  await grantRole(unverifiedUser.id, 'user');
+  await grantRole(suspendedUser.id, 'user');
+
+  // Seed 10 tutoring ads owned by the tutor user
+  const ads = [
+    {
+      courseTitle: 'Calculus II Private Tutoring',
+      description: 'One-on-one Calculus II tutoring for University of Tehran students. Covers limits, derivatives, integrals, and series.',
+      topics: 'Calculus, Mathematics, MATH-102',
+      city: 'Tehran',
+      availabilityText: 'Weekends and weekday evenings',
+      level: 'Undergraduate',
+      pricePerHour: 300000, // 30,000 toman
+      deliveryMode: 'in_person',
+      status: 'published',
+    },
+    {
+      courseTitle: 'Classical Mechanics Help',
+      description: 'Newtonian mechanics, Lagrangian, and Hamiltonian dynamics for physics majors.',
+      topics: 'Physics, Mechanics, PHYS-201',
+      city: 'Tehran',
+      availabilityText: 'Flexible, mostly evenings',
+      level: 'Undergraduate',
+      pricePerHour: 250000, // 25,000 toman
+      deliveryMode: 'online',
+      status: 'published',
+    },
+    {
+      courseTitle: 'English Conversation Practice',
+      description: 'Improve your spoken English with a patient tutor. Focus on academic and daily conversation.',
+      topics: 'English, Language, ENG-101',
+      city: null,
+      availabilityText: 'Weekday afternoons',
+      level: 'All levels',
+      pricePerHour: 150000, // 15,000 toman
+      deliveryMode: 'online',
+      status: 'published',
+    },
+    {
+      courseTitle: 'Introduction to Programming',
+      description: 'Learn Python and Java fundamentals. Great for CS-101 students.',
+      topics: 'Programming, Python, Java, CS-101',
+      city: 'Tehran',
+      availabilityText: 'Weekends only',
+      level: 'Beginner',
+      pricePerHour: 280000, // 28,000 toman
+      deliveryMode: 'both',
+      status: 'published',
+    },
+    {
+      courseTitle: 'Statistics and Probability',
+      description: 'Probability distributions, hypothesis testing, and statistical inference for STAT-301.',
+      topics: 'Statistics, Mathematics, STAT-301',
+      city: 'Tehran',
+      availabilityText: 'Thursday and Friday evenings',
+      level: 'Undergraduate',
+      pricePerHour: 260000, // 26,000 toman
+      deliveryMode: 'in_person',
+      status: 'published',
+    },
+    {
+      courseTitle: 'Organic Chemistry Review',
+      description: 'Functional groups, reaction mechanisms, and synthesis for CHEM-210.',
+      topics: 'Chemistry, Organic Chemistry, CHEM-210',
+      city: null,
+      availabilityText: 'Saturday mornings',
+      level: 'Undergraduate',
+      pricePerHour: 270000, // 27,000 toman
+      deliveryMode: 'online',
+      status: 'published',
+    },
+    {
+      courseTitle: 'Linear Algebra Essentials',
+      description: 'Matrix operations, vector spaces, and eigenvalues for MATH-202.',
+      topics: 'Mathematics, Linear Algebra, MATH-202',
+      city: 'Tehran',
+      availabilityText: 'Flexible',
+      level: 'Undergraduate',
+      pricePerHour: 240000, // 24,000 toman
+      deliveryMode: 'both',
+      status: 'published',
+    },
+    {
+      courseTitle: 'Calculus II Exam Prep',
+      description: 'Focused exam preparation for Calculus II final exams. Past papers and problem solving.',
+      topics: 'Calculus, Exam Prep, MATH-102',
+      city: 'Tehran',
+      availabilityText: 'Weekday evenings',
+      level: 'Undergraduate',
+      pricePerHour: 320000, // 32,000 toman
+      deliveryMode: 'in_person',
+      status: 'published',
+    },
+    {
+      courseTitle: 'Paused Ad - Advanced Calculus',
+      description: 'This ad is paused. It will not appear in public listings but can be resumed by the owner.',
+      topics: 'Calculus, Advanced',
+      city: 'Tehran',
+      availabilityText: 'On request',
+      level: 'Advanced',
+      pricePerHour: 350000, // 35,000 toman
+      deliveryMode: 'online',
+      status: 'paused',
+    },
+    {
+      courseTitle: 'Hidden Ad - Discrete Math',
+      description: 'This ad is hidden by an administrator. It is not visible publicly.',
+      topics: 'Mathematics, Discrete Math',
+      city: null,
+      availabilityText: 'N/A',
+      level: 'Undergraduate',
+      pricePerHour: 200000, // 20,000 toman
+      deliveryMode: 'online',
+      status: 'hidden',
+    },
+  ];
+
+  for (const adData of ads) {
+    await prisma.ad.upsert({
+      where: { id: `00000000-0000-4000-8000-000000000${100 + ads.indexOf(adData)}` },
+      update: {
+        courseTitle: adData.courseTitle,
+        description: adData.description,
+        topics: adData.topics,
+        city: adData.city,
+        availabilityText: adData.availabilityText,
+        level: adData.level,
+        pricePerHour: adData.pricePerHour,
+        commissionSnapshot: 12,
+        deliveryMode: adData.deliveryMode,
+        status: adData.status,
+      },
+      create: {
+        id: `00000000-0000-4000-8000-000000000${100 + ads.indexOf(adData)}`,
+        userId: tutorUser.id,
+        universityId: university.id,
+        courseTitle: adData.courseTitle,
+        normalizedCourseTitle: normalizeUniversityName(adData.courseTitle),
+        description: adData.description,
+        topics: adData.topics,
+        city: adData.city,
+        availabilityText: adData.availabilityText,
+        level: adData.level,
+        pricePerHour: adData.pricePerHour,
+        commissionSnapshot: 12,
+        deliveryMode: adData.deliveryMode,
+        status: adData.status,
+      },
+    });
+  }
 
   console.log('✅ Database seeded successfully');
-  console.log(`- Admin: ${universityOfTehran.username}`);
-  console.log(`- Tutor: ${sampleTutor.username}`);
-  console.log(`- Learner: ${sampleLearner.username}`);
+  console.log(`- Admin: ${adminUser.username} (super-admin)`);
+  console.log(`- Tutor: ${tutorUser.username} (user)`);
+  console.log(`- Learner: ${learnerUser.username} (user)`);
+  console.log(`- Unverified: ${unverifiedUser.username} (email not verified)`);
+  console.log(`- Suspended: ${suspendedUser.username} (account suspended)`);
   console.log(`- University: ${university.name} (${university.id})`);
-  console.log(`- Course: ${calculus.title} (${calculus.id})`);
+  console.log(`- Courses: ${[calculus.title, physics.title, english.title, programming.title, stats.title, chemistry.title, linearAlgebra.title].join(', ')}`);
+  console.log(`- Ads: ${ads.length} (${ads.filter(a => a.status === 'published').length} published, ${ads.filter(a => a.status === 'paused').length} paused, ${ads.filter(a => a.status === 'hidden').length} hidden)`);
 }
 
 main()

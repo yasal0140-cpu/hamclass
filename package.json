@@ -15,6 +15,7 @@
     "typecheck": "pnpm --filter shared exec tsc --noEmit -p tsconfig.json && pnpm --filter api exec tsc --noEmit -p tsconfig.json && pnpm --filter web exec tsc --noEmit -p tsconfig.json",
     "migrate": "pnpm db:migrate",
     "seed": "pnpm db:seed",
+    "demo:setup": "pnpm db:migrate && pnpm seed",
     "start": "pnpm start:api",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
