@@ -174,6 +174,37 @@ describe('UserService', () => {
         }),
       });
     });
+
+    it('still registers when email verification delivery fails', async () => {
+      mockPrismaService.user.findFirst.mockResolvedValue(null);
+      (argon2.hash as jest.Mock).mockResolvedValue('$argon2id$hashed_password');
+      mockPrismaService.user.create.mockResolvedValue({
+        id: 'user_1',
+        ...createDto,
+        passwordHash: '$argon2id$hashed_password',
+        role: 'user',
+        emailVerified: false,
+      });
+      mockEmailVerificationService.createVerificationRecord.mockRejectedValue(
+        new Error('SMTP down'),
+      );
+
+      const result = await service.create(createDto);
+
+      expect(result).toEqual({ message: expect.any(String) });
+      expect(mockPrismaService.user.create).toHaveBeenCalled();
+      // Email failure is logged, not thrown; registration still succeeds.
+    });
+
+    it('fails with a clear error when password hashing fails', async () => {
+      mockPrismaService.user.findFirst.mockResolvedValue(null);
+      (argon2.hash as jest.Mock).mockRejectedValue(new Error('argon2 failed'));
+
+      await expect(service.create(createDto)).rejects.toThrow(
+        BadRequestException,
+      );
+      expect(mockPrismaService.user.create).not.toHaveBeenCalled();
+    });
   });
 
   describe('validateUser', () => {

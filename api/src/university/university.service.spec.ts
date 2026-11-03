@@ -69,6 +69,35 @@ describe('UniversityService', () => {
     );
   });
 
+  it('returns all active universities when search is empty', async () => {
+    const results = [{ id: 'uni-1', name: 'University of Tehran' }];
+    mockPrismaService.university.findMany.mockResolvedValue(results);
+
+    await expect(service.listUniversities('')).resolves.toBe(results);
+    expect(mockPrismaService.university.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { isActive: true },
+        take: 50,
+      }),
+    );
+    // Ensure no OR search filter is applied for empty queries.
+    const callArgs = mockPrismaService.university.findMany.mock.calls[0][0];
+    expect(callArgs.where.OR).toBeUndefined();
+  });
+
+  it('returns all active universities when search is undefined', async () => {
+    const results = [{ id: 'uni-1', name: 'University of Tehran' }];
+    mockPrismaService.university.findMany.mockResolvedValue(results);
+
+    await expect(service.listUniversities(undefined)).resolves.toBe(results);
+    expect(mockPrismaService.university.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { isActive: true },
+        take: 50,
+      }),
+    );
+  });
+
   it('returns a university with active courses and aliases', async () => {
     const university = { id: 'uni-1', aliases: [], courses: [] };
     mockPrismaService.university.findUnique.mockResolvedValue(university);

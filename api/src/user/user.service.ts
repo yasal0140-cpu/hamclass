@@ -113,9 +113,18 @@ export default class UserService {
       universityName = university.name;
     }
 
-    const hashedPassword = await this.hashPassword(data.password);
+    let hashedPassword: string;
     try {
-      const user = await this.prisma.$transaction(async (transaction) => {
+      hashedPassword = await this.hashPassword(data.password);
+    } catch {
+      throw new BadRequestException(
+        'Password hashing failed. Please try again.',
+      );
+    }
+
+    let user;
+    try {
+      user = await this.prisma.$transaction(async (transaction) => {
         const created = await transaction.user.create({
           data: {
             id: uuidv4(),
@@ -149,12 +158,6 @@ export default class UserService {
         });
         return created;
       });
-
-      await this.emailVerificationService.createVerificationRecord(
-        user.id,
-        user.email,
-      );
-      return { message: REGISTRATION_MESSAGE };
     } catch (error) {
       if (
         typeof error === 'object' &&
@@ -166,6 +169,20 @@ export default class UserService {
       }
       throw error;
     }
+
+    // Email verification must never break registration. Log the link in dev.
+    try {
+      await this.emailVerificationService.createVerificationRecord(
+        user.id,
+        user.email,
+      );
+    } catch {
+      console.log(
+        `📧 Email verification link for ${user.email}: ${process.env.FRONTEND_URL || 'http://localhost:3000'}/verify-email (delivery failed, logged only)`,
+      );
+    }
+
+    return { message: REGISTRATION_MESSAGE };
   }
 
   async validateUser(password: string, hashedPassword: string) {

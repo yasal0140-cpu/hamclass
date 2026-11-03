@@ -34,7 +34,7 @@ export default function UniversityPicker({
 
   useEffect(() => {
     const controller = new AbortController();
-    const timeout = window.setTimeout(async () => {
+    const fetchUniversities = async () => {
       setLoading(true);
       setError(null);
       try {
@@ -61,12 +61,13 @@ export default function UniversityPicker({
           setLoading(false);
         }
       }
-    }, 200);
-
-    return () => {
-      window.clearTimeout(timeout);
-      controller.abort();
     };
+
+    // Fetch immediately on mount and on every query change so an empty
+    // search returns the first N active universities for the picker to show.
+    fetchUniversities();
+
+    return () => controller.abort();
   }, [query]);
 
   const selectedIsListed = universities.some(

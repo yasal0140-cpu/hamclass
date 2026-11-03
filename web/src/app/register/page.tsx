@@ -73,7 +73,7 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const onSubmit = async (data: RegistrationForm) => {
+      const onSubmit = async (data: RegistrationForm) => {
     setLoading(true);
     setError(null);
     try {
@@ -89,7 +89,18 @@ export default function RegisterPage() {
       });
 
       if (!response.ok) {
-        throw new Error(fa.registrationFailed);
+        let serverMessage = fa.registrationFailed;
+        try {
+          const body = await response.json();
+          if (typeof body.message === 'string') {
+            serverMessage = body.message;
+          } else if (Array.isArray(body.message)) {
+            serverMessage = body.message.join(' ');
+          }
+        } catch {
+          // Ignore JSON parse errors; use generic message.
+        }
+        throw new Error(serverMessage);
       }
 
       router.push('/verify-email?email=' + encodeURIComponent(data.email));
@@ -97,6 +108,8 @@ export default function RegisterPage() {
       setError(
         err instanceof z.ZodError
           ? err.issues[0]?.message || fa.registrationFailed
+          : err instanceof Error
+          ? err.message
           : fa.registrationFailed,
       );
     } finally {
