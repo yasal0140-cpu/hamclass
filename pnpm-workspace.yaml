@@ -6,6 +6,7 @@ allowBuilds:
   '@nestjs/core': true
   '@prisma/client': true
   '@prisma/engines': true
+  argon2@0.45.1: true
   bcrypt: true
   esbuild: true
   msgpackr-extract: true
