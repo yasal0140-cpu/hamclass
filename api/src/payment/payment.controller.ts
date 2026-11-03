@@ -26,6 +26,7 @@ export default class PaymentController {
       commission: body.commission,
       tutorShare: body.tutorShare,
       provider: 'fake',
+      actorId: req.user.id,
     });
   }
 

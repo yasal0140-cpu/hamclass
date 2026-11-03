@@ -47,19 +47,20 @@ export default class ResourceService {
 
   async findById(resourceId: string) {
     return this.prisma.resource.findUnique({
-      where: { id: resourceId },
+      where: { id: resourceId, deletedAt: null },
     });
   }
 
   async findByCourse(course: string) {
     return this.prisma.resource.findMany({
-      where: { course },
+      where: { course, deletedAt: null },
       orderBy: { createdAt: 'desc' },
     });
   }
 
   async findAll() {
     return this.prisma.resource.findMany({
+      where: { deletedAt: null },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -83,8 +84,9 @@ export default class ResourceService {
   }
 
   async delete(resourceId: string) {
-    return this.prisma.resource.delete({
+    return this.prisma.resource.update({
       where: { id: resourceId },
+      data: { deletedAt: new Date(), status: 'archived' },
     });
   }
 }

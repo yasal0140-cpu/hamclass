@@ -4,6 +4,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import AdService from '../ad/ad.service';
 
 const mockPrismaService = {
+  user: {
+    findUnique: jest.fn(),
+  },
   booking: {
     findFirst: jest.fn(),
     create: jest.fn(),
@@ -39,11 +42,20 @@ describe('BookingService', () => {
       userId: 'tutor_1',
       status: 'active',
       pricePerHour: 500000,
+      user: { id: 'tutor_1', name: 'Tutor', username: 'tutor' },
+      courseTitle: 'Calculus',
+      universityId: 'university_1',
+      deliveryMode: 'online',
     };
 
     it('should create a booking with correct commission calculation', async () => {
       mockAdService.findById.mockResolvedValue(ad);
       mockPrismaService.booking.findFirst.mockResolvedValue(null);
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: 'learner_1',
+        name: 'Learner',
+        username: 'learner',
+      });
       mockPrismaService.booking.create.mockResolvedValue({
         id: 'booking_1',
         learnerId: 'learner_1',
@@ -68,6 +80,25 @@ describe('BookingService', () => {
       expect(result.priceTotal).toBe(1000000);
       expect(result.commission).toBe(120000);
       expect(result.tutorShare).toBe(880000);
+      expect(mockPrismaService.booking.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            commissionPolicySnapshot: expect.objectContaining({
+              rateBps: 1200,
+            }),
+            learnerSnapshot: {
+              id: 'learner_1',
+              name: 'Learner',
+              username: 'learner',
+            },
+            tutorSnapshot: {
+              id: 'tutor_1',
+              name: 'Tutor',
+              username: 'tutor',
+            },
+          }),
+        }),
+      );
     });
 
     it('should throw BadRequestException when ad is not found or inactive', async () => {

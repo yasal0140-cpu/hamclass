@@ -94,7 +94,7 @@ Phase 1 coursework artifacts and scope notes: [phase1_discovery.md](./phase1_dis
 ## 4. Data Model, Integrity, and State Machines
 
 - [x] Model users/sessions/roles/status/tokens/consents/audit events; universities/aliases/moderation; profiles; ads; bookings; payment attempts; transactions; ledger; payout accounts/requests; reviews/revisions; reports; resources/files/orders/entitlements. — DONE: added missing Prisma models and an additive migration; Prisma validation, migration SQL generation, API tests, typecheck, and lint passed. Live PostgreSQL migration/seed not run (PostgreSQL unavailable).
-- [ ] Include immutable IDs, UTC timestamps, actor attribution, soft-delete/moderation fields, provider reference/payload hash, and historical pricing/policy/user/ad snapshots.
+- [x] Include immutable IDs, UTC timestamps, actor attribution, soft-delete/moderation fields, provider reference/payload hash, and historical pricing/policy/user/ad snapshots. — DONE: UUID/timezone-native schema, immutable-ID trigger, soft-delete/moderation fields, payment metadata, and booking/order snapshots with existing-row backfill; API tests, typecheck, lint, and Prisma validation passed. PostgreSQL migration/seed not run.
 - [ ] Use append-only double-entry ledger for provider clearing, tutor pending/withdrawable balance, commission, provider costs, refunds, holds, and payouts.
 - [ ] Enforce unique normalized email/username, positive money, rating 1–5, non-negative stock, one review per booking, foreign keys, deletion policy, indexes, and unique idempotency keys.
 - [ ] Use database transactions/locks for stock, booking acceptance/payment, ledger, release, refund, and payout reservation.

@@ -36,6 +36,14 @@ export default class BookingService {
     const priceTotal = ad.pricePerHour * Math.ceil(hours);
     const { commissionRials: commission, tutorShareRials: tutorShare } =
       calculateClassAmounts(priceTotal);
+    const learner = await this.prisma.user.findUnique({
+      where: { id: learnerId },
+      select: { id: true, name: true, username: true },
+    });
+
+    if (!learner) {
+      throw new BadRequestException('Learner not found');
+    }
 
     const booking = await this.prisma.booking.create({
       data: {
@@ -48,6 +56,30 @@ export default class BookingService {
         priceTotal,
         commission,
         tutorShare,
+        commissionPolicySnapshot: {
+          version: 'mvp-12-percent-v1',
+          rateBps: 1200,
+          currency: 'IRR',
+        },
+        learnerSnapshot: learner,
+        tutorSnapshot: {
+          id: ad.user.id,
+          name: ad.user.name,
+          username: ad.user.username,
+        },
+        adSnapshot: {
+          id: ad.id,
+          courseTitle: ad.courseTitle,
+          universityId: ad.universityId,
+          deliveryMode: ad.deliveryMode,
+          pricePerHour: ad.pricePerHour,
+        },
+        priceSnapshot: {
+          currency: 'IRR',
+          amount: priceTotal,
+          commission,
+          tutorShare,
+        },
       },
     });
 

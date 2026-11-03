@@ -26,6 +26,7 @@ export default class PaymentService {
     commission: number;
     tutorShare: number;
     provider: string;
+    actorId?: string;
   }) {
     const payment = await this.prisma.payment.create({
       data: {
@@ -36,6 +37,7 @@ export default class PaymentService {
         tutorShare: data.tutorShare,
         status: 'pending',
         provider: data.provider,
+        createdById: data.actorId,
       },
       include: {
         booking: {

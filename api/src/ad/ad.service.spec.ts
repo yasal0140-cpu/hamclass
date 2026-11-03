@@ -11,7 +11,6 @@ const mockPrismaService = {
     findMany: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
-    delete: jest.fn(),
   },
 };
 
@@ -54,7 +53,7 @@ describe('AdService', () => {
       const result = await service.findAll();
       expect(result).toEqual(ads);
       expect(mockPrismaService.ad.findMany).toHaveBeenCalledWith({
-        where: { status: 'active' },
+        where: { status: 'active', deletedAt: null },
         include: {
           user: { select: { id: true, name: true, university: true } },
         },
@@ -68,6 +67,7 @@ describe('AdService', () => {
       expect(mockPrismaService.ad.findMany).toHaveBeenCalledWith({
         where: {
           status: 'active',
+          deletedAt: null,
           courseTitle: { contains: 'Calculus', mode: 'insensitive' },
           universityRel: {
             is: {
@@ -105,7 +105,7 @@ describe('AdService', () => {
       const result = await service.findByUser('user_1');
       expect(result).toEqual(ads);
       expect(mockPrismaService.ad.findMany).toHaveBeenCalledWith({
-        where: { userId: 'user_1' },
+        where: { userId: 'user_1', deletedAt: null },
         orderBy: { createdAt: 'desc' },
       });
     });
@@ -190,14 +190,15 @@ describe('AdService', () => {
   });
 
   describe('delete', () => {
-    it('should delete an ad owned by the user', async () => {
+    it('should soft-delete an ad owned by the user', async () => {
       const ad = { id: 'ad_1', userId: 'user_1' };
       mockPrismaService.ad.findUnique.mockResolvedValue(ad);
-      mockPrismaService.ad.delete.mockResolvedValue(ad);
+      mockPrismaService.ad.update.mockResolvedValue(ad);
 
       await service.delete('ad_1', 'user_1');
-      expect(mockPrismaService.ad.delete).toHaveBeenCalledWith({
+      expect(mockPrismaService.ad.update).toHaveBeenCalledWith({
         where: { id: 'ad_1' },
+        data: { deletedAt: expect.any(Date), status: 'archived' },
       });
     });
 

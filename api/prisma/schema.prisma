@@ -58,6 +58,8 @@ model User {
   emailVerified Boolean  @default(false)
   adultConfirmedAt DateTime? @db.Timestamptz(6)
   status        String   @default("active")
+  deletedAt     DateTime? @db.Timestamptz(6)
+  moderationReason String?
   passwordHash  String?
   createdAt     DateTime @default(now()) @db.Timestamptz(6)
   updatedAt     DateTime @updatedAt @db.Timestamptz(6)
@@ -91,6 +93,8 @@ model User {
   moderationActions    ModerationAction[]    @relation("ModerationActionActor")
   ledgerTransactions   LedgerTransaction[]   @relation("LedgerTransactionActor")
   ledgerAccounts       LedgerAccount[]
+  paymentsCreated     Payment[]             @relation("PaymentCreator")
+  resourceOrdersCreated ResourceOrder[]      @relation("ResourceOrderCreator")
 }
 
 model University {
@@ -100,6 +104,7 @@ model University {
   city      String?
   country   String   @default("Iran")
   isActive  Boolean  @default(true)
+  moderationReason String?
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @db.Timestamptz(6)
 
@@ -144,6 +149,8 @@ model Ad {
   pricePerHour  Int // price in minor units (ials)
   deliveryMode  String // "online" | "in_person" | "both"
   status        String     @default("active") // "active" | "archived" | "disabled"
+  deletedAt     DateTime?  @db.Timestamptz(6)
+  moderationReason String?
   createdAt     DateTime   @default(now()) @db.Timestamptz(6)
   updatedAt     DateTime   @updatedAt @db.Timestamptz(6)
 
@@ -168,6 +175,11 @@ model Booking {
   tutorShare   Int // priceTotal - commission
   refundAmount Int? // refund amount for cancelled bookings
   tutorRelease Int? // tutor release amount for cancelled bookings
+  commissionPolicySnapshot Json
+  learnerSnapshot Json
+  tutorSnapshot Json
+  adSnapshot Json
+  priceSnapshot Json
   createdAt    DateTime @default(now()) @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @db.Timestamptz(6)
 
@@ -186,6 +198,9 @@ model Review {
   tutorId   String   @db.Uuid
   rating    Int // 1 to 5
   comment   String?
+  status    String   @default("visible")
+  deletedAt DateTime? @db.Timestamptz(6)
+  moderationReason String?
   createdAt DateTime @default(now()) @db.Timestamptz(6)
   revisions ReviewRevision[]
 
@@ -203,6 +218,9 @@ model Resource {
   price          Int // price in minor units
   stock          Int // number of copies available
   description    String?
+  status         String          @default("pending")
+  deletedAt      DateTime?       @db.Timestamptz(6)
+  moderationReason String?
   isDigital      Boolean         @default(true) // Phase 1: digital only
   createdAt      DateTime        @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime        @updatedAt @db.Timestamptz(6)
@@ -222,10 +240,14 @@ model Payment {
   gatewayFee  Int? // gateway fee in minor units
   provider    String // payment provider name
   providerRef String? // gateway reference ID
+  payloadHash String?
+  idempotencyKey String? @unique
+  createdById String? @db.Uuid
   createdAt   DateTime @default(now()) @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @db.Timestamptz(6)
   attempts    PaymentAttempt[]
   transactions FinancialTransaction[]
+  creator     User? @relation("PaymentCreator", fields: [createdById], references: [id], onDelete: SetNull)
 }
 
 model LedgerEntry {
@@ -277,10 +299,17 @@ model ResourceOrder {
   resourceId String   @db.Uuid
   status     String   @default("pending") // "pending" | "completed" | "cancelled"
   price      Int // amount in minor units
+  priceSnapshot Json
+  commissionPolicySnapshot Json
+  buyerSnapshot Json
+  sellerSnapshot Json
+  resourceSnapshot Json
+  createdById String? @db.Uuid
   paymentId  String?  @unique @db.Uuid
   createdAt  DateTime @default(now()) @db.Timestamptz(6)
   updatedAt  DateTime @updatedAt @db.Timestamptz(6)
   entitlements Entitlement[]
+  creator User? @relation("ResourceOrderCreator", fields: [createdById], references: [id], onDelete: SetNull)
 }
 
 model Session {

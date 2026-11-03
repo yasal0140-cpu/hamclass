@@ -19,7 +19,7 @@ export default class AdService {
         user: { select: { id: true, name: true, username: true } },
       },
     });
-    if (!ad) {
+    if (!ad || ad.deletedAt) {
       throw new NotFoundException('Ad not found');
     }
     return ad;
@@ -35,6 +35,7 @@ export default class AdService {
     return this.prisma.ad.findMany({
       where: {
         status: 'active',
+        deletedAt: null,
         ...(courseSearch
           ? {
               courseTitle: {
@@ -78,7 +79,7 @@ export default class AdService {
 
   async findByUser(userId: string) {
     return this.prisma.ad.findMany({
-      where: { userId },
+      where: { userId, deletedAt: null },
       orderBy: { createdAt: 'desc' },
     });
   }
@@ -147,8 +148,9 @@ export default class AdService {
     if (ad.userId !== userId) {
       throw new ForbiddenException('You can only delete your own ads');
     }
-    return this.prisma.ad.delete({
+    return this.prisma.ad.update({
       where: { id: adId },
+      data: { deletedAt: new Date(), status: 'archived' },
     });
   }
 }
