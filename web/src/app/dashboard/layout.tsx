@@ -1,26 +1,38 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import * as React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import fa from '../../locales/fa';
-import { EmptyState, LoadingState } from '../../components/StatusStates';
+import {
+  LayoutDashboard,
+  FileText,
+  Mail,
+  GraduationCap,
+  BookOpen,
+  CreditCard,
+  Film,
+  Settings,
+  ChevronRight,
+} from 'lucide-react';
+import fa from '@/locales/fa';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 
 type NavItem = {
   href: string;
   label: string;
+  icon: React.ReactNode;
   real: boolean;
 };
 
 const navItems: NavItem[] = [
-  { href: '/dashboard/my-ads', label: fa.myAds, real: true },
-  { href: '/dashboard/requests-sent', label: fa.requestsSent, real: false },
-  { href: '/dashboard/requests-received', label: fa.requestsReceived, real: false },
-  { href: '/dashboard/my-classes', label: fa.myClasses, real: false },
-  { href: '/dashboard/my-resources', label: fa.myResources, real: false },
-  { href: '/dashboard/purchases', label: fa.purchases, real: false },
-  { href: '/dashboard/transactions', label: fa.transactions, real: false },
-  { href: '/dashboard/settings', label: fa.settings, real: true },
+  { href: '/dashboard/my-ads', label: fa.myAds, icon: <FileText />, real: true },
+  { href: '/dashboard/requests-sent', label: fa.requestsSent, icon: <Mail />, real: false },
+  { href: '/dashboard/requests-received', label: fa.requestsReceived, icon: <Mail />, real: false },
+  { href: '/dashboard/my-classes', label: fa.myClasses, icon: <GraduationCap />, real: false },
+  { href: '/dashboard/my-resources', label: fa.myResources, icon: <BookOpen />, real: false },
+  { href: '/dashboard/purchases', label: fa.purchases, icon: <CreditCard />, real: false },
+  { href: '/dashboard/transactions', label: fa.transactions, icon: <Film />, real: false },
+  { href: '/dashboard/settings', label: fa.settings, icon: <Settings />, real: true },
 ];
 
 export default function DashboardLayout({
@@ -29,54 +41,61 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    setLoading(false);
-  }, []);
-
-  if (loading) {
-    return (
-      <main className="min-h-screen p-4">
-        <LoadingState title={fa.loading} />
-      </main>
-    );
-  }
 
   return (
-    <main className="min-h-screen bg-background p-4">
-      <nav className="mb-6">
-        <Link href="/" className="text-primary hover:underline mr-6 inline-block">
-          {fa.home}
-        </Link>
-        <Link
-          href="/dashboard/my-ads"
-          className={`text-primary hover:underline ${pathname === '/dashboard/my-ads' ? 'font-bold' : ''} mr-6 inline-block`}
-        >
-          {fa.dashboard}
-        </Link>
-      </nav>
+    <main className="min-h-screen bg-background p-4" id="main-content">
+      <div className="mx-auto max-w-5xl">
+        <header className="mb-8 flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-bold">{fa.dashboard}</h1>
+            <p className="text-muted-foreground text-sm">
+              مدیریت حساب و آگهی‌های شما
+            </p>
+          </div>
+          <Link
+            href="/ad/create"
+            className="rounded-card bg-primary px-4 py-2 text-primary-foreground font-medium hover:bg-primary/90"
+          >
+            {fa.postAd}
+          </Link>
+        </header>
 
-      <aside className="w-full max-w-md mb-6">
-        <nav aria-label={fa.dashboard} className="space-y-1">
-          {navItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              aria-current={pathname === item.href ? 'page' : undefined}
-              className={`block px-4 py-3 rounded-lg border text-sm ${
-                pathname === item.href
-                  ? 'bg-primary text-primary-foreground border-primary'
-                  : 'text-muted-foreground border-transparent hover:bg-muted hover:text-primary'
-              }`}
-            >
-              {item.label}
-            </Link>
-          ))}
-        </nav>
-      </aside>
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          {/* Sidebar */}
+          <aside className="lg:col-span-3">
+            <nav aria-label={fa.dashboard} className="space-y-1">
+              {navItems.map((item) => {
+                const isActive = pathname === item.href;
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`flex items-center gap-3 px-3 py-2.5 rounded-card text-sm transition-colors ${
+                      isActive
+                        ? 'bg-primary text-primary-foreground border-primary'
+                        : 'border-transparent text-muted-foreground hover:bg-accent hover:text-primary'
+                    }`}
+                  >
+                    {item.icon}
+                    {item.label}
+                  </Link>
+                );
+              })}
+            </nav>
+          </aside>
 
-      <div className="mx-auto max-w-3xl">{children}</div>
+          {/* Main content */}
+          <div className="lg:col-span-9">
+            <nav className="flex items-center gap-1 mb-6 text-sm text-muted-foreground">
+              <span>{fa.dashboard}</span>
+              <ChevronRight className="h-3 w-3" />
+              <span>{pathname.split('/').pop() || ''}</span>
+            </nav>
+            {children}
+          </div>
+        </div>
+      </div>
     </main>
   );
 }
