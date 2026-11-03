@@ -13,7 +13,7 @@ This repository contains a small educational tutoring-platform demo.
 - Users self-confirm that they are at least 18 when registering; the confirmation is stored with the account.
 - The project policy page is informational coursework, not legal advice or legally approved policy.
 - Accounts created before age confirmation was added can sign in only to record the confirmation at `POST /api/users/confirm-age`; all other authenticated API routes remain unavailable until then.
-- Verification links expire after 24 hours; resend requests are limited to 3 per normalized email and 10 per IP per 15 minutes in process memory, and development links are logged to the API console.
+- Verification links expire after 24 hours; resend requests are limited to 3 per normalized email and 10 per IP per 15 minutes, and login is limited to 5 attempts per identity and 20 per IP per 15 minutes. These course-project limits use process memory; development verification links are logged to the API console.
 - Newly created demo resource listings start with stock 1 because the current create form has no stock field.
 - Coursework acceptance uses local tests, builds, and code review; the CI workflow is defined but not remotely run, and staging proof, external owner sign-offs, and production runbooks are outside scope.
 - No pilot or external recruitment is planned; any local demo using seeded accounts is a software walkthrough, not research or demand validation.

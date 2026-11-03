@@ -6,6 +6,7 @@ import {
   Param,
   UseGuards,
   Request,
+  UnauthorizedException,
 } from '@nestjs/common';
 import UserService from './user.service';
 import { ConfirmAdultDto, CreateUserDto } from './dto/create-user.dto';
@@ -13,6 +14,7 @@ import { LoginDto } from './dto/login.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { JwtService } from '@nestjs/jwt';
 import { PrismaService } from '../prisma/prisma.service';
+import { getSafeReturnTo } from '../auth/safe-return-to';
 
 @Controller('users')
 export default class UserController {
@@ -45,31 +47,17 @@ export default class UserController {
   }
 
   @Post('login')
-  async login(@Body() dto: LoginDto) {
-    const user = await this.prisma.user.findUnique({
-      where: { email: dto.email },
-    });
-    if (!user) {
-      return { error: 'Invalid credentials' };
-    }
-
-    if (!user.emailVerified) {
-      return {
-        error:
-          'Email not verified. Please check your inbox to verify your account.',
-      };
-    }
-    if (!user.passwordHash) {
-      return { error: 'Invalid credentials' };
-    }
-
-    const isValid = await this.userService.validateUser(
+  async login(
+    @Body() dto: LoginDto,
+    @Request() request: { ip?: string },
+  ) {
+    const user = await this.userService.authenticate(
+      dto.identifier || dto.email || '',
       dto.password,
-      user.passwordHash,
+      request.ip || 'unknown',
     );
-
-    if (!isValid) {
-      return { error: 'Invalid credentials' };
+    if (!user) {
+      throw new UnauthorizedException('Invalid credentials');
     }
 
     const payload = { sub: user.id, email: user.email };
@@ -78,6 +66,10 @@ export default class UserController {
     return {
       user: { id: user.id, email: user.email, username: user.username },
       accessToken,
+      returnTo: getSafeReturnTo(
+        dto.returnTo,
+        process.env.FRONTEND_URL || 'http://localhost:3000',
+      ),
     };
   }
 

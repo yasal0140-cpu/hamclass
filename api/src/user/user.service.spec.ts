@@ -1,4 +1,7 @@
-import { BadRequestException } from '@nestjs/common';
+import {
+  BadRequestException,
+  HttpStatus,
+} from '@nestjs/common';
 import UserService from './user.service';
 import { PrismaService } from '../prisma/prisma.service';
 import EmailVerificationService from '../email-verification/email-verification.service';
@@ -181,6 +184,92 @@ describe('UserService', () => {
         'password123',
         'hashed_password',
       );
+    });
+
+    describe('authenticate', () => {
+      const user = {
+        id: 'user_1',
+        email: 'test@example.com',
+        username: 'testuser',
+        passwordHash: '$2b$legacy-hash',
+        status: 'active',
+        deletedAt: null,
+        emailVerified: true,
+      };
+
+      it('authenticates by identity and rehashes a valid legacy bcrypt password', async () => {
+        mockPrismaService.user.findFirst.mockResolvedValue(user);
+        (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+        (argon2.hash as jest.Mock).mockResolvedValue('$argon2id$new-hash');
+
+        await expect(
+          service.authenticate(' TESTUSER ', 'StrongPassword123!', '192.0.2.10'),
+        ).resolves.toEqual(user);
+
+        expect(mockPrismaService.user.findFirst).toHaveBeenCalledWith({
+          where: {
+            OR: [
+              { email: 'testuser' },
+              { username: 'testuser' },
+            ],
+          },
+        });
+        expect(mockPrismaService.user.update).toHaveBeenCalledWith({
+          where: { id: 'user_1' },
+          data: { passwordHash: '$argon2id$new-hash' },
+        });
+      });
+
+      it('uses the same failed-authentication result for unverified or suspended accounts', async () => {
+        mockPrismaService.user.findFirst.mockResolvedValue({
+          ...user,
+          emailVerified: false,
+        });
+
+        await expect(
+          service.authenticate('test@example.com', 'password', '192.0.2.11'),
+        ).resolves.toBeNull();
+        expect(bcrypt.compare).not.toHaveBeenCalled();
+      });
+
+      it('throttles attempts by normalized identity and IP', async () => {
+        mockPrismaService.user.findFirst.mockResolvedValue(null);
+
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          await expect(
+            service.authenticate('missing@example.com', 'wrong', '192.0.2.12'),
+          ).resolves.toBeNull();
+        }
+
+        await expect(
+          service.authenticate('MISSING@example.com', 'wrong', '192.0.2.12'),
+        ).rejects.toMatchObject({
+          status: HttpStatus.TOO_MANY_REQUESTS,
+          message: 'Too many login attempts',
+        });
+        expect(mockPrismaService.user.findFirst).toHaveBeenCalledTimes(5);
+      });
+
+      it('throttles distinct identities sharing an IP address', async () => {
+        mockPrismaService.user.findFirst.mockResolvedValue(null);
+
+        for (let attempt = 0; attempt < 20; attempt += 1) {
+          await expect(
+            service.authenticate(
+              `missing${attempt}@example.com`,
+              'wrong',
+              '192.0.2.13',
+            ),
+          ).resolves.toBeNull();
+        }
+
+        await expect(
+          service.authenticate('another@example.com', 'wrong', '192.0.2.13'),
+        ).rejects.toMatchObject({
+          status: HttpStatus.TOO_MANY_REQUESTS,
+        });
+        expect(mockPrismaService.user.findFirst).toHaveBeenCalledTimes(20);
+      });
     });
 
     it('should return false when passwords do not match', async () => {

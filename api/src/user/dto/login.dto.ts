@@ -12,9 +12,11 @@ export class LoginDto {
   email?: string;
 
   @IsString()
+  @MaxLength(128)
   password!: string;
 
   @IsOptional()
   @IsString()
+  @MaxLength(2048)
   returnTo?: string;
 }

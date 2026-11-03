@@ -56,6 +56,7 @@ const fa = {
   publicTextBlocked: 'اطلاعات تماس و درخواست پرداخت بیرون از سامانه مجاز نیست.',
   submitError: 'ثبت اطلاعات انجام نشد. دوباره بررسی کنید.',
   email: 'ایمیل',
+  emailOrUsername: 'ایمیل یا نام کاربری',
   password: 'گذرواژه',
   createAccount: 'ساخت حساب',
   username: 'نام کاربری',

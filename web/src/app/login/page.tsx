@@ -9,13 +9,13 @@ import fa from '../../locales/fa';
 import { getSafeReturnTo } from '../../lib/safe-return-to';
 
 type LoginForm = {
-  email: string;
+  identifier: string;
   password: string;
 };
 
 const loginSchema = z.object({
-  email: z.string().email(fa.invalidEmail),
-  password: z.string().min(6, fa.passwordTooShort),
+  identifier: z.string().trim().min(1),
+  password: z.string().min(1),
 });
 
 export default function LoginPage() {
@@ -28,16 +28,24 @@ export default function LoginPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const onSubmit = async (data: { email: string; password: string }) => {
+  const onSubmit = async (data: LoginForm) => {
     setLoading(true);
     setError(null);
     try {
       const validated = loginSchema.parse(data);
+      const requestedReturnTo = getSafeReturnTo(
+        new URLSearchParams(window.location.search).get('returnTo'),
+        window.location.origin,
+      );
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
       const response = await fetch(`${apiUrl}/api/v1/users/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(validated),
+        credentials: 'include',
+        body: JSON.stringify({
+          ...validated,
+          returnTo: requestedReturnTo,
+        }),
       });
 
       const result = await response.json();
@@ -49,11 +57,11 @@ export default function LoginPage() {
       if (result.accessToken) {
         localStorage.setItem('token', result.accessToken);
         localStorage.setItem('user', JSON.stringify(result.user));
-        const returnTo = getSafeReturnTo(
-          new URLSearchParams(window.location.search).get('returnTo'),
-          window.location.origin,
+        router.push(
+          getSafeReturnTo(result.returnTo, window.location.origin) ||
+            requestedReturnTo ||
+            '/search',
         );
-        router.push(returnTo || '/search');
       } else {
         setError(fa.loginFailed);
       }
@@ -93,34 +101,20 @@ export default function LoginPage() {
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             <div>
               <label
-                htmlFor="login-email"
+                htmlFor="login-identifier"
                 className="mb-1 block text-sm font-medium"
               >
-                {fa.email}
+                {fa.emailOrUsername}
               </label>
               <input
-                id="login-email"
-                {...register('email')}
-                type="email"
+                id="login-identifier"
+                {...register('identifier')}
+                type="text"
                 dir="ltr"
-                autoComplete="email"
-                aria-invalid={Boolean(errors.email)}
-                aria-describedby={
-                  errors.email ? 'login-email-error' : undefined
-                }
-                className={`w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary ${
-                  errors.email ? 'border-red-500' : 'border-border'
-                }`}
+                autoComplete="username"
+                aria-invalid={Boolean(errors.identifier)}
+                className="w-full rounded-lg border border-border p-2 focus:ring-2 focus:ring-primary"
               />
-              {errors.email && (
-                <p
-                  id="login-email-error"
-                  role="alert"
-                  className="mt-1 text-xs text-red-700"
-                >
-                  {errors.email.message}
-                </p>
-              )}
             </div>
 
             <div>

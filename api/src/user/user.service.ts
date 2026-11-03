@@ -2,6 +2,8 @@ import {
   Injectable,
   BadRequestException,
   NotFoundException,
+  HttpException,
+  HttpStatus,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { v4 as uuidv4 } from 'uuid';
@@ -15,12 +17,15 @@ import {
   normalizeEmail,
   normalizeUsername,
 } from './identity';
+import { FixedWindowLimiter } from '../auth/fixed-window-limiter';
 
 export const REGISTRATION_MESSAGE =
   'If registration can proceed, check your email for next steps.';
 
 @Injectable()
 export default class UserService {
+  private readonly loginLimiter = new FixedWindowLimiter();
+
   constructor(
     private prisma: PrismaService,
     private emailVerificationService: EmailVerificationService,
@@ -170,13 +175,36 @@ export default class UserService {
     });
   }
 
-  async authenticate(identifier: string, password: string) {
+  async authenticate(
+    identifier: string,
+    password: string,
+    ipAddress = 'unknown',
+  ) {
+    const normalizedEmail = normalizeEmail(identifier);
+    const normalizedUsername = normalizeUsername(identifier);
+    const identityAllowed = this.loginLimiter.consume(
+      `login:identity:${normalizedEmail}:${normalizedUsername}`,
+      5,
+      15 * 60 * 1000,
+    );
+    const ipAllowed = this.loginLimiter.consume(
+      `login:ip:${ipAddress}`,
+      20,
+      15 * 60 * 1000,
+    );
+    if (!identityAllowed || !ipAllowed) {
+      throw new HttpException(
+        'Too many login attempts',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+
     const normalized = normalizeEmail(identifier);
     const user = await this.prisma.user.findFirst({
       where: {
         OR: [
           { email: normalized },
-          { username: normalizeUsername(identifier) },
+          { username: normalizedUsername },
         ],
       },
     });
@@ -185,6 +213,7 @@ export default class UserService {
       !user.passwordHash ||
       user.status !== 'active' ||
       user.deletedAt ||
+      !user.emailVerified ||
       !(await this.validateUser(password, user.passwordHash))
     ) {
       return null;
@@ -196,6 +225,9 @@ export default class UserService {
         data: { passwordHash: await this.hashPassword(password) },
       });
     }
+    this.loginLimiter.clear(
+      `login:identity:${normalizedEmail}:${normalizedUsername}`,
+    );
     return user;
   }
 }
