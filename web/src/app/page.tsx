@@ -1,49 +1,162 @@
 import Link from 'next/link';
-import fa from '../locales/fa';
+import { formatToman } from 'shared';
+import {
+  ArrowRight,
+  CheckCircle2,
+  Lightbulb,
+} from 'lucide-react';
+import fa from '@/locales/fa';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+
+type FeaturedAd = {
+  id: string;
+  courseTitle: string;
+  pricePerHour: number;
+  deliveryMode: string;
+  user: { name: string | null };
+};
+
+const featuredAds: FeaturedAd[] = [
+  {
+    id: '1',
+    courseTitle: 'مرفوعات دیفرانسیل',
+    pricePerHour: 300000,
+    deliveryMode: 'in_person',
+    user: { name: 'علی رضایی' },
+  },
+  {
+    id: '2',
+    courseTitle: 'مکانیک کلاسیک',
+    pricePerHour: 250000,
+    deliveryMode: 'online',
+    user: { name: 'سارا خانی' },
+  },
+  {
+    id: '3',
+    courseTitle: 'مذاکره به زبان انگلیسی',
+    pricePerHour: 150000,
+    deliveryMode: 'online',
+    user: { name: 'میثم curly' },
+  },
+];
 
 export default function Home() {
   return (
-    <main className="min-h-screen bg-background p-4">
-      <div className="mx-auto max-w-3xl">
-        <h1 className="mb-6 text-3xl font-bold">{fa.appName}</h1>
-        <section className="space-y-4">
-          <div>
-            <h2 className="text-xl font-medium">{fa.welcome}</h2>
-            <p className="text-muted-foreground">{fa.homeIntro}</p>
+    <main className="min-h-screen bg-background" id="main-content">
+      {/* Hero */}
+      <section className="container mx-auto px-4 py-12 text-center">
+        <div className="mx-auto max-w-2xl">
+          <span className="inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 text-xs font-medium text-primary mb-4">
+            {fa.featureSearch}
+          </span>
+          <h1 className="mb-6 text-4xl md:text-5xl font-extrabold tracking-tight">
+            یادگیری با همراهی مدرس
+          </h1>
+          <p className="mb-8 text-lg text-muted-foreground max-w-md mx-auto">
+            برای درس خود مدرس مناسب را پیدا کنید.
+          </p>
+          <div className="flex flex-col sm:flex-row gap-3 justify-center">
+            <Button asChild size="lg" className="w-full sm:w-auto">
+              <Link href="/search">{fa.search}</Link>
+            </Button>
+            <Button variant="outline" asChild size="lg" className="w-full sm:w-auto">
+              <Link href="/ad/create">{fa.postAd}</Link>
+            </Button>
           </div>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <Link
-              href="/search"
-              className="rounded-lg bg-primary p-4 text-primary-foreground hover:opacity-90"
-            >
-              <h3 className="mb-1 text-lg font-medium">{fa.search}</h3>
-              <p className="text-sm">{fa.browseTutors}</p>
-            </Link>
-            <Link
-              href="/ad/create"
-              className="rounded-lg bg-secondary p-4 text-secondary-foreground hover:opacity-90"
-            >
-              <h3 className="mb-1 text-lg font-medium">{fa.postAd}</h3>
-              <p className="text-sm">{fa.shareExpertise}</p>
-            </Link>
+        </div>
+      </section>
+
+      {/* How it works */}
+      <section className="container mx-auto px-4 py-12 bg-muted/30">
+        <div className="mx-auto max-w-4xl">
+          <h2 className="mb-10 text-3xl font-bold text-center">{fa.homeIntro}</h2>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {[1, 2, 3].map((step) => (
+              <div
+                key={step}
+                className="flex flex-col items-center gap-4 text-center p-6 rounded-card border border-border bg-background"
+              >
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                  {step === 1 && <CheckCircle2 className="h-6 w-6" />}
+                  {step === 2 && <ArrowRight className="h-6 w-6" />}
+                  {step === 3 && <Lightbulb className="h-6 w-6" />}
+                </div>
+                <h3 className="text-lg font-semibold">{step === 1 ? 'یافتن مدرس' : step === 2 ? 'درخواست کلاس' : 'شروع کلاس'}</h3>
+                <p className="text-sm text-muted-foreground">
+                  {step === 1
+                    ? 'درس مورد نظرتان را پیدا کنید و مدرس را انتخاب کنید.'
+                    : step === 2
+                    ? 'درخواست کلاس را ارسال کنید و زمان را تنظیم کنید.'
+                    : 'پرداخت نمونه و شروع کلاس در نمایش'}
+                </p>
+              </div>
+            ))}
+          </div>
+        </div>
+      </section>
+
+      {/* Featured ads */}
+      <section className="container mx-auto px-4 py-12">
+        <div className="flex flex-col md:flex-row justify-between items-end mb-8 gap-4">
+          <div>
+            <h2 className="text-2xl font-bold">{fa.tutoringAds}</h2>
+            <p className="text-muted-foreground">
+              جدیدترین و محبوب‌ترین آگهی‌های تدریس
+            </p>
           </div>
           <Link
-            href="/profile/settings"
-            className="inline-flex text-sm text-primary hover:underline"
+            href="/search"
+            className="text-sm font-medium text-primary hover:underline"
           >
-            {fa.editProfile}
+            نمایش همه {fa.search}
           </Link>
-          <section className="mt-6 border-t pt-6">
-            <h2 className="text-base font-medium">{fa.features}</h2>
-            <ul className="list-inside list-disc space-y-2 text-sm text-muted-foreground">
-              <li>{fa.featureSearch}</li>
-              <li>{fa.featureRatings}</li>
-              <li>{fa.featureDemoPayment}</li>
-              <li>{fa.featureMaterials}</li>
-            </ul>
-          </section>
-        </section>
-      </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {featuredAds.map((ad) => (
+            <Card key={ad.id} className="p-5 hover:shadow-md transition-shadow">
+              <div className="flex items-center gap-3 mb-4">
+                <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
+                  {(ad.user.name || ' tutor').charAt(0).toUpperCase()}
+                </div>
+                <div className="flex-1">
+                  <h3 className="font-semibold truncate">{ad.user.name}</h3>
+                  <StatusBadge status={ad.deliveryMode} size="sm" />
+                </div>
+              </div>
+              <h4 className="mb-2 text-lg font-medium">{ad.courseTitle}</h4>
+              <div className="mt-auto flex items-center justify-between">
+                <span className="text-xl font-bold">
+                  {formatToman(ad.pricePerHour)} / ساعت
+                </span>
+                <Link
+                  href={`/ad/${ad.id}`}
+                  className="text-primary hover:underline"
+                >
+                  مشاهده
+                  <ArrowRight className="ml-1 h-3 w-3" />
+                </Link>
+              </div>
+            </Card>
+          ))}
+        </div>
+      </section>
+
+      {/* CTA */}
+      <section className="container mx-auto px-4 py-16 rounded-card border border-border bg-primary">
+        <div className="mx-auto max-w-3xl text-center text-primary-foreground">
+          <h2 className="mb-4 text-3xl font-bold">
+            آیا مدرس هستید؟
+          </h2>
+          <p className="mb-8 text-lg">
+            آگهی خود را ثبت کنید و دانش‌آموزان را پیدا کنید.
+          </p>
+          <Button asChild size="lg">
+            <Link href="/ad/create">{fa.postAd}</Link>
+          </Button>
+        </div>
+      </section>
     </main>
   );
 }

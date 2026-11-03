@@ -12,7 +12,8 @@
     "target": "ES2021",
     "baseUrl": ".",
     "paths": {
-      "shared": ["../packages/shared/src/index.ts"]
+      "shared": ["../packages/shared/src/index.ts"],
+      "@/*": ["./src/*"]
     },
     "incremental": true,
     "esModuleInterop": true,

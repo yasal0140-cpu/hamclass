@@ -2,6 +2,8 @@
 @tailwind components;
 @tailwind utilities;
 
+@import '~@fontsource/vazirmatn';
+
 :root {
   --color-background: 0 0% 100%;
   --color-foreground: 222 47% 11%;
@@ -18,16 +20,12 @@
   --color-muted-foreground: 215 18% 32%;
   --color-accent: 210 40% 94%;
   --color-accent-foreground: 222 47% 11%;
-  --radius-card: 0.5rem;
+  --radius-card: 0.75rem;
   --space-page: clamp(1rem, 3vw, 2rem);
   --space-section: 1.5rem;
-  --font-body: Tahoma, system-ui, sans-serif;
+  --font-body: 'Vazirmatn', system-ui, sans-serif;
   --font-size-body: 1rem;
   --line-height-body: 1.7;
-}
-
-* {
-  border-color: hsl(var(--color-border));
 }
 
 body {
@@ -120,3 +118,16 @@ input[autocomplete='username'] {
     transition-duration: 0.01ms !important;
   }
 }
+
+.skeleton {
+  background: linear-gradient(90deg, hsl(var(--color-muted)) 25%, hsl(210 30% 88%) 50%, hsl(var(--color-muted)) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.persian-digit::before { content: none; }

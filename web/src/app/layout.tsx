@@ -1,6 +1,7 @@
 import { ReactNode } from 'react';
 import './globals.css';
-import fa from '../locales/fa';
+import HeaderLayout from '@/components/HeaderLayout';
+import fa from '@/locales/fa';
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
@@ -9,7 +10,9 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <title>{fa.appName}</title>
         <meta name="description" content={fa.searchDescription} />
       </head>
-      <body>{children}</body>
+      <body>
+        <HeaderLayout>{children}</HeaderLayout>
+      </body>
     </html>
   );
 }
