@@ -31,7 +31,20 @@ export default class PaymentService {
     tutorShare: number;
     provider: string;
     actorId?: string;
+    idempotencyKey?: string;
   }) {
+    if (
+      !Number.isSafeInteger(data.amount) ||
+      data.amount <= 0 ||
+      !Number.isSafeInteger(data.commission) ||
+      data.commission < 0 ||
+      !Number.isSafeInteger(data.tutorShare) ||
+      data.tutorShare < 0 ||
+      data.amount !== data.commission + data.tutorShare
+    ) {
+      throw new BadRequestException('Invalid payment amount split');
+    }
+
     const payment = await this.prisma.payment.create({
       data: {
         bookingId: data.bookingId,
@@ -42,6 +55,7 @@ export default class PaymentService {
         status: 'pending',
         provider: data.provider,
         createdById: data.actorId,
+        idempotencyKey: data.idempotencyKey,
       },
       include: {
         booking: {

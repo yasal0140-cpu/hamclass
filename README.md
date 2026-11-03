@@ -8,7 +8,7 @@ This repository contains a small educational tutoring-platform demo.
 - Phase 2 means sections 2 and 2.1, Architecture and Environments and CI/deployment/operations, of `documentation/cheaklist.md`; section 3 onward remains outside this implementation.
 - Phase 3 UX artifacts are course drafts; Persian is the default UI language, English strings are an optional locale, and Jalali date selection maps to UTC instants using Asia/Tehran.
 - This is a local university course project, not a production service; payments are mock-only and no real money, provider credentials, KYC, legal review, or staging deployment are in scope.
-- Section 4 keeps financial/audit/history rows with restrictive foreign keys, cascades only disposable user-role links and university aliases, and soft-deletes users/listings rather than deleting history.
+- Section 4 uses RESTRICT for financial/audit/history links, SET NULL for optional actor links, CASCADE only for user-role links and university aliases, and soft-deletes users/listings rather than deleting history.
 - Users self-confirm that they are at least 18 when registering; the confirmation is stored with the account.
 - The project policy page is informational coursework, not legal advice or legally approved policy.
 - Accounts created before age confirmation was added can sign in only to record the confirmation at `POST /api/users/confirm-age`; all other authenticated API routes remain unavailable until then.

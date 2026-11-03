@@ -27,6 +27,7 @@ export default class PaymentController {
       tutorShare: body.tutorShare,
       provider: 'fake',
       actorId: req.user.id,
+      idempotencyKey: body.idempotencyKey,
     });
   }
 

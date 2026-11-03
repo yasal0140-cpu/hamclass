@@ -42,6 +42,37 @@ describe('PaymentService fake payment flows', () => {
     service = new PaymentService(prisma as any, ledgerPosting as any);
   });
 
+  it('accepts only positive integer payments with a balanced split', async () => {
+    await service.createPayment({
+      bookingId: 'booking-1',
+      type: 'class',
+      amount: 1000,
+      commission: 120,
+      tutorShare: 880,
+      provider: 'fake',
+      actorId: 'learner-1',
+      idempotencyKey: 'checkout:1',
+    });
+
+    expect(prisma.payment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          createdById: 'learner-1',
+          idempotencyKey: 'checkout:1',
+        }),
+      }),
+    );
+    await expect(
+      service.createPayment({
+        type: 'class',
+        amount: 1000,
+        commission: 100,
+        tutorShare: 800,
+        provider: 'fake',
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it('simulates a successful payment and posts the commission once', async () => {
     await expect(
       service.simulatePayment(payment.id, 'success'),
