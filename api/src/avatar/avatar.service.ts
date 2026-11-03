@@ -148,7 +148,6 @@ export default class AvatarService {
         fit: 'cover',
         position: 'centre',
       })
-      .withMetadata(false)
       .toFormat('webp', { quality: 85 })
       .toBuffer();
   }

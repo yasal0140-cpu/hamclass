@@ -2,6 +2,7 @@ import {
   IsString,
   IsOptional,
   IsBoolean,
+  IsUUID,
   MinLength,
   MaxLength,
   Matches,

@@ -9,6 +9,7 @@ import {
   Param,
   Res,
   Delete,
+  UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
@@ -18,7 +19,11 @@ import AvatarService from './avatar.service';
 const upload = {
   storage: memoryStorage(),
   limits: { fileSize: 2 * 1024 * 1024 },
-  fileFilter: (req: any, file: Express.Multer.File, cb: (err: Error | null, accept?: boolean) => void) => {
+  fileFilter: (
+    req: any,
+    file: Express.Multer.File,
+    cb: (error: Error | null, acceptFile: boolean) => void,
+  ) => {
     if (!file.mimetype || !['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
       return cb(new BadRequestException('Only JPEG, PNG, and WebP images are allowed'), false);
     }
