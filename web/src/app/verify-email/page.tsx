@@ -3,7 +3,10 @@
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import fa from '../../locales/fa';
+import { CheckCircle2, AlertCircle, Mail, ArrowRight } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import fa from '@/locales/fa';
 
 export default function VerifyEmailPage() {
   const router = useRouter();
@@ -36,7 +39,6 @@ export default function VerifyEmailPage() {
           setStatus('success');
           setMessage(fa.emailVerified);
         } else {
-          const result = await response.json();
           setStatus('error');
           setMessage(fa.verifyFailed);
         }
@@ -50,72 +52,83 @@ export default function VerifyEmailPage() {
   }, [token]);
 
   return (
-    <main className="min-h-screen bg-background p-4">
-      <div className="max-w-md mx-auto flex flex-col items-center justify-center">
-        <nav className="w-full mb-8">
+    <main className="min-h-screen bg-background p-4" id="main-content">
+      <div className="max-w-md mx-auto">
+        <nav className="mb-8">
           <Link href="/" className="text-muted-foreground hover:text-primary">
             {fa.backHome}
           </Link>
         </nav>
 
-        <div className="text-center">
-          {status === 'verifying' && (
-            <div className="space-y-4">
-              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
-              <p role="status" className="text-muted-foreground">
-                {fa.verifyingEmail}
-              </p>
-            </div>
-          )}
-
-          {status === 'success' && (
-            <div className="space-y-4">
-              <div className="w-12 h-12 rounded-full bg-green-100 flex items-center justify-center mx-auto mb-4">
-                <span className="text-green-600 font-bold text-2xl">✓</span>
+        <section className="space-y-6 text-center">
+          <div className="flex h-16 w-16 items-center justify-center rounded-full mx-auto mb-4">
+            {status === 'success' ? (
+              <div className="h-16 w-16 items-center justify-center rounded-full bg-green-100">
+                <CheckCircle2 className="h-8 w-8 text-green-600" />
               </div>
-              <h1 className="text-2xl font-bold text-green-600">
-                {fa.emailVerified}
-              </h1>
-              <p className="text-muted-foreground">{message}</p>
-              <Link
-                href="/login"
-                className="mt-6 inline-block rounded-lg bg-primary px-4 py-2 text-primary-foreground font-medium hover:opacity-90"
-              >
-                {fa.signIn}
-              </Link>
-            </div>
-          )}
-
-          {status === 'error' && (
-            <div className="space-y-4">
-              <div className="w-12 h-12 rounded-full bg-red-100 flex items-center justify-center mx-auto mb-4">
-                <span className="text-red-600 font-bold text-2xl">✕</span>
+            ) : status === 'error' ? (
+              <div className="h-16 w-16 items-center justify-center rounded-full bg-red-100">
+                <AlertCircle className="h-8 w-8 text-red-600" />
               </div>
-              <h1 className="text-2xl font-bold text-red-600">
-                {fa.verifyFailed}
-              </h1>
-              <p className="text-muted-foreground">{message}</p>
-              {email && (
-                <p className="text-sm text-muted-foreground mt-2">
-                  {fa.loginFailed}
+            ) : (
+              <div className="h-16 w-16 items-center justify-center rounded-full bg-primary/10 animate-pulse">
+                <Mail className="h-8 w-8 text-primary" />
+              </div>
+            )}
+          </div>
+
+          <div className="space-y-4">
+            {status === 'verifying' && (
+              <div className="flex flex-col items-center gap-2">
+                <div className="h-4 w-4 rounded-full border-2 border-primary border-t-transparent animate-spin" />
+                <p className="text-sm text-muted-foreground">
+                  {fa.verifyingEmail}
                 </p>
-              )}
-              <Link
-                href="/login"
-                className="mt-4 inline-block rounded-lg bg-primary px-4 py-2 text-primary-foreground font-medium hover:opacity-90"
-              >
-                {fa.signIn}
-              </Link>
-            </div>
-          )}
+              </div>
+            )}
+            {status === 'success' && (
+              <>
+                <h1 className="text-2xl font-bold text-green-600">
+                  {fa.emailVerified}
+                </h1>
+                <p className="text-muted-foreground">{message}</p>
+              </>
+            )}
+            {status === 'error' && (
+              <>
+                <h1 className="text-2xl font-bold text-red-600">
+                  {fa.verifyFailed}
+                </h1>
+                <p className="text-muted-foreground">{message}</p>
+                {email && (
+                  <p className="text-sm text-muted-foreground mt-2">
+                    {fa.loginFailed}
+                  </p>
+                )}
+              </>
+            )}
+            {status === 'idle' && (
+              <>
+                <h1 className="text-2xl font-bold">{fa.verifyEmail}</h1>
+                <p className="text-muted-foreground">{fa.verifyingEmail}</p>
+              </>
+            )}
+          </div>
 
-          {status === 'idle' && (
-            <div className="space-y-4">
-              <h1 className="text-2xl font-bold">{fa.verifyEmail}</h1>
-              <p className="text-muted-foreground">{fa.verifyingEmail}</p>
-            </div>
-          )}
-        </div>
+          <div className="space-y-3">
+            <Button
+              asChild
+              className="w-full"
+            >
+              <Link href="/login">{fa.signIn}</Link>
+            </Button>
+            <Button variant="outline" asChild className="w-full">
+              <Link href="/" className="flex items-center justify-center gap-2">
+                {fa.backHome} <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </div>
+        </section>
       </div>
     </main>
   );

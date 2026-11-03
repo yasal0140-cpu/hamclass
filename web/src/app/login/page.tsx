@@ -5,8 +5,12 @@ import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useRouter, useSearchParams } from 'next/navigation';
-import fa from '../../locales/fa';
-import { getSafeReturnTo } from '../../lib/safe-return-to';
+import { Mail, Lock, AlertTriangle, ChevronRight } from 'lucide-react';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+import { getSafeReturnTo } from '@/lib/safe-return-to';
+import fa from '@/locales/fa';
 
 type LoginForm = {
   identifier: string;
@@ -68,6 +72,8 @@ export default function LoginPage() {
       setError(
         err instanceof z.ZodError
           ? err.issues[0]?.message || fa.loginFailed
+          : err instanceof Error
+          ? err.message
           : fa.loginFailed,
       );
     } finally {
@@ -76,7 +82,7 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="min-h-screen bg-background p-4">
+    <main className="min-h-screen bg-background p-4" id="main-content">
       <div className="max-w-md mx-auto">
         <nav className="mb-8">
           <Link href="/" className="text-muted-foreground hover:text-primary">
@@ -85,80 +91,58 @@ export default function LoginPage() {
         </nav>
 
         <section className="space-y-6">
-          <h1 className="text-3xl font-bold text-center">{fa.signIn}</h1>
-          <p className="text-center text-muted-foreground">{fa.signInIntro}</p>
+          <div className="text-center">
+            <div className="flex h-14 w-14 items-center justify-center rounded-full bg-primary/10 mx-auto mb-4">
+              <Lock className="h-7 w-7 text-primary" />
+            </div>
+            <h1 className="text-3xl font-bold text-center">{fa.signIn}</h1>
+            <p className="text-center text-muted-foreground">{fa.signInIntro}</p>
+          </div>
+
           {searchParams.get('passwordUpdated') === 'true' && (
-            <p role="status" className="rounded border p-3">
-              {fa.passwordUpdated}
-            </p>
+            <Card className="p-4 border-green-200 bg-green-50">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="h-5 w-5 text-green-600 shrink-0 mt-0.5" />
+                <p className="text-sm text-green-900">{fa.passwordUpdated}</p>
+              </div>
+            </Card>
           )}
 
           {error && (
-            <div
-              role="alert"
-              className="mb-4 rounded border-s-4 border-red-700 bg-red-50 p-3 text-red-900"
-            >
-              {error}
-            </div>
+            <Card className="p-4 border-red-200 bg-red-50">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
+                <p className="text-sm text-red-900" role="alert">
+                  {error}
+                </p>
+              </div>
+            </Card>
           )}
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <div>
-              <label
-                htmlFor="login-identifier"
-                className="mb-1 block text-sm font-medium"
-              >
-                {fa.emailOrUsername}
-              </label>
-              <input
-                id="login-identifier"
-                {...register('identifier')}
-                type="text"
-                dir="ltr"
-                autoComplete="username"
-                aria-invalid={Boolean(errors.identifier)}
-                className="w-full rounded-lg border border-border p-2 focus:ring-2 focus:ring-primary"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="login-password"
-                className="mb-1 block text-sm font-medium"
-              >
-                {fa.password}
-              </label>
-              <input
-                id="login-password"
-                {...register('password')}
-                type="password"
-                dir="ltr"
-                autoComplete="current-password"
-                aria-invalid={Boolean(errors.password)}
-                aria-describedby={
-                  errors.password ? 'login-password-error' : undefined
-                }
-                className={`w-full rounded-lg border p-2 focus:ring-2 focus:ring-primary ${
-                  errors.password ? 'border-red-500' : 'border-border'
-                }`}
-              />
-              {errors.password && (
-                <p
-                  id="login-password-error"
-                  role="alert"
-                  className="mt-1 text-xs text-red-700"
-                >
-                  {errors.password.message}
-                </p>
-              )}
-            </div>
-
+            <Input
+              label={fa.emailOrUsername}
+              id="login-identifier"
+              {...register('identifier')}
+              type="text"
+              leftIcon={<Mail className="h-4 w-4 text-muted-foreground" />}
+              error={errors.identifier?.message}
+            />
+            <Input
+              label={fa.password}
+              id="login-password"
+              {...register('password')}
+              type="password"
+              leftIcon={<Lock className="h-4 w-4 text-muted-foreground" />}
+              error={errors.password?.message}
+            />
             <button
               type="submit"
               disabled={loading}
-              className="w-full rounded-lg bg-primary px-4 py-2 text-primary-foreground font-medium hover:opacity-90 transition-opacity disabled:opacity-50"
+              className="w-full rounded-card bg-primary px-4 py-3 text-primary-foreground font-medium hover:bg-primary/90 transition-colors disabled:opacity-50"
             >
               {loading ? fa.loading : fa.signIn}
+              <ChevronRight className="ml-2 h-4 w-4" />
             </button>
           </form>
 
