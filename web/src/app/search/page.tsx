@@ -4,13 +4,19 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { formatToman } from 'shared';
-import { DirectionalIcon } from '../../components/AccessibilityPrimitives';
+import { DirectionalIcon } from '@/components/AccessibilityPrimitives';
 import {
   EmptyState,
   ErrorState,
   LoadingState,
-} from '../../components/StatusStates';
-import fa from '../../locales/fa';
+} from '@/components/StatusStates';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+import { Select } from '@/components/ui/Select';
+import { Skeleton } from '@/components/ui/Skeleton';
+import { StatusBadge } from '@/components/ui/StatusBadge';
+import fa from '@/locales/fa';
 
 type SearchForm = { university: string; course: string };
 type AdResult = {
@@ -48,7 +54,7 @@ export default function SearchPage() {
   };
 
   return (
-    <main className="min-h-screen bg-background p-4">
+    <main className="min-h-screen bg-background p-4" id="main-content">
       <div className="mx-auto max-w-4xl">
         <nav className="mb-6">
           <Link
@@ -61,90 +67,85 @@ export default function SearchPage() {
         </nav>
         <section className="mb-8">
           <h1 className="mb-4 text-2xl font-bold">{fa.search}</h1>
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-3">
-            <div>
-              <label
-                htmlFor="search-university"
-                className="mb-1 block text-sm font-medium"
-              >
-                {fa.university}
-              </label>
-              <select
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label={fa.university}
                 id="search-university"
                 {...register('university')}
-                required
-                className="w-full rounded-lg border border-border p-2"
-              >
-                <option value="">{fa.selectUniversity}</option>
-                {fa.universityOptions.map(([value, label]) => (
-                  <option value={value} key={value}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label
-                htmlFor="search-course"
-                className="mb-1 block text-sm font-medium"
-              >
-                {fa.course}
-              </label>
-              <input
+                helper={fa.universitySearch}
+              />
+              <Input
+                label={fa.course}
                 id="search-course"
                 {...register('course')}
-                type="text"
-                required
-                minLength={1}
                 placeholder={fa.coursePlaceholder}
-                className="w-full rounded-lg border border-border p-2"
               />
             </div>
-            <button
+            <Button
               type="submit"
               disabled={loading}
-              className="w-full rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground disabled:opacity-60"
+              className="w-full"
             >
               {loading ? fa.searching : fa.searchButton}
-            </button>
+            </Button>
           </form>
         </section>
 
-        {loading && <LoadingState />}
+        {loading && (
+          <div className="space-y-4">
+            {[1, 2, 3].map((i) => (
+              <div key={i} className="flex gap-4">
+                <Skeleton className="w-48 h-10" />
+                <Skeleton className="flex-1 h-10" />
+              </div>
+            ))}
+          </div>
+        )}
         {error && <ErrorState title={error} />}
         {searched && !loading && !error && results.length === 0 && (
-          <EmptyState />
+          <EmptyState title={fa.noResults} description={fa.searchError} />
         )}
         {results.length > 0 && (
-          <section
-            aria-labelledby="search-results-heading"
-            className="space-y-4"
-          >
+          <section aria-labelledby="search-results-heading" className="space-y-4">
             <h2 id="search-results-heading" className="text-xl font-medium">
-              {fa.results}
+              {fa.results} ({results.length})
             </h2>
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
               {results.map((ad) => (
-                <article key={ad.id} className="rounded-lg border p-4">
-                  <h3
-                    className="truncate-inline max-w-full text-lg font-medium"
-                    title={ad.courseTitle}
-                  >
+                <Card key={ad.id} className="p-5 hover:shadow-md transition-shadow">
+                  <div className="flex items-center gap-3 mb-4">
+                    <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
+                      {(ad.user.name || 'آموزشگار').charAt(0).toUpperCase()}
+                    </div>
+                    <div className="flex-1">
+                      <h3 className="font-semibold truncate">
+                        {ad.user.name}
+                      </h3>
+                      <StatusBadge
+                        status={ad.deliveryMode}
+                        size="sm"
+                      />
+                    </div>
+                  </div>
+                  <h4 className="mb-2 text-lg font-medium line-clamp-2">
                     {ad.courseTitle}
-                  </h3>
-                  <p className="text-sm text-muted-foreground">
-                    {ad.user.name} — {ad.user.university}
+                  </h4>
+                  <p className="text-sm text-muted-foreground mb-4">
+                    {ad.user.university || fa.university}
                   </p>
-                  <p className="mt-2 text-xl font-bold">
-                    {formatToman(ad.pricePerHour)}
-                  </p>
-                  <Link
-                    href={`/ad/${encodeURIComponent(ad.id)}`}
-                    className="mt-3 inline-flex rounded text-primary underline"
-                  >
-                    {fa.requestClass}
-                  </Link>
-                </article>
+                  <div className="mt-auto flex items-center justify-between">
+                    <span className="text-xl font-bold text-primary">
+                      {formatToman(ad.pricePerHour)} / ساعت
+                    </span>
+                    <Link
+                      href={`/ad/${encodeURIComponent(ad.id)}`}
+                      className="text-primary hover:underline"
+                    >
+                      {fa.requestClass}
+                    </Link>
+                  </div>
+                </Card>
               ))}
             </div>
           </section>
