@@ -18,6 +18,7 @@ import { RedisModule } from './redis/redis.module';
 import { HealthModule } from './health/health.module';
 import { RequestLoggingMiddleware } from './logging/request-logging.middleware';
 import { PayoutModule } from './payout/payout.module';
+import { OriginValidationMiddleware } from './auth/origin-validation.middleware';
 
 @Module({
   imports: [
@@ -43,6 +44,8 @@ import { PayoutModule } from './payout/payout.module';
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {
-    consumer.apply(RequestLoggingMiddleware).forRoutes('*');
+    consumer
+      .apply(RequestLoggingMiddleware, OriginValidationMiddleware)
+      .forRoutes('*');
   }
 }

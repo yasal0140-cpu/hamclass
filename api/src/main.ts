@@ -27,7 +27,7 @@ async function bootstrap() {
     .setDescription('Course-project API contract. Payments are simulated.')
     .setVersion('1.0')
     .addServer('/api/v1')
-    .addBearerAuth()
+    .addCookieAuth('session')
     .build();
   const openApiDocument = SwaggerModule.createDocument(app, openApiConfig, {
     ignoreGlobalPrefix: true,

@@ -1,14 +1,20 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
 import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
+import { createHash } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { getRequiredJwtSecret } from '../config/jwt-secret';
+import { readSessionCookie } from './session-cookie';
+
+function extractSessionToken(request: { headers?: { cookie?: string } }) {
+  return readSessionCookie(request);
+}
 
 @Injectable()
 export default class JwtStrategy extends PassportStrategy(Strategy) {
   constructor(private readonly prisma: PrismaService) {
     super({
-      jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
+      jwtFromRequest: ExtractJwt.fromExtractors([extractSessionToken]),
       ignoreExpiration: false,
       secretOrKey: getRequiredJwtSecret(process.env.JWT_SECRET),
       passReqToCallback: true,
@@ -16,19 +22,37 @@ export default class JwtStrategy extends PassportStrategy(Strategy) {
   }
 
   async validate(
-    request: { path: string },
-    payload: { sub: string; email: string },
+    request: { path: string; headers?: { cookie?: string } },
+    payload: { sub: string; sid?: string },
   ) {
-    const user = await this.prisma.user.findUnique({
-      where: { id: payload.sub },
-    });
-
-    if (!user) {
-      throw new UnauthorizedException('User not found');
+    const token = extractSessionToken(request);
+    if (!token || !payload.sid) {
+      throw new UnauthorizedException('Session is invalid');
     }
 
+    const now = new Date();
+    const session = await this.prisma.session.findUnique({
+      where: { id: payload.sid },
+      include: { user: true },
+    });
+    if (
+      !session ||
+      session.userId !== payload.sub ||
+      session.revokedAt ||
+      session.expiresAt <= now ||
+      session.absoluteExpiresAt <= now ||
+      session.tokenHash !==
+        createHash('sha256').update(token).digest('hex')
+    ) {
+      throw new UnauthorizedException('Session is invalid');
+    }
+
+    const user = session.user;
     if (!user.emailVerified) {
       throw new UnauthorizedException('Email not verified');
+    }
+    if (user.status !== 'active' || user.deletedAt) {
+      throw new UnauthorizedException('Account is not active');
     }
 
     if (
@@ -38,7 +62,26 @@ export default class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Age confirmation required');
     }
 
+    const refreshed = await this.prisma.session.updateMany({
+      where: {
+        id: session.id,
+        revokedAt: null,
+        expiresAt: { gt: now },
+        absoluteExpiresAt: { gt: now },
+        tokenHash: session.tokenHash,
+      },
+      data: {
+        lastActivityAt: now,
+        expiresAt: new Date(
+          Math.min(now.getTime() + 30 * 60 * 1000, session.absoluteExpiresAt.getTime()),
+        ),
+      },
+    });
+    if (refreshed.count !== 1) {
+      throw new UnauthorizedException('Session is no longer active');
+    }
+
     const { passwordHash, ...result } = user;
-    return result;
+    return { ...result, sessionId: session.id };
   }
 }

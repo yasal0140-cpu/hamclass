@@ -28,21 +28,19 @@ export default function BookingDetailsPage({
   const [error, setError] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (!token) {
-      window.location.assign(
-        `/login?returnTo=${encodeURIComponent(`/booking/${params.id}`)}`,
-      );
-      return;
-    }
-
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
     const controller = new AbortController();
     fetch(`${apiUrl}/api/v1/bookings/${encodeURIComponent(params.id)}`, {
-      headers: { Authorization: `Bearer ${token}` },
+      credentials: 'include',
       signal: controller.signal,
     })
       .then(async (response) => {
+        if (response.status === 401) {
+          window.location.assign(
+            `/login?returnTo=${encodeURIComponent(`/booking/${params.id}`)}`,
+          );
+          return;
+        }
         if (!response.ok) throw new Error('not found');
         setBooking((await response.json()) as BookingDetails);
       })

@@ -45,20 +45,12 @@ export default function CreateAdPage() {
     setError(null);
     try {
       const validated = adSchema.parse(data);
-      const token = localStorage.getItem('token');
-      if (!token) {
-        window.location.assign(
-          `/login?returnTo=${encodeURIComponent('/ad/create')}`,
-        );
-        return;
-      }
-
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
       const response = await fetch(`${apiUrl}/api/v1/ads`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           universityId: validated.universityId,
@@ -69,6 +61,12 @@ export default function CreateAdPage() {
       });
 
       if (!response.ok) {
+        if (response.status === 401) {
+          window.location.assign(
+            `/login?returnTo=${encodeURIComponent('/ad/create')}`,
+          );
+          return;
+        }
         throw new Error(fa.adCreateFailed);
       }
 

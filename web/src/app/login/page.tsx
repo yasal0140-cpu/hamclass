@@ -54,9 +54,7 @@ export default function LoginPage() {
         throw new Error(fa.loginFailed);
       }
 
-      if (result.accessToken) {
-        localStorage.setItem('token', result.accessToken);
-        localStorage.setItem('user', JSON.stringify(result.user));
+      if (result.user) {
         router.push(
           getSafeReturnTo(result.returnTo, window.location.origin) ||
             requestedReturnTo ||

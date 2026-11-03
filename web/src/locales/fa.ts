@@ -32,6 +32,7 @@ const fa = {
   coursePlaceholder: 'برای نمونه: ریاضی عمومی',
   signIn: 'ورود',
   signOut: 'خروج',
+  signOutAllDevices: 'خروج از همه دستگاه‌ها',
   welcomeBack: 'خوش آمدید',
   signInIntro: 'برای ادامه وارد حساب خود شوید.',
   invalidEmail: 'نشانی ایمیل معتبر وارد کنید.',

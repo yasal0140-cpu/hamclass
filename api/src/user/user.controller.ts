@@ -7,21 +7,25 @@ import {
   UseGuards,
   Request,
   UnauthorizedException,
+  Res,
 } from '@nestjs/common';
 import UserService from './user.service';
 import { ConfirmAdultDto, CreateUserDto } from './dto/create-user.dto';
 import { LoginDto } from './dto/login.dto';
 import { AuthGuard } from '../auth/auth.guard';
-import { JwtService } from '@nestjs/jwt';
-import { PrismaService } from '../prisma/prisma.service';
 import { getSafeReturnTo } from '../auth/safe-return-to';
+import { SessionService } from '../auth/session.service';
+import {
+  clearSessionCookie,
+  readSessionCookie,
+  setSessionCookie,
+} from '../auth/session-cookie';
 
 @Controller('users')
 export default class UserController {
   constructor(
     private userService: UserService,
-    private jwtService: JwtService,
-    private prisma: PrismaService,
+    private sessions: SessionService,
   ) {}
 
   @Post('register')
@@ -49,7 +53,9 @@ export default class UserController {
   @Post('login')
   async login(
     @Body() dto: LoginDto,
-    @Request() request: { ip?: string },
+    @Request() request: { ip?: string; headers?: { cookie?: string } },
+    @Res({ passthrough: true })
+    response: { setHeader(name: string, value: string): void },
   ) {
     const user = await this.userService.authenticate(
       dto.identifier || dto.email || '',
@@ -60,17 +66,46 @@ export default class UserController {
       throw new UnauthorizedException('Invalid credentials');
     }
 
-    const payload = { sub: user.id, email: user.email };
-    const accessToken = this.jwtService.sign(payload);
+    const session = await this.sessions.createSession(
+      { id: user.id, email: user.email },
+      readSessionCookie(request),
+    );
+    setSessionCookie(response, session.token);
 
     return {
       user: { id: user.id, email: user.email, username: user.username },
-      accessToken,
       returnTo: getSafeReturnTo(
         dto.returnTo,
         process.env.FRONTEND_URL || 'http://localhost:3000',
       ),
     };
+  }
+
+  @Post('logout')
+  @UseGuards(AuthGuard)
+  async logout(
+    @Request() request: { user: { id: string; sessionId: string } },
+    @Res({ passthrough: true })
+    response: { setHeader(name: string, value: string): void },
+  ) {
+    await this.sessions.revokeSession(
+      request.user.id,
+      request.user.sessionId,
+    );
+    clearSessionCookie(response);
+    return { message: 'Signed out' };
+  }
+
+  @Post('logout-all')
+  @UseGuards(AuthGuard)
+  async logoutAll(
+    @Request() request: { user: { id: string } },
+    @Res({ passthrough: true })
+    response: { setHeader(name: string, value: string): void },
+  ) {
+    await this.sessions.revokeAllSessions(request.user.id);
+    clearSessionCookie(response);
+    return { message: 'Signed out on all devices' };
   }
 
   @Get(':id')

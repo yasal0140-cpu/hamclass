@@ -62,15 +62,6 @@ export default function BookingRequest() {
       setLoading(true);
       setError(null);
 
-      const token =
-        typeof window !== 'undefined' ? localStorage.getItem('token') : null;
-      if (!token) {
-        window.location.assign(
-          `/login?returnTo=${encodeURIComponent(`/booking?id=${adId}`)}`,
-        );
-        return;
-      }
-
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
       const start = new Date(startTime);
@@ -85,15 +76,11 @@ export default function BookingRequest() {
 
       const bookingResponse = await fetch(`${apiUrl}/api/v1/bookings`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          learnerId: (() => {
-            const u = localStorage.getItem('user');
-            return u ? JSON.parse(u).id : '';
-          })(),
           adId,
           startTime,
           endTime,
@@ -101,7 +88,12 @@ export default function BookingRequest() {
       });
 
       if (!bookingResponse.ok) {
-        const result = await bookingResponse.json();
+        if (bookingResponse.status === 401) {
+          window.location.assign(
+            `/login?returnTo=${encodeURIComponent(`/booking?id=${adId}`)}`,
+          );
+          return;
+        }
         throw new Error(fa.bookingFailed);
       }
 
@@ -109,9 +101,9 @@ export default function BookingRequest() {
 
       const paymentResponse = await fetch(`${apiUrl}/api/v1/payments`, {
         method: 'POST',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           bookingId: booking.id,
@@ -124,7 +116,6 @@ export default function BookingRequest() {
       });
 
       if (!paymentResponse.ok) {
-        const result = await paymentResponse.json();
         throw new Error(fa.paymentVerification);
       }
 
@@ -134,9 +125,9 @@ export default function BookingRequest() {
         `${apiUrl}/api/v1/payments/${payment.id}/confirm`,
         {
           method: 'POST',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify({
             providerRef: 'fake_' + payment.id,
@@ -145,7 +136,6 @@ export default function BookingRequest() {
       );
 
       if (!confirmResponse.ok) {
-        const result = await confirmResponse.json();
         throw new Error(fa.paymentVerification);
       }
 

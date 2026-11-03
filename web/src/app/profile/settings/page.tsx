@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { FormEvent, useEffect, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import UniversityPicker from '../../../components/UniversityPicker';
 import {
   LoadingState,
@@ -29,28 +30,28 @@ const emptyProfile: ProfileForm = {
 };
 
 export default function ProfileSettingsPage() {
+  const router = useRouter();
   const [form, setForm] = useState(emptyProfile);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
-    const token = localStorage.getItem('token');
-    if (!token) {
-      window.location.assign(
-        `/login?returnTo=${encodeURIComponent('/profile/settings')}`,
-      );
-      return;
-    }
-
     const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
     const controller = new AbortController();
     fetch(`${apiUrl}/api/v1/profile/me`, {
-      headers: { Authorization: `Bearer ${token}` },
+      credentials: 'include',
       signal: controller.signal,
     })
       .then(async (response) => {
+        if (response.status === 401) {
+          window.location.assign(
+            `/login?returnTo=${encodeURIComponent('/profile/settings')}`,
+          );
+          return;
+        }
         if (!response.ok) throw new Error(fa.loadingError);
         const profile = await response.json();
         setForm({
@@ -96,14 +97,12 @@ export default function ProfileSettingsPage() {
       ) {
         throw new Error(fa.publicTextBlocked);
       }
-      const token = localStorage.getItem('token');
-      if (!token) throw new Error(fa.loginFailed);
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
       const response = await fetch(`${apiUrl}/api/v1/profile/me`, {
         method: 'PUT',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
           name: form.name,
@@ -135,6 +134,24 @@ export default function ProfileSettingsPage() {
     }
   };
 
+  const signOut = async (allDevices: boolean) => {
+    setSigningOut(true);
+    setError(null);
+    try {
+      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const response = await fetch(
+        `${apiUrl}/api/v1/users/${allDevices ? 'logout-all' : 'logout'}`,
+        { method: 'POST', credentials: 'include' },
+      );
+      if (!response.ok) throw new Error(fa.loginFailed);
+      router.push('/login');
+    } catch {
+      setError(fa.loginFailed);
+    } finally {
+      setSigningOut(false);
+    }
+  };
+
   if (loading) {
     return (
       <main className="min-h-screen p-4">
@@ -152,6 +169,24 @@ export default function ProfileSettingsPage() {
           </Link>
         </nav>
         <h1 className="text-2xl font-bold">{fa.profileSettings}</h1>
+        <div className="flex flex-wrap gap-3">
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={() => signOut(false)}
+            className="rounded border px-3 py-2 disabled:opacity-50"
+          >
+            {fa.signOut}
+          </button>
+          <button
+            type="button"
+            disabled={signingOut}
+            onClick={() => signOut(true)}
+            className="rounded border px-3 py-2 disabled:opacity-50"
+          >
+            {fa.signOutAllDevices}
+          </button>
+        </div>
         {error === fa.noPermission ? (
           <NoPermissionState />
         ) : (
