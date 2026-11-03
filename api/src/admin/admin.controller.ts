@@ -1,55 +1,90 @@
-import { Controller, Post, Body, Get, Param, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Get,
+  Param,
+  UseGuards,
+  Request,
+} from '@nestjs/common';
 import AdminService from './admin.service';
 import { AuthGuard } from '../auth/auth.guard';
-import { AdminGuard } from '../auth/admin.guard';
+import { PermissionGuard } from '../auth/permission.guard';
+import { RequirePermissions } from '../auth/permissions.decorator';
 
 @Controller('admin')
-@UseGuards(AuthGuard, AdminGuard)
+@UseGuards(AuthGuard, PermissionGuard)
 export default class AdminController {
   constructor(private adminService: AdminService) {}
 
   @Post('users/:id/suspend')
-  async suspendUser(@Param('id') userId: string) {
-    return this.adminService.suspendUser(userId);
+  @RequirePermissions('users:suspend')
+  async suspendUser(
+    @Param('id') userId: string,
+    @Body() body: { reason?: string } = {},
+    @Request() request: any,
+  ) {
+    return this.adminService.suspendUser(
+      userId,
+      request.user.id,
+      request.user.roles,
+      body.reason,
+    );
   }
 
   @Post('users/:id/activate')
-  async activateUser(@Param('id') userId: string) {
-    return this.adminService.activateUser(userId);
+  @RequirePermissions('users:activate')
+  async activateUser(@Param('id') userId: string, @Request() request: any) {
+    return this.adminService.activateUser(
+      userId,
+      request.user.id,
+      request.user.roles,
+    );
   }
 
   @Get('users')
-  async getAllUsers() {
-    return this.adminService.getAllUsers();
+  @RequirePermissions('users:read')
+  async getAllUsers(@Request() request: any) {
+    return this.adminService.getAllUsers(request.user.roles);
   }
 
   @Post('commission')
-  async setCommission(@Body() body: { rate: number }) {
-    return this.adminService.setCommissionRate(body.rate);
+  @RequirePermissions('commission:manage')
+  async setCommission(@Body() body: { rate: number }, @Request() request: any) {
+    return this.adminService.setCommissionRate(body.rate, request.user.roles);
   }
 
   @Post('ads/:id/disable')
-  async disableAd(@Param('id') adId: string) {
-    return this.adminService.disableAd(adId);
+  @RequirePermissions('ads:moderate')
+  async disableAd(@Param('id') adId: string, @Request() request: any) {
+    return this.adminService.disableAd(
+      adId,
+      request.user.id,
+      request.user.roles,
+    );
   }
 
   @Get('reports')
-  async getReports() {
-    return this.adminService.getReports();
+  @RequirePermissions('reports:read')
+  async getReports(@Request() request: any) {
+    return this.adminService.getReports(request.user.roles);
   }
 
   @Get('bookings')
-  async getAllBookings() {
-    return this.adminService.getAllBookings();
+  @RequirePermissions('bookings:read')
+  async getAllBookings(@Request() request: any) {
+    return this.adminService.getAllBookings(request.user.roles);
   }
 
   @Get('payments')
-  async getAllPayments() {
-    return this.adminService.getAllPayments();
+  @RequirePermissions('payments:read')
+  async getAllPayments(@Request() request: any) {
+    return this.adminService.getAllPayments(request.user.roles);
   }
 
   @Get('metrics/pilot')
-  async getPilotMetrics() {
-    return this.adminService.getPilotMetrics();
+  @RequirePermissions('metrics:read')
+  async getPilotMetrics(@Request() request: any) {
+    return this.adminService.getPilotMetrics(request.user.roles);
   }
 }

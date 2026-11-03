@@ -1,8 +1,16 @@
 import AdminService from './admin.service';
+import { ForbiddenException } from '@nestjs/common';
 
 const mockPrismaService = {
   ad: { count: jest.fn() },
   payment: { count: jest.fn() },
+  $transaction: jest.fn(),
+};
+const transaction = {
+  user: { findUnique: jest.fn(), update: jest.fn() },
+  ad: { findUnique: jest.fn(), update: jest.fn() },
+  moderationAction: { create: jest.fn() },
+  session: { updateMany: jest.fn() },
 };
 
 describe('AdminService pilot metrics', () => {
@@ -10,6 +18,13 @@ describe('AdminService pilot metrics', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockPrismaService.$transaction.mockImplementation(
+      async (callback: (tx: typeof transaction) => Promise<unknown>) =>
+        callback(transaction),
+    );
+    transaction.user.findUnique.mockResolvedValue({ id: 'target-user' });
+    transaction.user.update.mockResolvedValue({ id: 'target-user' });
+    transaction.moderationAction.create.mockResolvedValue({ id: 'action-1' });
     service = new AdminService(mockPrismaService as any);
   });
 
@@ -21,7 +36,7 @@ describe('AdminService pilot metrics', () => {
       .mockResolvedValueOnce(2)
       .mockResolvedValueOnce(5);
 
-    const result = await service.getPilotMetrics(now);
+    const result = await service.getPilotMetrics(['finance-admin'], now);
 
     expect(result).toMatchObject({
       status: 'provisional',
@@ -87,6 +102,7 @@ describe('AdminService pilot metrics', () => {
     mockPrismaService.payment.count.mockResolvedValue(0);
 
     const result = await service.getPilotMetrics(
+      ['finance-admin'],
       new Date('2026-03-15T12:30:00.000Z'),
     );
 
@@ -103,7 +119,46 @@ describe('AdminService pilot metrics', () => {
     mockPrismaService.payment.count.mockResolvedValue(0);
 
     await expect(
-      service.getPilotMetrics(new Date('2026-03-15T12:30:00.000Z')),
+      service.getPilotMetrics(
+        ['finance-admin'],
+        new Date('2026-03-15T12:30:00.000Z'),
+      ),
     ).rejects.toBe(databaseError);
+  });
+
+  it('rechecks elevated permissions inside service methods', async () => {
+    await expect(
+      service.suspendUser('target-user', 'actor-user', ['user']),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.setCommissionRate(1500, ['moderator']),
+    ).rejects.toThrow(ForbiddenException);
+  });
+
+  it('changes account status and appends moderation evidence transactionally', async () => {
+    await service.suspendUser(
+      'target-user',
+      'moderator-1',
+      ['moderator'],
+      'Repeated spam',
+    );
+
+    expect(transaction.user.update).toHaveBeenCalledWith({
+      where: { id: 'target-user' },
+      data: { status: 'suspended', moderationReason: 'Repeated spam' },
+    });
+    expect(transaction.moderationAction.create).toHaveBeenCalledWith({
+      data: {
+        targetType: 'user',
+        targetId: 'target-user',
+        action: 'suspended',
+        reason: 'Repeated spam',
+        actorId: 'moderator-1',
+      },
+    });
+    expect(transaction.session.updateMany).toHaveBeenCalledWith({
+      where: { userId: 'target-user', revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
   });
 });

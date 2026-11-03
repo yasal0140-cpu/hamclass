@@ -137,6 +137,16 @@ export default class UserService {
             { userId: created.id, policy: 'privacy', version: 'privacy-v1' },
           ],
         });
+        const role = await transaction.role.findUnique({
+          where: { name: 'user' },
+          select: { id: true },
+        });
+        if (!role) {
+          throw new Error('The default user role has not been seeded');
+        }
+        await transaction.userRole.create({
+          data: { userId: created.id, roleId: role.id },
+        });
         return created;
       });
 
@@ -207,6 +217,7 @@ export default class UserService {
           { username: normalizedUsername },
         ],
       },
+      include: { userRoles: { include: { role: true } } },
     });
     if (
       !user ||

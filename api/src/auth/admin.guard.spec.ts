@@ -4,16 +4,18 @@ import { AdminGuard } from './admin.guard';
 describe('AdminGuard', () => {
   const guard = new AdminGuard();
 
-  it('allows an administrator', () => {
+  it('allows a super-admin', () => {
     const context = {
-      switchToHttp: () => ({ getRequest: () => ({ user: { role: 'admin' } }) }),
+      switchToHttp: () => ({
+        getRequest: () => ({ user: { roles: ['super-admin'] } }),
+      }),
     };
 
     expect(guard.canActivate(context as any)).toBe(true);
   });
 
-  it.each([undefined, { role: 'user' }, { role: 'tutor' }])(
-    'rejects non-admin users',
+  it.each([undefined, { roles: ['user'] }, { roles: ['moderator'] }])(
+    'rejects non-super-admin users',
     (user) => {
       const context = {
         switchToHttp: () => ({ getRequest: () => ({ user }) }),

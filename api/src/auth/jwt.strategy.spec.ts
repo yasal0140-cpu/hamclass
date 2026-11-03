@@ -16,6 +16,7 @@ describe('JwtStrategy age confirmation', () => {
     emailVerified: true,
     adultConfirmedAt: new Date('2026-01-01T00:00:00.000Z'),
     passwordHash: 'secret-hash',
+    userRoles: [{ role: { name: 'user' } }],
   };
   const token = 'session-token';
   const sessionId = 'session-1';
@@ -108,6 +109,7 @@ describe('JwtStrategy age confirmation', () => {
       deletedAt: null,
       emailVerified: true,
       adultConfirmedAt: verifiedUser.adultConfirmedAt,
+      roles: ['user'],
       sessionId,
     });
     expect(mockPrismaService.session.updateMany).toHaveBeenCalledWith(
@@ -159,6 +161,28 @@ describe('JwtStrategy age confirmation', () => {
         {
           path: '/api/v1/bookings',
           headers: { cookie: 'session=other-token' },
+        },
+        { sub: 'user-1', sid: sessionId },
+      ),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('rejects accounts without an assigned application role', async () => {
+    mockPrismaService.session.findUnique.mockResolvedValueOnce({
+      id: sessionId,
+      userId: verifiedUser.id,
+      tokenHash: createHash('sha256').update(token).digest('hex'),
+      expiresAt: new Date(Date.now() + 60_000),
+      absoluteExpiresAt: new Date(Date.now() + 60_000),
+      revokedAt: null,
+      user: { ...verifiedUser, userRoles: [] },
+    });
+
+    await expect(
+      strategy.validate(
+        {
+          path: '/api/v1/bookings',
+          headers: { cookie: `session=${token}` },
         },
         { sub: 'user-1', sid: sessionId },
       ),

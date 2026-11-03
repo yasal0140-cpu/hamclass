@@ -6,6 +6,13 @@ import { PrismaService } from '../prisma/prisma.service';
 import { getRequiredJwtSecret } from '../config/jwt-secret';
 import { readSessionCookie } from './session-cookie';
 
+const ASSIGNED_ROLES = new Set([
+  'user',
+  'moderator',
+  'finance-admin',
+  'super-admin',
+]);
+
 function extractSessionToken(request: { headers?: { cookie?: string } }) {
   return readSessionCookie(request);
 }
@@ -33,7 +40,9 @@ export default class JwtStrategy extends PassportStrategy(Strategy) {
     const now = new Date();
     const session = await this.prisma.session.findUnique({
       where: { id: payload.sid },
-      include: { user: true },
+      include: {
+        user: { include: { userRoles: { include: { role: true } } } },
+      },
     });
     if (
       !session ||
@@ -48,6 +57,10 @@ export default class JwtStrategy extends PassportStrategy(Strategy) {
     }
 
     const user = session.user;
+    const roles = user.userRoles.map(({ role }) => role.name);
+    if (!roles.some((role) => ASSIGNED_ROLES.has(role))) {
+      throw new UnauthorizedException('Account role is not assigned');
+    }
     if (!user.emailVerified) {
       throw new UnauthorizedException('Email not verified');
     }
@@ -81,7 +94,11 @@ export default class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Session is no longer active');
     }
 
-    const { passwordHash, ...result } = user;
-    return { ...result, sessionId: session.id };
+    const { passwordHash, userRoles: _userRoles, ...result } = user;
+    return {
+      ...result,
+      roles,
+      sessionId: session.id,
+    };
   }
 }

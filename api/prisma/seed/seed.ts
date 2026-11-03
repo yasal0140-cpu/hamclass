@@ -8,6 +8,18 @@ async function hashPassword(password: string) {
   return bcrypt.hash(password, 10);
 }
 
+async function grantRole(userId: string, name: string) {
+  const role = await prisma.role.findUnique({ where: { name } });
+  if (!role) {
+    throw new Error(`Missing role ${name}; run migrations before seeding`);
+  }
+  await prisma.userRole.upsert({
+    where: { userId_roleId: { userId, roleId: role.id } },
+    update: {},
+    create: { userId, roleId: role.id },
+  });
+}
+
 async function main() {
   const university = await prisma.university.upsert({
     where: { slug: 'university-of-tehran' },
@@ -115,6 +127,10 @@ async function main() {
       adultConfirmedAt,
     },
   });
+
+  await grantRole(universityOfTehran.id, 'super-admin');
+  await grantRole(sampleTutor.id, 'user');
+  await grantRole(sampleLearner.id, 'user');
 
   console.log('✅ Database seeded successfully');
   console.log(`- Admin: ${universityOfTehran.username}`);

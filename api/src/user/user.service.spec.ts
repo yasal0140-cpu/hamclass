@@ -30,6 +30,8 @@ const mockPrismaService = {
     create: jest.fn(),
   },
   consent: { createMany: jest.fn() },
+  role: { findUnique: jest.fn().mockResolvedValue({ id: 'role-user' }) },
+  userRole: { create: jest.fn() },
   $transaction: jest.fn(),
 };
 
@@ -105,6 +107,9 @@ describe('UserService', () => {
           { userId: 'user_1', policy: 'terms', version: 'terms-v1' },
           { userId: 'user_1', policy: 'privacy', version: 'privacy-v1' },
         ],
+      });
+      expect(mockPrismaService.userRole.create).toHaveBeenCalledWith({
+        data: { userId: 'user_1', roleId: 'role-user' },
       });
       expect(
         mockEmailVerificationService.createVerificationRecord,
@@ -213,6 +218,7 @@ describe('UserService', () => {
               { username: 'testuser' },
             ],
           },
+          include: { userRoles: { include: { role: true } } },
         });
         expect(mockPrismaService.user.update).toHaveBeenCalledWith({
           where: { id: 'user_1' },
