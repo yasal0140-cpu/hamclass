@@ -15,6 +15,7 @@ This repository contains a small educational tutoring-platform demo.
 - Accounts created before age confirmation was added can sign in only to record the confirmation at `POST /api/users/confirm-age`; all other authenticated API routes remain unavailable until then.
 - Verification links expire after 24 hours; resend requests are limited to 3 per normalized email and 10 per IP per 15 minutes, and login is limited to 5 attempts per identity and 20 per IP per 15 minutes. These course-project limits use process memory; development verification links are logged to the API console.
 - Login cookies use `SameSite=Lax`, `HttpOnly`, and `Secure` in production, expire after 7 days absolute or 30 minutes idle, and state-changing cookie requests require the configured same-origin `Origin`.
+- Password-reset links expire after 1 hour; development reset links and password-change notices are logged to the API console, with no external mail provider configured.
 - Newly created demo resource listings start with stock 1 because the current create form has no stock field.
 - Coursework acceptance uses local tests, builds, and code review; the CI workflow is defined but not remotely run, and staging proof, external owner sign-offs, and production runbooks are outside scope.
 - No pilot or external recruitment is planned; any local demo using seeded accounts is a software walkthrough, not research or demand validation.

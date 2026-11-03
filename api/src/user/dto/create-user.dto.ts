@@ -8,6 +8,7 @@ import {
   Equals,
   Matches,
   MaxLength,
+  Length,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
 import { IsAllowedPublicText } from '../../shared/public-text.validator';
@@ -79,10 +80,12 @@ export class PasswordResetRequestDto {
 
 export class PasswordResetConfirmDto {
   @IsString()
+  @Length(64, 64)
   token!: string;
 
   @IsString()
   @MinLength(12)
+  @MaxLength(128)
   @Matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/)
   password!: string;
 }

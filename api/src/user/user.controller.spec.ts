@@ -8,12 +8,20 @@ describe('UserController session login/logout', () => {
     revokeSession: jest.fn(),
     revokeAllSessions: jest.fn(),
   };
+  const passwordResets = {
+    requestReset: jest.fn(),
+    resetPassword: jest.fn(),
+  };
   let controller: UserController;
   const response = { setHeader: jest.fn() };
 
   beforeEach(() => {
     jest.clearAllMocks();
-    controller = new UserController(userService as any, sessions as any);
+    controller = new UserController(
+      userService as any,
+      sessions as any,
+      passwordResets as any,
+    );
   });
 
   it('creates a cookie session and does not return a bearer token', async () => {

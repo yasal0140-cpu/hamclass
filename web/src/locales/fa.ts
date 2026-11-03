@@ -33,6 +33,15 @@ const fa = {
   signIn: 'ورود',
   signOut: 'خروج',
   signOutAllDevices: 'خروج از همه دستگاه‌ها',
+  forgotPassword: 'گذرواژه را فراموش کرده‌اید؟',
+  resetPassword: 'بازنشانی گذرواژه',
+  requestPasswordReset: 'ارسال پیوند بازنشانی',
+  passwordResetRequested:
+    'اگر حساب فعالی با این ایمیل وجود داشته باشد، راهنمای بازنشانی ارسال می‌شود.',
+  passwordResetFailed: 'بازنشانی گذرواژه انجام نشد یا پیوند معتبر نیست.',
+  passwordUpdated: 'گذرواژه تغییر کرد؛ دوباره وارد شوید.',
+  passwordResetLinkHelp:
+    'پیوند بازنشانی در صندوق ایمیل توسعه‌دهنده یا گزارش کنسول API ثبت می‌شود.',
   welcomeBack: 'خوش آمدید',
   signInIntro: 'برای ادامه وارد حساب خود شوید.',
   invalidEmail: 'نشانی ایمیل معتبر وارد کنید.',
@@ -59,6 +68,7 @@ const fa = {
   email: 'ایمیل',
   emailOrUsername: 'ایمیل یا نام کاربری',
   password: 'گذرواژه',
+  confirmPassword: 'تکرار گذرواژه',
   createAccount: 'ساخت حساب',
   username: 'نام کاربری',
   major: 'رشته تحصیلی',

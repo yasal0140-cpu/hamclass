@@ -166,7 +166,7 @@ export default class UserService {
     return valid;
   }
 
-  private async hashPassword(password: string): Promise<string> {
+  async hashPassword(password: string): Promise<string> {
     return argon2.hash(password, {
       type: argon2.argon2id,
       memoryCost: 19456,

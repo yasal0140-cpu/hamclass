@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
-import { useRouter } from 'next/navigation';
+import { useRouter, useSearchParams } from 'next/navigation';
 import fa from '../../locales/fa';
 import { getSafeReturnTo } from '../../lib/safe-return-to';
 
@@ -20,6 +20,7 @@ const loginSchema = z.object({
 
 export default function LoginPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
   const {
     register,
     handleSubmit,
@@ -86,6 +87,11 @@ export default function LoginPage() {
         <section className="space-y-6">
           <h1 className="text-3xl font-bold text-center">{fa.signIn}</h1>
           <p className="text-center text-muted-foreground">{fa.signInIntro}</p>
+          {searchParams.get('passwordUpdated') === 'true' && (
+            <p role="status" className="rounded border p-3">
+              {fa.passwordUpdated}
+            </p>
+          )}
 
           {error && (
             <div
@@ -155,6 +161,15 @@ export default function LoginPage() {
               {loading ? fa.loading : fa.signIn}
             </button>
           </form>
+
+          <p className="text-center text-sm text-muted-foreground">
+            <Link
+              href="/forgot-password"
+              className="text-primary hover:underline"
+            >
+              {fa.forgotPassword}
+            </Link>
+          </p>
 
           <p className="text-center text-sm text-muted-foreground">
             {fa.noAccount}{' '}

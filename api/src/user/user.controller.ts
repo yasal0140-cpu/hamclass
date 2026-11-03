@@ -12,9 +12,14 @@ import {
 import UserService from './user.service';
 import { ConfirmAdultDto, CreateUserDto } from './dto/create-user.dto';
 import { LoginDto } from './dto/login.dto';
+import {
+  PasswordResetConfirmDto,
+  PasswordResetRequestDto,
+} from './dto/create-user.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { getSafeReturnTo } from '../auth/safe-return-to';
 import { SessionService } from '../auth/session.service';
+import { PasswordResetService } from '../auth/password-reset.service';
 import {
   clearSessionCookie,
   readSessionCookie,
@@ -26,6 +31,7 @@ export default class UserController {
   constructor(
     private userService: UserService,
     private sessions: SessionService,
+    private passwordResets: PasswordResetService,
   ) {}
 
   @Post('register')
@@ -106,6 +112,19 @@ export default class UserController {
     await this.sessions.revokeAllSessions(request.user.id);
     clearSessionCookie(response);
     return { message: 'Signed out on all devices' };
+  }
+
+  @Post('password-reset')
+  async requestPasswordReset(
+    @Body() dto: PasswordResetRequestDto,
+    @Request() request: { ip?: string },
+  ) {
+    return this.passwordResets.requestReset(dto.email, request.ip || 'unknown');
+  }
+
+  @Post('password-reset/confirm')
+  async confirmPasswordReset(@Body() dto: PasswordResetConfirmDto) {
+    return this.passwordResets.resetPassword(dto.token, dto.password);
   }
 
   @Get(':id')
