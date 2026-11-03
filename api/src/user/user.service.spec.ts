@@ -3,11 +3,15 @@ import UserService from './user.service';
 import { PrismaService } from '../prisma/prisma.service';
 import EmailVerificationService from '../email-verification/email-verification.service';
 import * as bcrypt from 'bcrypt';
-import { ConfigService } from '@nestjs/config';
+import * as argon2 from 'argon2';
 
 jest.mock('bcrypt', () => ({
-  hash: jest.fn(),
   compare: jest.fn(),
+}));
+jest.mock('argon2', () => ({
+  argon2id: 2,
+  hash: jest.fn(),
+  verify: jest.fn(),
 }));
 
 const mockPrismaService = {
@@ -22,15 +26,12 @@ const mockPrismaService = {
     updateMany: jest.fn(),
     create: jest.fn(),
   },
+  consent: { createMany: jest.fn() },
   $transaction: jest.fn(),
 };
 
 const mockEmailVerificationService = {
   createVerificationRecord: jest.fn(),
-};
-
-const mockConfigService = {
-  get: jest.fn((key: string, defaultValue?: any) => defaultValue),
 };
 
 describe('UserService', () => {
@@ -39,9 +40,12 @@ describe('UserService', () => {
   beforeEach(async () => {
     jest.clearAllMocks();
 
+    mockPrismaService.$transaction.mockImplementation(
+      (callback: (transaction: typeof mockPrismaService) => unknown) =>
+        callback(mockPrismaService),
+    );
     service = new UserService(
       mockPrismaService as any,
-      mockConfigService as any,
       mockEmailVerificationService as any,
     );
   });
@@ -55,17 +59,19 @@ describe('UserService', () => {
       name: 'Test User',
       email: 'test@example.com',
       username: 'testuser',
-      password: 'password123',
+      password: 'StrongPassword123!',
       adultConfirmed: true,
+      termsAccepted: true,
+      privacyAccepted: true,
     };
 
     it('should create a user with hashed password', async () => {
       mockPrismaService.user.findFirst.mockResolvedValue(null);
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed_password');
+      (argon2.hash as jest.Mock).mockResolvedValue('$argon2id$hashed_password');
       mockPrismaService.user.create.mockResolvedValue({
         id: 'user_1',
         ...createDto,
-        passwordHash: 'hashed_password',
+        passwordHash: '$argon2id$hashed_password',
         role: 'user',
         emailVerified: false,
       });
@@ -87,23 +93,29 @@ describe('UserService', () => {
           major: undefined,
           biography: undefined,
           adultConfirmedAt: expect.any(Date),
-          passwordHash: 'hashed_password',
+          passwordHash: '$argon2id$hashed_password',
           role: 'user',
         },
+      });
+      expect(mockPrismaService.consent.createMany).toHaveBeenCalledWith({
+        data: [
+          { userId: 'user_1', policy: 'terms', version: 'terms-v1' },
+          { userId: 'user_1', policy: 'privacy', version: 'privacy-v1' },
+        ],
       });
       expect(
         mockEmailVerificationService.createVerificationRecord,
       ).toHaveBeenCalledWith('user_1', 'test@example.com');
     });
 
-    it('should throw BadRequestException if email already exists', async () => {
+    it('returns the same response when an email or username already exists', async () => {
       mockPrismaService.user.findFirst.mockResolvedValue({
         id: 'existing',
         email: 'test@example.com',
       });
-      await expect(service.create(createDto)).rejects.toThrow(
-        BadRequestException,
-      );
+      await expect(service.create(createDto)).resolves.toEqual({
+        message: expect.any(String),
+      });
     });
 
     it('requires explicit adult confirmation before creating an account', async () => {
@@ -135,11 +147,11 @@ describe('UserService', () => {
         name: 'University of Tehran',
         isActive: true,
       });
-      (bcrypt.hash as jest.Mock).mockResolvedValue('hashed_password');
+      (argon2.hash as jest.Mock).mockResolvedValue('$argon2id$hashed_password');
       mockPrismaService.user.create.mockResolvedValue({
         id: 'user_1',
         email: createDto.email,
-        passwordHash: 'hashed_password',
+        passwordHash: '$argon2id$hashed_password',
       });
       mockEmailVerificationService.createVerificationRecord.mockResolvedValue(
         {},
@@ -176,6 +188,15 @@ describe('UserService', () => {
 
       const result = await service.validateUser('wrong', 'hashed_password');
       expect(result).toBe(false);
+    });
+
+    it('validates Argon2 hashes directly', async () => {
+      (argon2.verify as jest.Mock).mockResolvedValue(true);
+
+      await expect(
+        service.validateUser('password', '$argon2id$hash'),
+      ).resolves.toBe(true);
+      expect(argon2.verify).toHaveBeenCalledWith('$argon2id$hash', 'password');
     });
 
     describe('confirmAdult', () => {

@@ -102,7 +102,7 @@ Phase 1 coursework artifacts and scope notes: [phase1_discovery.md](./phase1_dis
 
 ## 5. Authentication, Accounts, and Authorization
 
-- [ ] Build sign-up with name, email, username, password, age confirmation, Terms, and Privacy acceptance. Normalize email/username, reserve protected names, and prevent enumeration.
+- [x] Build sign-up with name, email, username, password, age confirmation, Terms, and Privacy acceptance. Normalize email/username, reserve protected names, and prevent enumeration. — DONE: strong-password sign-up stores versioned consent timestamps, canonicalizes identifiers, reserves system names, and returns a generic response for duplicate accounts. API tests, typecheck, lint, and build passed; database writes were mocked.
 - [ ] Validate password strength and hash with Argon2id. Build one-time expiring rate-limited verification/resend; verified email gates posting, booking, buying, selling, downloads, and payouts.
 - [ ] Build email-or-username/password login with generic errors, identity/IP throttling, and validated same-origin return URL.
 - [ ] Use `HttpOnly`, `Secure`, `SameSite` cookies with session rotation/revocation and absolute/inactivity expiry. Build current/all-device logout.

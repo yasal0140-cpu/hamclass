@@ -33,6 +33,8 @@ export default class UserController {
       biography: dto.biography,
       password: dto.password,
       adultConfirmed: dto.adultConfirmed,
+      termsAccepted: dto.termsAccepted,
+      privacyAccepted: dto.privacyAccepted,
     });
   }
 

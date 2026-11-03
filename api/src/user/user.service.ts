@@ -6,14 +6,23 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { v4 as uuidv4 } from 'uuid';
 import * as bcrypt from 'bcrypt';
-import { ConfigService } from '@nestjs/config';
+import * as argon2 from 'argon2';
 import EmailVerificationService from '../email-verification/email-verification.service';
+import {
+  isProtectedUsername,
+  isStrongPassword,
+  isValidUsername,
+  normalizeEmail,
+  normalizeUsername,
+} from './identity';
+
+export const REGISTRATION_MESSAGE =
+  'If registration can proceed, check your email for next steps.';
 
 @Injectable()
 export default class UserService {
   constructor(
     private prisma: PrismaService,
-    private configService: ConfigService,
     private emailVerificationService: EmailVerificationService,
   ) {}
 
@@ -57,22 +66,34 @@ export default class UserService {
     biography?: string;
     password: string;
     adultConfirmed: boolean;
+    termsAccepted: boolean;
+    privacyAccepted: boolean;
   }) {
     if (data.adultConfirmed !== true) {
       throw new BadRequestException(
         'You must confirm that you are at least 18',
       );
     }
+    if (!data.termsAccepted || !data.privacyAccepted) {
+      throw new BadRequestException('Terms and Privacy acceptance is required');
+    }
+    if (!isStrongPassword(data.password)) {
+      throw new BadRequestException(
+        'Password must be 12 characters with upper, lower, number, and symbol',
+      );
+    }
 
-    // Check if user already exists
-    const email = data.email.trim().toLocaleLowerCase('en-US');
-    const username = data.username.trim().toLocaleLowerCase('en-US');
+    const email = normalizeEmail(data.email);
+    const username = normalizeUsername(data.username);
+    if (!isValidUsername(username) || isProtectedUsername(username)) {
+      throw new BadRequestException('Username is unavailable');
+    }
     const existing = await this.prisma.user.findFirst({
       where: { OR: [{ email }, { username }] },
     });
 
     if (existing) {
-      throw new BadRequestException('Email or username already exists');
+      return { message: REGISTRATION_MESSAGE };
     }
 
     let universityName: string | null = null;
@@ -87,50 +108,94 @@ export default class UserService {
       universityName = university.name;
     }
 
-    // Hash password
     const hashedPassword = await this.hashPassword(data.password);
+    try {
+      const user = await this.prisma.$transaction(async (transaction) => {
+        const created = await transaction.user.create({
+          data: {
+            id: uuidv4(),
+            name: data.name.trim(),
+            email,
+            username,
+            university: universityName,
+            universityId: data.universityId,
+            major: data.major,
+            biography: data.biography,
+            adultConfirmedAt: new Date(),
+            passwordHash: hashedPassword,
+            role: 'user',
+          },
+        });
+        await transaction.consent.createMany({
+          data: [
+            { userId: created.id, policy: 'terms', version: 'terms-v1' },
+            { userId: created.id, policy: 'privacy', version: 'privacy-v1' },
+          ],
+        });
+        return created;
+      });
 
-    const user = await this.prisma.user.create({
-      data: {
-        id: uuidv4(),
-        name: data.name.trim(),
-        email,
-        username,
-        university: universityName,
-        universityId: data.universityId,
-        major: data.major,
-        biography: data.biography,
-        adultConfirmedAt: new Date(),
-        passwordHash: hashedPassword,
-        role: 'user',
-      },
-    });
-
-    // Create email verification record
-    await this.emailVerificationService.createVerificationRecord(
-      user.id,
-      user.email,
-    );
-
-    // Return user without password
-    const { passwordHash, ...result } = user;
-    return result;
+      await this.emailVerificationService.createVerificationRecord(
+        user.id,
+        user.email,
+      );
+      return { message: REGISTRATION_MESSAGE };
+    } catch (error) {
+      if (
+        typeof error === 'object' &&
+        error !== null &&
+        'code' in error &&
+        error.code === 'P2002'
+      ) {
+        return { message: REGISTRATION_MESSAGE };
+      }
+      throw error;
+    }
   }
 
   async validateUser(password: string, hashedPassword: string) {
-    return this.comparePassword(password, hashedPassword);
+    if (hashedPassword.startsWith('$argon2')) {
+      return argon2.verify(hashedPassword, password);
+    }
+    const valid = await bcrypt.compare(password, hashedPassword);
+    return valid;
   }
 
   private async hashPassword(password: string): Promise<string> {
-    const saltRounds =
-      this.configService.get<number>('BCRYPT_SALT_ROUNDS') || 10;
-    return bcrypt.hash(password, saltRounds);
+    return argon2.hash(password, {
+      type: argon2.argon2id,
+      memoryCost: 19456,
+      timeCost: 2,
+      parallelism: 1,
+    });
   }
 
-  private async comparePassword(
-    password: string,
-    hashedPassword: string,
-  ): Promise<boolean> {
-    return bcrypt.compare(password, hashedPassword);
+  async authenticate(identifier: string, password: string) {
+    const normalized = normalizeEmail(identifier);
+    const user = await this.prisma.user.findFirst({
+      where: {
+        OR: [
+          { email: normalized },
+          { username: normalizeUsername(identifier) },
+        ],
+      },
+    });
+    if (
+      !user ||
+      !user.passwordHash ||
+      user.status !== 'active' ||
+      user.deletedAt ||
+      !(await this.validateUser(password, user.passwordHash))
+    ) {
+      return null;
+    }
+
+    if (!user.passwordHash.startsWith('$argon2')) {
+      await this.prisma.user.update({
+        where: { id: user.id },
+        data: { passwordHash: await this.hashPassword(password) },
+      });
+    }
+    return user;
   }
 }

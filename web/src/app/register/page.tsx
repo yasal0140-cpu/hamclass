@@ -15,6 +15,8 @@ type RegistrationForm = {
   username: string;
   password: string;
   adultConfirmed: boolean;
+  termsAccepted: boolean;
+  privacyAccepted: boolean;
   universityId?: string;
   major?: string;
   biography?: string;
@@ -30,10 +32,18 @@ const registerSchema = z.object({
     ),
   email: z.string().email(fa.invalidEmail),
   username: z.string().min(3, fa.usernameTooShort),
-  password: z.string().min(6, fa.passwordTooShort),
+  password: z
+    .string()
+    .min(12, fa.passwordTooShort)
+    .regex(
+      /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/,
+      fa.passwordTooShort,
+    ),
   adultConfirmed: z.literal(true, {
     errorMap: () => ({ message: fa.confirmAdult }),
   }),
+  termsAccepted: z.literal(true),
+  privacyAccepted: z.literal(true),
   universityId: z.string().uuid().optional().or(z.literal('')),
   major: z
     .string()
@@ -234,7 +244,7 @@ export default function RegisterPage() {
                 id="register-password"
                 {...register('password', {
                   required: fa.passwordTooShort,
-                  minLength: { value: 6, message: fa.passwordTooShort },
+                  minLength: { value: 12, message: fa.passwordTooShort },
                 })}
                 type="password"
                 autoComplete="new-password"
@@ -257,6 +267,33 @@ export default function RegisterPage() {
                 </p>
               )}
             </div>
+
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                {...register('termsAccepted', { required: true })}
+                type="checkbox"
+                className="mt-1"
+              />
+              <span>
+                {fa.acceptTerms}{' '}
+                <Link className="text-primary underline" href="/policies">
+                  {fa.termsTitle}
+                </Link>
+              </span>
+            </label>
+            <label className="flex items-start gap-2 text-sm">
+              <input
+                {...register('privacyAccepted', { required: true })}
+                type="checkbox"
+                className="mt-1"
+              />
+              <span>
+                {fa.acceptPrivacy}{' '}
+                <Link className="text-primary underline" href="/policies">
+                  {fa.privacyTitle}
+                </Link>
+              </span>
+            </label>
 
             <div>
               <label className="flex items-start gap-2 text-sm">

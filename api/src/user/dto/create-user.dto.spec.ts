@@ -6,7 +6,9 @@ describe('CreateUserDto adult confirmation', () => {
     name: 'Student',
     email: 'student@example.com',
     username: 'student1',
-    password: 'password123',
+    password: 'StrongPassword123!',
+    termsAccepted: true,
+    privacyAccepted: true,
   };
 
   it('requires explicit confirmation that the user is at least 18', async () => {
@@ -27,5 +29,20 @@ describe('CreateUserDto adult confirmation', () => {
     });
 
     await expect(validate(dto)).resolves.toHaveLength(0);
+  });
+
+  it('requires both policy acceptances and a strong password', async () => {
+    const dto = Object.assign(new CreateUserDto(), {
+      ...validUser,
+      adultConfirmed: true,
+      privacyAccepted: false,
+      password: 'weak',
+    });
+
+    const errors = await validate(dto);
+
+    expect(errors.map((error) => error.property)).toEqual(
+      expect.arrayContaining(['privacyAccepted', 'password']),
+    );
   });
 });
