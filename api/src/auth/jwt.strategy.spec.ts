@@ -64,7 +64,7 @@ describe('JwtStrategy age confirmation', () => {
       strategy.validate(
         { path: '/api/v1/bookings', headers: { cookie: `session=${token}` } },
         {
-        sub: 'user-1',
+          sub: 'user-1',
           sid: sessionId,
         },
       ),
@@ -167,6 +167,16 @@ describe('JwtStrategy age confirmation', () => {
     ).rejects.toThrow(UnauthorizedException);
   });
 
+  it('rejects a guest request without a session cookie', async () => {
+    await expect(
+      strategy.validate(
+        { path: '/api/v1/bookings', headers: {} },
+        { sub: 'user-1', sid: sessionId },
+      ),
+    ).rejects.toThrow(UnauthorizedException);
+    expect(mockPrismaService.session.findUnique).not.toHaveBeenCalled();
+  });
+
   it('rejects accounts without an assigned application role', async () => {
     mockPrismaService.session.findUnique.mockResolvedValueOnce({
       id: sessionId,
@@ -176,6 +186,28 @@ describe('JwtStrategy age confirmation', () => {
       absoluteExpiresAt: new Date(Date.now() + 60_000),
       revokedAt: null,
       user: { ...verifiedUser, userRoles: [] },
+    });
+
+    await expect(
+      strategy.validate(
+        {
+          path: '/api/v1/bookings',
+          headers: { cookie: `session=${token}` },
+        },
+        { sub: 'user-1', sid: sessionId },
+      ),
+    ).rejects.toThrow(UnauthorizedException);
+  });
+
+  it('rejects suspended or soft-deleted accounts', async () => {
+    mockPrismaService.session.findUnique.mockResolvedValueOnce({
+      id: sessionId,
+      userId: verifiedUser.id,
+      tokenHash: createHash('sha256').update(token).digest('hex'),
+      expiresAt: new Date(Date.now() + 60_000),
+      absoluteExpiresAt: new Date(Date.now() + 60_000),
+      revokedAt: null,
+      user: { ...verifiedUser, status: 'suspended' },
     });
 
     await expect(

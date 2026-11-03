@@ -25,6 +25,8 @@ import {
   readSessionCookie,
   setSessionCookie,
 } from '../auth/session-cookie';
+import { AccountRequestDto } from './dto/account-request.dto';
+import { UserAccountService } from './user-account.service';
 
 @Controller('users')
 export default class UserController {
@@ -32,6 +34,7 @@ export default class UserController {
     private userService: UserService,
     private sessions: SessionService,
     private passwordResets: PasswordResetService,
+    private accounts: UserAccountService,
   ) {}
 
   @Post('register')
@@ -94,10 +97,7 @@ export default class UserController {
     @Res({ passthrough: true })
     response: { setHeader(name: string, value: string): void },
   ) {
-    await this.sessions.revokeSession(
-      request.user.id,
-      request.user.sessionId,
-    );
+    await this.sessions.revokeSession(request.user.id, request.user.sessionId);
     clearSessionCookie(response);
     return { message: 'Signed out' };
   }
@@ -127,9 +127,34 @@ export default class UserController {
     return this.passwordResets.resetPassword(dto.token, dto.password);
   }
 
+  @Post('me/export')
+  @UseGuards(AuthGuard)
+  async exportAccount(
+    @Body() dto: AccountRequestDto,
+    @Request() request: { user: { id: string } },
+  ) {
+    return this.accounts.exportAccount(request.user.id, dto.password);
+  }
+
+  @Post('me/delete')
+  @UseGuards(AuthGuard)
+  async deleteAccount(
+    @Body() dto: AccountRequestDto,
+    @Request() request: { user: { id: string } },
+    @Res({ passthrough: true })
+    response: { setHeader(name: string, value: string): void },
+  ) {
+    const result = await this.accounts.requestDeletion(
+      request.user.id,
+      dto.password,
+    );
+    clearSessionCookie(response);
+    return result;
+  }
+
   @Get(':id')
   @UseGuards(AuthGuard)
-  async findOne(@Param('id') id: string) {
-    return this.userService.findById(id);
+  async findOne(@Param('id') id: string, @Request() request: any) {
+    return this.accounts.findUser(id, request.user.id, request.user.roles);
   }
 }

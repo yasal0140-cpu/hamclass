@@ -1,4 +1,4 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
@@ -18,11 +18,15 @@ export default class NotificationService {
     return notification;
   }
 
-  async markAsRead(notificationId: string) {
-    return this.prisma.notification.update({
-      where: { id: notificationId },
+  async markAsRead(notificationId: string, userId: string) {
+    const updated = await this.prisma.notification.updateMany({
+      where: { id: notificationId, userId },
       data: { read: true },
     });
+    if (updated.count !== 1) {
+      throw new NotFoundException('Notification not found');
+    }
+    return { id: notificationId, read: true };
   }
 
   async getUnread(userId: string) {

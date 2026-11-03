@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import PaymentService from './payment.service';
 
 describe('PaymentService fake payment flows', () => {
@@ -140,6 +140,26 @@ describe('PaymentService fake payment flows', () => {
     ledgerPosting.postInTransaction.mockResolvedValue({});
     service = new PaymentService(prisma as any, ledgerPosting as any);
   });
+
+  it.each([
+    ['learner', 'learner-1', [], true],
+    ['tutor', 'tutor-1', [], true],
+    ['non-owner', 'outsider', [], false],
+    ['guest role', 'outsider', ['guest'], false],
+    ['moderator', 'outsider', ['moderator'], false],
+    ['finance admin', 'outsider', ['finance-admin'], true],
+    ['super admin', 'outsider', ['super-admin'], true],
+  ] as const)(
+    '%s payment read follows participant and role permissions',
+    async (_case, actorId, roles, allowed) => {
+      const request = service.findById('payment-1', actorId, roles);
+      if (allowed) {
+        await expect(request).resolves.toMatchObject({ id: 'payment-1' });
+      } else {
+        await expect(request).rejects.toThrow(ForbiddenException);
+      }
+    },
+  );
 
   it('accepts only positive integer payments with a balanced split', async () => {
     Object.assign(booking, { status: 'confirmed' });

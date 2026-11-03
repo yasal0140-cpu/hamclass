@@ -1,10 +1,6 @@
 import { ForbiddenException } from '@nestjs/common';
 
-export type AppRole =
-  | 'user'
-  | 'moderator'
-  | 'finance-admin'
-  | 'super-admin';
+export type AppRole = 'user' | 'moderator' | 'finance-admin' | 'super-admin';
 
 export type Permission =
   | 'users:suspend'
@@ -15,7 +11,8 @@ export type Permission =
   | 'commission:manage'
   | 'bookings:read'
   | 'payments:read'
-  | 'metrics:read';
+  | 'metrics:read'
+  | 'universities:manage';
 
 const rolePermissions: Record<AppRole, ReadonlySet<Permission>> = {
   user: new Set(),
@@ -42,6 +39,7 @@ const rolePermissions: Record<AppRole, ReadonlySet<Permission>> = {
     'bookings:read',
     'payments:read',
     'metrics:read',
+    'universities:manage',
   ]),
 };
 

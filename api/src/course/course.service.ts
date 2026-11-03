@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateCourseDto } from './dto/create-course.dto';
+import { assertPermission } from '../auth/permissions';
 
 @Injectable()
 export default class CourseService {
@@ -34,7 +35,8 @@ export default class CourseService {
     return course;
   }
 
-  async createCourse(dto: CreateCourseDto) {
+  async createCourse(dto: CreateCourseDto, roles: readonly string[]) {
+    assertPermission(roles, 'universities:manage');
     const university = await this.prisma.university.findUnique({
       where: { id: dto.universityId },
     });

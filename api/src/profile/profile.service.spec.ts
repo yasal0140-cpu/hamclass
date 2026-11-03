@@ -85,6 +85,18 @@ describe('ProfileService', () => {
       );
     });
 
+    it('does not expose soft-deleted account profiles', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: 'deleted-user',
+        status: 'deleted',
+        deletedAt: new Date(),
+      });
+
+      await expect(service.getProfile('deleted-user')).rejects.toThrow(
+        NotFoundException,
+      );
+    });
+
     it('should return 0 average rating when no reviews', async () => {
       const mockUser = {
         id: 'user_1',

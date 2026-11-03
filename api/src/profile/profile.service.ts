@@ -16,6 +16,8 @@ export default class ProfileService {
       where: { id: userId },
       select: {
         id: true,
+        status: true,
+        deletedAt: true,
         name: true,
         username: true,
         university: true,
@@ -37,6 +39,7 @@ export default class ProfileService {
           orderBy: { createdAt: 'desc' },
         },
         tutorReviews: {
+          where: { status: 'visible', deletedAt: null },
           select: {
             id: true,
             rating: true,
@@ -49,6 +52,9 @@ export default class ProfileService {
     });
 
     if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    if (user.status === 'deleted' || user.deletedAt) {
       throw new NotFoundException('User not found');
     }
 

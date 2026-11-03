@@ -143,6 +143,41 @@ describe('BookingService', () => {
     expect(mockPrismaService.booking.updateMany).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['learner owner', 'learner-1', [], true],
+    ['tutor owner', 'tutor-1', [], true],
+    ['non-owner', 'other-user', [], false],
+    ['guest', 'other-user', ['guest'], false],
+    ['user', 'other-user', ['user'], false],
+    ['moderator', 'other-user', ['moderator'], false],
+    ['finance admin', 'other-user', ['finance-admin'], true],
+    ['super admin', 'other-user', ['super-admin'], true],
+  ] as const)(
+    '%s can only read bookings according to ownership and role',
+    async (_case, actorId, roles, allowed) => {
+      mockPrismaService.booking.findUnique.mockResolvedValue({
+        id: 'booking-1',
+        learnerId: 'learner-1',
+        tutorId: 'tutor-1',
+        status: 'confirmed',
+      });
+
+      const request = service.getBooking('booking-1', actorId, roles);
+      if (allowed) {
+        await expect(request).resolves.toMatchObject({ id: 'booking-1' });
+      } else {
+        await expect(request).rejects.toThrow();
+      }
+    },
+  );
+
+  it('does not allow listing another user bookings without finance permission', async () => {
+    await expect(
+      service.getUserBookings('other-user', 'learner', 'learner-1', ['user']),
+    ).rejects.toThrow();
+    expect(mockPrismaService.booking.findMany).not.toHaveBeenCalled();
+  });
+
   describe('createBooking', () => {
     const ad = {
       id: 'ad_1',

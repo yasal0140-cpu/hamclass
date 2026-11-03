@@ -55,19 +55,36 @@ export default class BookingController {
 
   @Get(':id')
   @UseGuards(AuthGuard)
-  async findOne(@Param('id') bookingId: string) {
-    return this.bookingService.getBooking(bookingId);
+  async findOne(@Param('id') bookingId: string, @Request() req: any) {
+    return this.bookingService.getBooking(
+      bookingId,
+      req.user.id,
+      req.user.roles,
+    );
   }
 
   @Get('my/learner/:userId')
   @UseGuards(AuthGuard)
-  async getLearnerBookings(@Param('userId') userId: string) {
-    return this.bookingService.getUserBookings(userId, 'learner');
+  async getLearnerBookings(
+    @Param('userId') userId: string,
+    @Request() req: any,
+  ) {
+    return this.bookingService.getUserBookings(
+      userId,
+      'learner',
+      req.user.id,
+      req.user.roles,
+    );
   }
 
   @Get('my/tutor/:userId')
   @UseGuards(AuthGuard)
-  async getTutorBookings(@Param('userId') userId: string) {
-    return this.bookingService.getUserBookings(userId, 'tutor');
+  async getTutorBookings(@Param('userId') userId: string, @Request() req: any) {
+    return this.bookingService.getUserBookings(
+      userId,
+      'tutor',
+      req.user.id,
+      req.user.roles,
+    );
   }
 }

@@ -27,8 +27,8 @@ export default class UniversityController {
 
   @Get('suggestions')
   @UseGuards(AuthGuard, AdminGuard)
-  async listSuggestions() {
-    return this.universityService.listSuggestions();
+  async listSuggestions(@Request() req: any) {
+    return this.universityService.listSuggestions(req.user.roles);
   }
 
   @Get(':id')
@@ -42,7 +42,11 @@ export default class UniversityController {
     @Body() dto: CreateUniversityDto,
     @Request() req: any,
   ) {
-    return this.universityService.createUniversity(dto, req.user.id);
+    return this.universityService.createUniversity(
+      dto,
+      req.user.id,
+      req.user.roles,
+    );
   }
 
   @Post('suggest')
@@ -57,7 +61,11 @@ export default class UniversityController {
   @Post('suggestions/:id/approve')
   @UseGuards(AuthGuard, AdminGuard)
   async approveSuggestion(@Param('id') id: string, @Request() req: any) {
-    return this.universityService.approveSuggestion(id, req.user.id);
+    return this.universityService.approveSuggestion(
+      id,
+      req.user.id,
+      req.user.roles,
+    );
   }
 
   @Post('suggestions/:id/reject')
@@ -71,6 +79,7 @@ export default class UniversityController {
       id,
       req.user.id,
       body.reason,
+      req.user.roles,
     );
   }
 }

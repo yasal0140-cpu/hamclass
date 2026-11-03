@@ -12,6 +12,11 @@ describe('UserController session login/logout', () => {
     requestReset: jest.fn(),
     resetPassword: jest.fn(),
   };
+  const accounts = {
+    exportAccount: jest.fn(),
+    requestDeletion: jest.fn(),
+    findUser: jest.fn(),
+  };
   let controller: UserController;
   const response = { setHeader: jest.fn() };
 
@@ -21,6 +26,7 @@ describe('UserController session login/logout', () => {
       userService as any,
       sessions as any,
       passwordResets as any,
+      accounts as any,
     );
   });
 
@@ -94,6 +100,36 @@ describe('UserController session login/logout', () => {
     );
     expect(response.setHeader).toHaveBeenNthCalledWith(
       2,
+      'Set-Cookie',
+      expect.stringContaining('Max-Age=0'),
+    );
+  });
+
+  it('binds account export and deletion to the session user', async () => {
+    accounts.exportAccount.mockResolvedValue({ profile: { id: 'owner-1' } });
+    accounts.requestDeletion.mockResolvedValue({
+      message: 'Account deletion completed',
+    });
+
+    await controller.exportAccount(
+      { password: 'confirmed-password' },
+      { user: { id: 'owner-1' } },
+    );
+    await controller.deleteAccount(
+      { password: 'confirmed-password' },
+      { user: { id: 'owner-1' } },
+      response,
+    );
+
+    expect(accounts.exportAccount).toHaveBeenCalledWith(
+      'owner-1',
+      'confirmed-password',
+    );
+    expect(accounts.requestDeletion).toHaveBeenCalledWith(
+      'owner-1',
+      'confirmed-password',
+    );
+    expect(response.setHeader).toHaveBeenCalledWith(
       'Set-Cookie',
       expect.stringContaining('Max-Age=0'),
     );

@@ -12,6 +12,7 @@ import {
   CreateUniversityDto,
   SuggestUniversityDto,
 } from './dto/create-university.dto';
+import { assertPermission } from '../auth/permissions';
 
 @Injectable()
 export default class UniversityService {
@@ -67,7 +68,12 @@ export default class UniversityService {
     return university;
   }
 
-  async createUniversity(dto: CreateUniversityDto, adminId: string) {
+  async createUniversity(
+    dto: CreateUniversityDto,
+    adminId: string,
+    roles: readonly string[],
+  ) {
+    assertPermission(roles, 'universities:manage');
     const normalizedName = normalizeUniversityName(dto.name);
     const existing = await this.prisma.universityAlias.findUnique({
       where: { normalizedName },
@@ -143,7 +149,8 @@ export default class UniversityService {
     });
   }
 
-  async listSuggestions() {
+  async listSuggestions(roles: readonly string[]) {
+    assertPermission(roles, 'universities:manage');
     return this.prisma.universitySuggestion.findMany({
       where: { status: 'pending' },
       orderBy: { createdAt: 'asc' },
@@ -153,7 +160,12 @@ export default class UniversityService {
     });
   }
 
-  async approveSuggestion(id: string, adminId: string) {
+  async approveSuggestion(
+    id: string,
+    adminId: string,
+    roles: readonly string[],
+  ) {
+    assertPermission(roles, 'universities:manage');
     const suggestion = await this.prisma.universitySuggestion.findUnique({
       where: { id },
     });
@@ -208,7 +220,13 @@ export default class UniversityService {
     });
   }
 
-  async rejectSuggestion(id: string, adminId: string, reason?: string) {
+  async rejectSuggestion(
+    id: string,
+    adminId: string,
+    reason: string | undefined,
+    roles: readonly string[],
+  ) {
+    assertPermission(roles, 'universities:manage');
     const suggestion = await this.prisma.universitySuggestion.findUnique({
       where: { id },
     });

@@ -17,6 +17,10 @@ describe('ResourceService stock reservation', () => {
   };
   const prisma = {
     $transaction: jest.fn(),
+    resource: {
+      findUnique: jest.fn(),
+      update: jest.fn(),
+    },
   };
   let service: ResourceService;
 
@@ -111,5 +115,37 @@ describe('ResourceService stock reservation', () => {
       service.createOrder('buyer-1', 'resource-1', 'checkout-1'),
     ).rejects.toThrow(BadRequestException);
     expect(transaction.resourceOrder.create).not.toHaveBeenCalled();
+  });
+
+  it('allows only the seller to update a resource', async () => {
+    prisma.resource.findUnique.mockResolvedValue({
+      sellerId: 'seller-1',
+      deletedAt: null,
+    });
+
+    await expect(
+      service.update('resource-1', 'buyer-1', { title: 'Edited title' }),
+    ).rejects.toThrow('Only the seller can update this resource');
+    expect(prisma.resource.update).not.toHaveBeenCalled();
+
+    await service.update('resource-1', 'seller-1', { title: 'Edited title' });
+    expect(prisma.resource.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 'resource-1', sellerId: 'seller-1' },
+        data: { title: 'Edited title' },
+      }),
+    );
+  });
+
+  it('allows only the seller to soft-delete a resource', async () => {
+    prisma.resource.findUnique.mockResolvedValue({
+      sellerId: 'seller-1',
+      deletedAt: null,
+    });
+
+    await expect(service.delete('resource-1', 'buyer-1')).rejects.toThrow(
+      'Only the seller can delete this resource',
+    );
+    expect(prisma.resource.update).not.toHaveBeenCalled();
   });
 });

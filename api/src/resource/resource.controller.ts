@@ -67,13 +67,17 @@ export default class ResourceController {
 
   @Patch(':id')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async update(@Param('id') resourceId: string, @Body() data: any) {
-    return this.resourceService.update(resourceId, data);
+  async update(
+    @Param('id') resourceId: string,
+    @Body() data: any,
+    @Request() req: any,
+  ) {
+    return this.resourceService.update(resourceId, req.user.id, data);
   }
 
   @Delete(':id')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async remove(@Param('id') resourceId: string) {
-    return this.resourceService.delete(resourceId);
+  async remove(@Param('id') resourceId: string, @Request() req: any) {
+    return this.resourceService.delete(resourceId, req.user.id);
   }
 }

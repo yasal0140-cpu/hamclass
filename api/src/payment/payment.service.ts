@@ -2,11 +2,13 @@ import {
   Injectable,
   BadRequestException,
   NotFoundException,
+  ForbiddenException,
 } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerPostingService } from '../ledger/ledger-posting.service';
+import { hasPermission } from '../auth/permissions';
 import { transitionPaymentAttempt } from './payment-attempt.machine';
 import {
   BookingTransitionError,
@@ -148,7 +150,11 @@ export default class PaymentService {
     );
   }
 
-  async findById(paymentId: string) {
+  async findById(
+    paymentId: string,
+    actorId?: string,
+    roles: readonly string[] = [],
+  ) {
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
       include: {
@@ -166,16 +172,29 @@ export default class PaymentService {
       throw new NotFoundException('Payment not found');
     }
 
-    if (!payment.booking) {
-      throw new BadRequestException(
-        'Payment is not associated with a class booking',
-      );
-    }
+    this.assertPaymentAccess(payment, actorId, roles);
 
     return payment;
   }
 
-  async findByBooking(bookingId: string) {
+  async findByBooking(
+    bookingId: string,
+    actorId?: string,
+    roles: readonly string[] = [],
+  ) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id: bookingId },
+      select: { learnerId: true, tutorId: true },
+    });
+    if (!booking) throw new NotFoundException('Booking not found');
+    if (
+      actorId !== undefined &&
+      booking.learnerId !== actorId &&
+      booking.tutorId !== actorId &&
+      !hasPermission(roles, 'payments:read')
+    ) {
+      throw new ForbiddenException('You are not a participant in this booking');
+    }
     return this.prisma.payment.findUnique({
       where: { bookingId },
       include: {
@@ -195,6 +214,7 @@ export default class PaymentService {
     providerRef: string,
     gatewayFee?: number,
     callback?: PaymentCallbackInput,
+    actorId?: string,
   ) {
     return this.withLockedPayment(paymentId, async (transaction) => {
       const payment = await transaction.payment.findUnique({
@@ -203,6 +223,13 @@ export default class PaymentService {
       });
       if (!payment) {
         throw new NotFoundException('Payment not found');
+      }
+      if (
+        actorId !== undefined &&
+        payment.createdById !== actorId &&
+        payment.booking?.learnerId !== actorId
+      ) {
+        throw new ForbiddenException('Only the payment owner can confirm it');
       }
       if (!payment.booking) {
         throw new BadRequestException(
@@ -251,7 +278,7 @@ export default class PaymentService {
       const transition = transitionPaymentAttempt(
         'pending',
         'pay',
-        callback ? 'provider' : 'system',
+        callback ? 'provider' : actorId ? 'buyer' : 'system',
       );
       await transaction.$queryRaw`
         SELECT "id" FROM "Booking" WHERE "id" = ${payment.booking.id}::uuid FOR UPDATE
@@ -261,7 +288,7 @@ export default class PaymentService {
         const pendingTransition = this.transitionBooking(
           bookingState,
           'payment_pending',
-          'system',
+          actorId ? 'learner' : 'system',
         );
         const pendingChanged = await transaction.booking.updateMany({
           where: {
@@ -278,7 +305,7 @@ export default class PaymentService {
       const bookingTransition = this.transitionBooking(
         bookingState,
         'pay',
-        callback ? 'provider' : 'system',
+        callback ? 'provider' : actorId ? 'learner' : 'system',
       );
       const bookingChanged = await transaction.booking.updateMany({
         where: {
@@ -532,9 +559,14 @@ export default class PaymentService {
     });
   }
 
-  async simulatePayment(paymentId: string, scenario: FakePaymentScenario) {
+  async simulatePayment(
+    paymentId: string,
+    scenario: FakePaymentScenario,
+    actorId?: string,
+  ) {
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
+      include: { booking: true },
     });
 
     if (!payment) {
@@ -543,14 +575,33 @@ export default class PaymentService {
     if (payment.provider !== 'fake') {
       throw new BadRequestException('Only fake payments can be simulated');
     }
+    this.assertPaymentAccess(payment, actorId);
 
     const providerRef = payment.providerRef ?? `fake_${payment.id}`;
     switch (scenario) {
       case 'success':
-        return this.confirmPayment(paymentId, providerRef);
+        return this.confirmPayment(
+          paymentId,
+          providerRef,
+          undefined,
+          undefined,
+          actorId,
+        );
       case 'duplicate':
-        await this.confirmPayment(paymentId, providerRef);
-        return this.confirmPayment(paymentId, providerRef);
+        await this.confirmPayment(
+          paymentId,
+          providerRef,
+          undefined,
+          undefined,
+          actorId,
+        );
+        return this.confirmPayment(
+          paymentId,
+          providerRef,
+          undefined,
+          undefined,
+          actorId,
+        );
       case 'delayed':
         if (payment.status !== 'pending') {
           throw new BadRequestException('Only pending payments can be delayed');
@@ -565,14 +616,26 @@ export default class PaymentService {
         return this.failFakePayment(paymentId, payment, 'failed');
       case 'refund':
         if (payment.status === 'pending') {
-          await this.confirmPayment(paymentId, providerRef);
+          await this.confirmPayment(
+            paymentId,
+            providerRef,
+            undefined,
+            undefined,
+            actorId,
+          );
         }
-        return this.refundPayment(paymentId, payment.amount);
+        return this.refundPayment(paymentId, payment.amount, actorId);
       case 'payout':
         if (payment.status === 'pending') {
-          await this.confirmPayment(paymentId, providerRef);
+          await this.confirmPayment(
+            paymentId,
+            providerRef,
+            undefined,
+            undefined,
+            actorId,
+          );
         }
-        return this.releasePayment(paymentId);
+        return this.releasePayment(paymentId, actorId);
       default:
         throw new BadRequestException('Unknown fake payment scenario');
     }
@@ -723,6 +786,25 @@ export default class PaymentService {
         where: { idempotencyKey: callback.idempotencyKey },
         data: { status: 'processed', processedAt: new Date() },
       });
+    }
+  }
+
+  private assertPaymentAccess(
+    payment: {
+      createdById: string | null;
+      booking?: { learnerId: string; tutorId: string } | null;
+    },
+    actorId?: string,
+    roles: readonly string[] = [],
+  ) {
+    if (
+      actorId !== undefined &&
+      payment.createdById !== actorId &&
+      payment.booking?.learnerId !== actorId &&
+      payment.booking?.tutorId !== actorId &&
+      !hasPermission(roles, 'payments:read')
+    ) {
+      throw new ForbiddenException('You do not have access to this payment');
     }
   }
 

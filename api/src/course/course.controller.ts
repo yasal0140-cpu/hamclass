@@ -6,6 +6,7 @@ import {
   Param,
   Query,
   UseGuards,
+  Request,
 } from '@nestjs/common';
 import CourseService from './course.service';
 import { CreateCourseDto } from './dto/create-course.dto';
@@ -28,7 +29,7 @@ export default class CourseController {
 
   @Post()
   @UseGuards(AuthGuard, AdminGuard)
-  async createCourse(@Body() dto: CreateCourseDto) {
-    return this.courseService.createCourse(dto);
+  async createCourse(@Body() dto: CreateCourseDto, @Request() req: any) {
+    return this.courseService.createCourse(dto, req.user.roles);
   }
 }

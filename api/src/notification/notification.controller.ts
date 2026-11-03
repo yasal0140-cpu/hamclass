@@ -1,4 +1,12 @@
-import { Controller, Post, Body, Get, Param, UseGuards } from '@nestjs/common';
+import {
+  Controller,
+  Post,
+  Body,
+  Get,
+  Param,
+  UseGuards,
+  Request,
+} from '@nestjs/common';
 import NotificationService from './notification.service';
 import { AuthGuard } from '../auth/auth.guard';
 
@@ -16,9 +24,10 @@ export default class NotificationController {
       title: string;
       message: string;
     },
+    @Request() request: any,
   ) {
     return this.notificationService.create(
-      body.userId,
+      request.user.id,
       body.type,
       body.title,
       body.message,
@@ -27,19 +36,22 @@ export default class NotificationController {
 
   @Post(':id/read')
   @UseGuards(AuthGuard)
-  async markAsRead(@Param('id') notificationId: string) {
-    return this.notificationService.markAsRead(notificationId);
+  async markAsRead(
+    @Param('id') notificationId: string,
+    @Request() request: any,
+  ) {
+    return this.notificationService.markAsRead(notificationId, request.user.id);
   }
 
-  @Get('unread/:userId')
+  @Get('unread')
   @UseGuards(AuthGuard)
-  async getUnread(@Param('userId') userId: string) {
-    return this.notificationService.getUnread(userId);
+  async getUnread(@Request() request: any) {
+    return this.notificationService.getUnread(request.user.id);
   }
 
-  @Get('/:userId')
+  @Get()
   @UseGuards(AuthGuard)
-  async getAll(@Param('userId') userId: string) {
-    return this.notificationService.getAll(userId);
+  async getAll(@Request() request: any) {
+    return this.notificationService.getAll(request.user.id);
   }
 }

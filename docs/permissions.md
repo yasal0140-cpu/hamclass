@@ -15,11 +15,17 @@ without an assigned role; permission failures return 403.
 | Moderate ads | No | No | Yes | No | Yes |
 | Read bookings and payments; view metrics | No | No | No | Yes | Yes |
 | Change commission settings | No | No | No | Yes | Yes |
+| Create courses/universities; review university suggestions | No | No | No | No | Yes |
 
 Admin controller routes require explicit `PermissionGuard` metadata. The
 corresponding `AdminService` methods repeat the permission check so direct
-service calls cannot bypass the controller. User-scoped services derive the
-actor from the session and perform ownership checks.
+service calls cannot bypass the controller. Course and university management
+services also require the super-admin permission. User-scoped services derive
+the actor from the session and perform ownership checks. Account export and
+deletion require the current password; deletion anonymizes login/profile fields,
+revokes sessions and tokens, and hides the user's listings and authored reviews.
+Historical bookings, payment/ledger entries, payout records, and dispute
+evidence remain attached to the anonymized account.
 
 Roles live in `Role`/`UserRole`. The authorization migration maps legacy
 `admin` accounts to `super-admin`, other legacy roles to `user`, and moves

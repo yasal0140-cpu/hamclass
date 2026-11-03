@@ -3,21 +3,50 @@ import { hasPermission } from './permissions';
 import { REQUIRED_PERMISSIONS } from './permissions.decorator';
 
 describe('role permission matrix', () => {
-  it.each([
-    ['user', 'users:read', false],
-    ['moderator', 'ads:moderate', true],
-    ['moderator', 'commission:manage', false],
-    ['finance-admin', 'payments:read', true],
-    ['finance-admin', 'users:suspend', false],
-    ['finance-admin', 'users:read', false],
-    ['super-admin', 'users:suspend', true],
-    ['guest', 'users:read', false],
-  ] as const)(
-    '%s has permission %s: %s',
-    (role, permission, allowed) => {
-      expect(hasPermission([role], permission)).toBe(allowed);
-    },
-  );
+  const permissions = [
+    'users:suspend',
+    'users:activate',
+    'users:read',
+    'ads:moderate',
+    'reports:read',
+    'commission:manage',
+    'bookings:read',
+    'payments:read',
+    'metrics:read',
+    'universities:manage',
+  ] as const;
+  const expected: Record<string, readonly string[]> = {
+    user: [],
+    moderator: [
+      'users:suspend',
+      'users:activate',
+      'users:read',
+      'ads:moderate',
+      'reports:read',
+    ],
+    'finance-admin': [
+      'commission:manage',
+      'bookings:read',
+      'payments:read',
+      'metrics:read',
+    ],
+    'super-admin': permissions,
+  };
+
+  it.each(Object.keys(expected))('checks every permission for %s', (role) => {
+    for (const permission of permissions) {
+      expect(hasPermission([role], permission)).toBe(
+        expected[role].includes(permission),
+      );
+    }
+  });
+
+  it('denies guest and missing role contexts', () => {
+    for (const permission of permissions) {
+      expect(hasPermission(['guest'], permission)).toBe(false);
+      expect(hasPermission([], permission)).toBe(false);
+    }
+  });
 });
 
 describe('PermissionGuard', () => {

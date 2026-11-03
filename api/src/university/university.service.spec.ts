@@ -138,7 +138,7 @@ describe('UniversityService', () => {
     transactionClient.auditLog.create.mockResolvedValue({});
 
     await expect(
-      service.approveSuggestion('suggestion-1', 'admin-1'),
+      service.approveSuggestion('suggestion-1', 'admin-1', ['super-admin']),
     ).resolves.toMatchObject({ university: { id: 'uni-new' } });
     expect(transactionClient.universityAlias.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -157,7 +157,9 @@ describe('UniversityService', () => {
     });
 
     await expect(
-      service.rejectSuggestion('suggestion-1', 'admin-1', '  '),
+      service.rejectSuggestion('suggestion-1', 'admin-1', '  ', [
+        'super-admin',
+      ]),
     ).rejects.toThrow(BadRequestException);
   });
 
@@ -179,6 +181,7 @@ describe('UniversityService', () => {
         'suggestion-1',
         'admin-1',
         'Not an accredited university',
+        ['super-admin'],
       ),
     ).resolves.toMatchObject({ status: 'rejected' });
     expect(transactionClient.auditLog.create).toHaveBeenCalledWith({
@@ -193,7 +196,16 @@ describe('UniversityService', () => {
     mockPrismaService.universitySuggestion.findUnique.mockResolvedValue(null);
 
     await expect(
-      service.approveSuggestion('missing', 'admin-1'),
+      service.approveSuggestion('missing', 'admin-1', ['super-admin']),
     ).rejects.toThrow(NotFoundException);
+  });
+
+  it('requires the super-admin permission in university services', async () => {
+    await expect(
+      service.approveSuggestion('suggestion-1', 'user-1', ['moderator']),
+    ).rejects.toThrow('You do not have permission for this action');
+    await expect(service.listSuggestions(['finance-admin'])).rejects.toThrow(
+      'You do not have permission for this action',
+    );
   });
 });

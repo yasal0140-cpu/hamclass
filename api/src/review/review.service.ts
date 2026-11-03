@@ -1,6 +1,11 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { containsProhibitedPublicText } from 'shared';
+import { hasPermission } from '../auth/permissions';
 
 @Injectable()
 export default class ReviewService {
@@ -8,6 +13,7 @@ export default class ReviewService {
 
   async create(
     bookingId: string,
+    actorId: string,
     tutorId: string,
     rating: number,
     comment?: string,
@@ -27,8 +33,12 @@ export default class ReviewService {
       throw new BadRequestException('Booking not found');
     }
 
+    if (booking.learnerId !== actorId) {
+      throw new ForbiddenException('Only the learner can review this booking');
+    }
+
     if (booking.tutorId !== tutorId) {
-      throw new BadRequestException('Not your booking');
+      throw new BadRequestException('Review must name the booking tutor');
     }
 
     if (booking.status !== 'completed') {
@@ -58,7 +68,7 @@ export default class ReviewService {
 
   async findByTutor(tutorId: string) {
     return this.prisma.review.findMany({
-      where: { tutorId },
+      where: { tutorId, status: 'visible', deletedAt: null },
       include: {
         booking: {
           include: {
@@ -70,9 +80,25 @@ export default class ReviewService {
     });
   }
 
-  async findByBooking(bookingId: string) {
+  async findByBooking(
+    bookingId: string,
+    actorId: string,
+    roles: readonly string[] = [],
+  ) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id: bookingId },
+      select: { learnerId: true, tutorId: true },
+    });
+    if (!booking) return null;
+    if (
+      booking.learnerId !== actorId &&
+      booking.tutorId !== actorId &&
+      !hasPermission(roles, 'bookings:read')
+    ) {
+      throw new ForbiddenException('You are not a participant in this booking');
+    }
     return this.prisma.review.findUnique({
-      where: { bookingId },
+      where: { bookingId, status: 'visible', deletedAt: null },
     });
   }
 }

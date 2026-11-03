@@ -34,14 +34,21 @@ export default class PaymentController {
 
   @Get(':id')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async findOne(@Param('id') paymentId: string) {
-    return this.paymentService.findById(paymentId);
+  async findOne(@Param('id') paymentId: string, @Request() req: any) {
+    return this.paymentService.findById(paymentId, req.user.id, req.user.roles);
   }
 
   @Get('booking/:bookingId')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async findByBooking(@Param('bookingId') bookingId: string) {
-    return this.paymentService.findByBooking(bookingId);
+  async findByBooking(
+    @Param('bookingId') bookingId: string,
+    @Request() req: any,
+  ) {
+    return this.paymentService.findByBooking(
+      bookingId,
+      req.user.id,
+      req.user.roles,
+    );
   }
 
   @Post(':id/confirm')
@@ -49,11 +56,14 @@ export default class PaymentController {
   async confirm(
     @Param('id') paymentId: string,
     @Body() body: { providerRef: string; gatewayFee?: number },
+    @Request() req: any,
   ) {
     return this.paymentService.confirmPayment(
       paymentId,
       body.providerRef,
       body.gatewayFee,
+      undefined,
+      req.user.id,
     );
   }
 
@@ -72,8 +82,13 @@ export default class PaymentController {
         | 'refund'
         | 'payout';
     },
+    @Request() req: any,
   ) {
-    return this.paymentService.simulatePayment(paymentId, body.scenario);
+    return this.paymentService.simulatePayment(
+      paymentId,
+      body.scenario,
+      req.user.id,
+    );
   }
 
   @Post(':id/release')

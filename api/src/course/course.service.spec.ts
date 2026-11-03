@@ -113,7 +113,7 @@ describe('CourseService', () => {
       mockPrismaService.course.findFirst.mockResolvedValue(null);
       mockPrismaService.course.create.mockResolvedValue(mockCreated);
 
-      const result = await service.createCourse(dto);
+      const result = await service.createCourse(dto, ['super-admin']);
 
       expect(result).toEqual(mockCreated);
       expect(mockPrismaService.course.create).toHaveBeenCalledWith({
@@ -126,6 +126,19 @@ describe('CourseService', () => {
       });
     });
 
+    it('requires the super-admin permission in the service', async () => {
+      await expect(
+        service.createCourse(
+          {
+            title: 'Linear Algebra',
+            universityId: 'uni_1',
+          },
+          ['finance-admin'],
+        ),
+      ).rejects.toThrow('You do not have permission for this action');
+      expect(mockPrismaService.university.findUnique).not.toHaveBeenCalled();
+    });
+
     it('should throw NotFoundException when university not found', async () => {
       const dto: CreateCourseDto = {
         title: 'Linear Algebra',
@@ -133,7 +146,7 @@ describe('CourseService', () => {
       };
       mockPrismaService.university.findUnique.mockResolvedValue(null);
 
-      await expect(service.createCourse(dto)).rejects.toThrow(
+      await expect(service.createCourse(dto, ['super-admin'])).rejects.toThrow(
         NotFoundException,
       );
     });
@@ -148,7 +161,7 @@ describe('CourseService', () => {
         isActive: false,
       });
 
-      await expect(service.createCourse(dto)).rejects.toThrow(
+      await expect(service.createCourse(dto, ['super-admin'])).rejects.toThrow(
         BadRequestException,
       );
     });
@@ -167,7 +180,7 @@ describe('CourseService', () => {
         title: 'Calculus II',
       });
 
-      await expect(service.createCourse(dto)).rejects.toThrow(
+      await expect(service.createCourse(dto, ['super-admin'])).rejects.toThrow(
         BadRequestException,
       );
     });

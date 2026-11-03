@@ -1,4 +1,9 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  ForbiddenException,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { transitionResourceOrder } from './resource-order.machine';
 import { v4 as uuidv4 } from 'uuid';
@@ -144,7 +149,20 @@ export default class ResourceService {
     );
   }
 
-  async update(resourceId: string, data: any) {
+  async update(
+    resourceId: string,
+    actorId: string,
+    data: {
+      title?: string;
+      course?: string;
+      type?: 'book' | 'notes' | 'summary';
+      condition?: 'new' | 'good' | 'fair';
+      price?: number;
+      stock?: number;
+      description?: string;
+      isDigital?: boolean;
+    },
+  ) {
     if (
       [data.title, data.course, data.description].some(
         (value) =>
@@ -156,15 +174,35 @@ export default class ResourceService {
       );
     }
 
-    return this.prisma.resource.update({
+    const resource = await this.prisma.resource.findUnique({
       where: { id: resourceId },
+      select: { sellerId: true, deletedAt: true },
+    });
+    if (!resource || resource.deletedAt) {
+      throw new NotFoundException('Resource not found');
+    }
+    if (resource.sellerId !== actorId) {
+      throw new ForbiddenException('Only the seller can update this resource');
+    }
+    return this.prisma.resource.update({
+      where: { id: resourceId, sellerId: actorId },
       data,
     });
   }
 
-  async delete(resourceId: string) {
-    return this.prisma.resource.update({
+  async delete(resourceId: string, actorId: string) {
+    const resource = await this.prisma.resource.findUnique({
       where: { id: resourceId },
+      select: { sellerId: true, deletedAt: true },
+    });
+    if (!resource || resource.deletedAt) {
+      throw new NotFoundException('Resource not found');
+    }
+    if (resource.sellerId !== actorId) {
+      throw new ForbiddenException('Only the seller can delete this resource');
+    }
+    return this.prisma.resource.update({
+      where: { id: resourceId, sellerId: actorId },
       data: { deletedAt: new Date(), status: 'archived' },
     });
   }

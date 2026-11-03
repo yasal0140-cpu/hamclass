@@ -1,6 +1,11 @@
-import { Injectable, BadRequestException } from '@nestjs/common';
+import {
+  Injectable,
+  BadRequestException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import AdService from '../ad/ad.service';
+import { hasPermission } from '../auth/permissions';
 import { calculateClassAmounts } from 'shared';
 import {
   BookingActor,
@@ -213,8 +218,12 @@ export default class BookingService {
     });
   }
 
-  async getBooking(bookingId: string) {
-    return this.prisma.booking.findUnique({
+  async getBooking(
+    bookingId: string,
+    actorId: string,
+    roles: readonly string[] = [],
+  ) {
+    const booking = await this.prisma.booking.findUnique({
       where: { id: bookingId },
       include: {
         learner: { select: { id: true, name: true, username: true } },
@@ -222,9 +231,26 @@ export default class BookingService {
         ad: { include: { user: { select: { name: true, username: true } } } },
       },
     });
+    if (!booking) throw new BadRequestException('Booking not found');
+    if (
+      booking.learnerId !== actorId &&
+      booking.tutorId !== actorId &&
+      !hasPermission(roles, 'bookings:read')
+    ) {
+      throw new ForbiddenException('You are not a participant in this booking');
+    }
+    return booking;
   }
 
-  async getUserBookings(userId: string, role: 'learner' | 'tutor') {
+  async getUserBookings(
+    userId: string,
+    role: 'learner' | 'tutor',
+    actorId: string,
+    roles: readonly string[] = [],
+  ) {
+    if (userId !== actorId && !hasPermission(roles, 'bookings:read')) {
+      throw new ForbiddenException('You can only view your own bookings');
+    }
     if (role === 'learner') {
       return this.prisma.booking.findMany({
         where: { learnerId: userId },
