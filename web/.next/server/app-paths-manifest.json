@@ -1,6 +1,0 @@
-{
-  "/page": "app/page.js",
-  "/search/page": "app/search/page.js",
-  "/ad/create/page": "app/ad/create/page.js",
-  "/profile/settings/page": "app/profile/settings/page.js"
-}
