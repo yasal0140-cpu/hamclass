@@ -305,7 +305,7 @@ export default class UniversityService {
 
       await tx.ad.updateMany({
         where: { universityId: sourceId },
-        data: { universityId: targetId, university: target.name },
+        data: { universityId: targetId },
       });
 
       await tx.course.updateMany({

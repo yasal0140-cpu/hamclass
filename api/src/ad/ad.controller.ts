@@ -28,7 +28,52 @@ export default class AdController {
       courseTitle: dto.courseTitle,
       pricePerHour: dto.pricePerHour,
       deliveryMode: dto.deliveryMode,
+      description: dto.description,
+      topics: dto.topics,
+      city: dto.city,
+      availabilityText: dto.availabilityText,
+      level: dto.level,
     });
+  }
+
+  @Post(':id/publish')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async publish(@Param('id') adId: string, @Request() req: any) {
+    return this.adService.publish(adId, req.user.id);
+  }
+
+  @Post(':id/pause')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async pause(@Param('id') adId: string, @Request() req: any) {
+    return this.adService.pause(adId, req.user.id);
+  }
+
+  @Post(':id/resume')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async resume(@Param('id') adId: string, @Request() req: any) {
+    return this.adService.resume(adId, req.user.id);
+  }
+
+  @Post(':id/hide')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async hide(@Param('id') adId: string, @Request() req: any) {
+    return this.adService.hide(adId, req.user.id, req.user.roles);
+  }
+
+  @Post(':id/reject')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async reject(
+    @Param('id') adId: string,
+    @Body() body: { reason: string },
+    @Request() req: any,
+  ) {
+    return this.adService.reject(adId, req.user.id, req.user.roles, body.reason);
+  }
+
+  @Post(':id/restore')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async restore(@Param('id') adId: string, @Request() req: any) {
+    return this.adService.restore(adId, req.user.id, req.user.roles);
   }
 
   @Get()
@@ -63,6 +108,6 @@ export default class AdController {
   @Delete(':id')
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async remove(@Param('id') adId: string, @Request() req: any) {
-    return this.adService.delete(adId, req.user.id);
+    return this.adService.softDelete(adId, req.user.id);
   }
 }

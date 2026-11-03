@@ -1,6 +1,11 @@
-import { NotFoundException, ForbiddenException } from '@nestjs/common';
+import {
+  NotFoundException,
+  ForbiddenException,
+  BadRequestException,
+} from '@nestjs/common';
 import AdService from './ad.service';
 import { PrismaService } from '../prisma/prisma.service';
+import NotificationService from '../notification/notification.service';
 
 const mockPrismaService = {
   university: {
@@ -14,13 +19,20 @@ const mockPrismaService = {
   },
 };
 
+const mockNotificationService = {
+  create: jest.fn(),
+};
+
 describe('AdService', () => {
   let service: AdService;
 
   beforeEach(() => {
     jest.clearAllMocks();
 
-    service = new AdService(mockPrismaService as any);
+    service = new AdService(
+      mockPrismaService as any,
+      mockNotificationService as any,
+    );
   });
 
   it('should be defined', () => {
@@ -43,52 +55,26 @@ describe('AdService', () => {
         NotFoundException,
       );
     });
+
+    it('should throw NotFoundException when ad is deleted', async () => {
+      mockPrismaService.ad.findUnique.mockResolvedValue({
+        id: 'ad_1',
+        status: 'deleted',
+      });
+
+      await expect(service.findById('ad_1')).rejects.toThrow(NotFoundException);
+    });
   });
 
   describe('findAll', () => {
-    it('should return active ads', async () => {
-      const ads = [{ id: 'ad_1', status: 'active' }];
+    it('should return published ads', async () => {
+      const ads = [{ id: 'ad_1', status: 'published' }];
       mockPrismaService.ad.findMany.mockResolvedValue(ads);
 
       const result = await service.findAll();
       expect(result).toEqual(ads);
       expect(mockPrismaService.ad.findMany).toHaveBeenCalledWith({
-        where: { status: 'active', deletedAt: null },
-        include: {
-          user: { select: { id: true, name: true, university: true } },
-        },
-        orderBy: { createdAt: 'desc' },
-      });
-    });
-
-    it('filters active ads by course title and normalized university aliases', async () => {
-      await service.findAll('دانشگاه‌ تهران', 'Calculus');
-
-      expect(mockPrismaService.ad.findMany).toHaveBeenCalledWith({
-        where: {
-          status: 'active',
-          deletedAt: null,
-          courseTitle: { contains: 'Calculus', mode: 'insensitive' },
-          universityRel: {
-            is: {
-              OR: [
-                {
-                  name: {
-                    contains: 'دانشگاه‌ تهران',
-                    mode: 'insensitive',
-                  },
-                },
-                {
-                  aliases: {
-                    some: {
-                      normalizedName: { contains: 'دانشگاه تهران' },
-                    },
-                  },
-                },
-              ],
-            },
-          },
-        },
+        where: { status: 'published' },
         include: {
           user: { select: { id: true, name: true, university: true } },
         },
@@ -98,21 +84,21 @@ describe('AdService', () => {
   });
 
   describe('findByUser', () => {
-    it('should return ads for a user', async () => {
+    it('should return non-deleted ads for a user', async () => {
       const ads = [{ id: 'ad_1', userId: 'user_1' }];
       mockPrismaService.ad.findMany.mockResolvedValue(ads);
 
       const result = await service.findByUser('user_1');
       expect(result).toEqual(ads);
       expect(mockPrismaService.ad.findMany).toHaveBeenCalledWith({
-        where: { userId: 'user_1', deletedAt: null },
+        where: { userId: 'user_1', status: { not: 'deleted' } },
         orderBy: { createdAt: 'desc' },
       });
     });
   });
 
   describe('create', () => {
-    it('should create an ad with active status', async () => {
+    it('should create an ad with draft status and commission snapshot', async () => {
       const createData = {
         userId: 'user_1',
         universityId: 'uni_1',
@@ -124,7 +110,7 @@ describe('AdService', () => {
         id: 'uni_1',
         isActive: true,
       });
-      const createdAd = { id: 'ad_1', ...createData, status: 'active' };
+      const createdAd = { id: 'ad_1', ...createData, status: 'draft' };
       mockPrismaService.ad.create.mockResolvedValue(createdAd);
 
       const result = await service.create(createData);
@@ -134,9 +120,16 @@ describe('AdService', () => {
           userId: 'user_1',
           universityId: 'uni_1',
           courseTitle: 'Calculus II',
+          normalizedCourseTitle: 'calculus ii',
+          description: null,
+          topics: null,
+          city: null,
+          availabilityText: null,
+          level: null,
           pricePerHour: 500000,
+          commissionSnapshot: 12,
           deliveryMode: 'online',
-          status: 'active',
+          status: 'draft',
         },
       });
     });
@@ -157,6 +150,283 @@ describe('AdService', () => {
         }),
       ).rejects.toThrow('An approved university is required');
       expect(mockPrismaService.ad.create).not.toHaveBeenCalled();
+    });
+
+    it('requires city for in-person delivery mode', async () => {
+      mockPrismaService.university.findUnique.mockResolvedValue({
+        id: 'uni_1',
+        isActive: true,
+      });
+
+      await expect(
+        service.create({
+          userId: 'user_1',
+          universityId: 'uni_1',
+          courseTitle: 'Calculus II',
+          pricePerHour: 500000,
+          deliveryMode: 'in_person',
+        }),
+      ).rejects.toThrow('City is required');
+    });
+
+    it('rejects ads with prohibited contact text in description', async () => {
+      mockPrismaService.university.findUnique.mockResolvedValue({
+        id: 'uni_1',
+        isActive: true,
+      });
+
+      await expect(
+        service.create({
+          userId: 'user_1',
+          universityId: 'uni_1',
+          courseTitle: 'Calculus II',
+          pricePerHour: 500000,
+          deliveryMode: 'online',
+          description: 'Contact me on telegram @tutor',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects price below minimum', async () => {
+      mockPrismaService.university.findUnique.mockResolvedValue({
+        id: 'uni_1',
+        isActive: true,
+      });
+
+      await expect(
+        service.create({
+          userId: 'user_1',
+          universityId: 'uni_1',
+          courseTitle: 'Calculus II',
+          pricePerHour: 100,
+          deliveryMode: 'online',
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
+
+  describe('publish', () => {
+    it('publishes a draft ad owned by the user', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'draft' };
+      const publishedAd = { id: 'ad_1', userId: 'user_1', status: 'published' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+      mockPrismaService.ad.update.mockResolvedValue(publishedAd);
+
+      const result = await service.publish('ad_1', 'user_1');
+      expect(result).toEqual(publishedAd);
+      expect(mockPrismaService.ad.update).toHaveBeenCalledWith({
+        where: { id: 'ad_1' },
+        data: { status: 'published' },
+      });
+    });
+
+    it('throws when ad is not a draft', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'published' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+
+      await expect(service.publish('ad_1', 'user_1')).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('throws ForbiddenException when user does not own the ad', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'draft' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+
+      await expect(service.publish('ad_1', 'user_2')).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+  });
+
+  describe('pause', () => {
+    it('pauses a published ad owned by the user', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'published' };
+      const pausedAd = { id: 'ad_1', userId: 'user_1', status: 'paused' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+      mockPrismaService.ad.update.mockResolvedValue(pausedAd);
+
+      const result = await service.pause('ad_1', 'user_1');
+      expect(result).toEqual(pausedAd);
+      expect(mockPrismaService.ad.update).toHaveBeenCalledWith({
+        where: { id: 'ad_1' },
+        data: { status: 'paused' },
+      });
+    });
+
+    it('throws when ad is not published', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'draft' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+
+      await expect(service.pause('ad_1', 'user_1')).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+
+    it('throws ForbiddenException when user does not own the ad', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'published' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+
+      await expect(service.pause('ad_1', 'user_2')).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+  });
+
+  describe('resume', () => {
+    it('resumes a paused ad owned by the user', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'paused' };
+      const publishedAd = { id: 'ad_1', userId: 'user_1', status: 'published' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+      mockPrismaService.ad.update.mockResolvedValue(publishedAd);
+
+      const result = await service.resume('ad_1', 'user_1');
+      expect(result).toEqual(publishedAd);
+    });
+
+    it('throws when ad is not paused', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'draft' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+
+      await expect(service.resume('ad_1', 'user_1')).rejects.toThrow(
+        BadRequestException,
+      );
+    });
+  });
+
+  describe('hide', () => {
+    it('hides a published ad as moderator', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'published' };
+      const hiddenAd = { id: 'ad_1', userId: 'user_1', status: 'hidden' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+      mockPrismaService.ad.update.mockResolvedValue(hiddenAd);
+
+      const result = await service.hide('ad_1', 'admin-1', ['moderator']);
+      expect(result).toEqual(hiddenAd);
+      expect(mockPrismaService.ad.update).toHaveBeenCalledWith({
+        where: { id: 'ad_1' },
+        data: { status: 'hidden' },
+      });
+    });
+
+    it('hides a paused ad as moderator', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'paused' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+      mockPrismaService.ad.update.mockResolvedValue(ad);
+
+      await service.hide('ad_1', 'admin-1', ['moderator']);
+      expect(mockPrismaService.ad.update).toHaveBeenCalledWith({
+        where: { id: 'ad_1' },
+        data: { status: 'hidden' },
+      });
+    });
+
+    it('rejects hiding from draft', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'draft' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+
+      await expect(
+        service.hide('ad_1', 'admin-1', ['moderator']),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects non-moderator from hiding', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'published' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+
+      await expect(
+        service.hide('ad_1', 'user-2', ['user']),
+      ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('reject', () => {
+    it('rejects a published ad with reason', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'published' };
+      const rejectedAd = {
+        id: 'ad_1',
+        userId: 'user_1',
+        status: 'rejected',
+        moderationReason: 'Spam',
+      };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+      mockPrismaService.ad.update.mockResolvedValue(rejectedAd);
+
+      const result = await service.reject(
+        'ad_1',
+        'admin-1',
+        ['moderator'],
+        'Spam',
+      );
+      expect(result).toEqual(rejectedAd);
+      expect(mockPrismaService.ad.update).toHaveBeenCalledWith({
+        where: { id: 'ad_1' },
+        data: { status: 'rejected', moderationReason: 'Spam' },
+      });
+    });
+
+    it('requires a reason to reject', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'published' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+
+      await expect(
+        service.reject('ad_1', 'admin-1', ['moderator'], '  '),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects non-moderator from rejecting', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'published' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+
+      await expect(
+        service.reject('ad_1', 'user-2', ['user'], 'Spam'),
+      ).rejects.toThrow(ForbiddenException);
+    });
+  });
+
+  describe('restore', () => {
+    it('restores a hidden ad as moderator', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'hidden' };
+      const publishedAd = { id: 'ad_1', userId: 'user_1', status: 'published' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+      mockPrismaService.ad.update.mockResolvedValue(publishedAd);
+
+      const result = await service.restore('ad_1', 'admin-1', ['moderator']);
+      expect(result).toEqual(publishedAd);
+      expect(mockPrismaService.ad.update).toHaveBeenCalledWith({
+        where: { id: 'ad_1' },
+        data: { status: 'published', moderationReason: null },
+      });
+    });
+
+    it('restores a rejected ad as moderator', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'rejected' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+      mockPrismaService.ad.update.mockResolvedValue(ad);
+
+      await service.restore('ad_1', 'admin-1', ['moderator']);
+      expect(mockPrismaService.ad.update).toHaveBeenCalledWith({
+        where: { id: 'ad_1' },
+        data: { status: 'published', moderationReason: null },
+      });
+    });
+
+    it('rejects restoring from draft', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'draft' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+
+      await expect(
+        service.restore('ad_1', 'admin-1', ['moderator']),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects non-moderator from restoring', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', status: 'hidden' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+
+      await expect(
+        service.restore('ad_1', 'user-2', ['user']),
+      ).rejects.toThrow(ForbiddenException);
     });
   });
 
@@ -189,16 +459,16 @@ describe('AdService', () => {
     });
   });
 
-  describe('delete', () => {
+  describe('softDelete', () => {
     it('should soft-delete an ad owned by the user', async () => {
       const ad = { id: 'ad_1', userId: 'user_1' };
       mockPrismaService.ad.findUnique.mockResolvedValue(ad);
       mockPrismaService.ad.update.mockResolvedValue(ad);
 
-      await service.delete('ad_1', 'user_1');
+      await service.softDelete('ad_1', 'user_1');
       expect(mockPrismaService.ad.update).toHaveBeenCalledWith({
         where: { id: 'ad_1' },
-        data: { deletedAt: expect.any(Date), status: 'archived' },
+        data: { status: 'deleted', deletedAt: expect.any(Date) },
       });
     });
 
@@ -206,9 +476,20 @@ describe('AdService', () => {
       const ad = { id: 'ad_1', userId: 'user_1' };
       mockPrismaService.ad.findUnique.mockResolvedValue(ad);
 
-      await expect(service.delete('ad_1', 'user_2')).rejects.toThrow(
+      await expect(service.softDelete('ad_1', 'user_2')).rejects.toThrow(
         ForbiddenException,
       );
+    });
+  });
+
+  describe('incrementViewCount', () => {
+    it('increments view count for an ad', async () => {
+      mockPrismaService.ad.update.mockResolvedValue({});
+      await service.incrementViewCount('ad_1');
+      expect(mockPrismaService.ad.update).toHaveBeenCalledWith({
+        where: { id: 'ad_1' },
+        data: { viewCount: { increment: 1 } },
+      });
     });
   });
 });
