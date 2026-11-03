@@ -5,14 +5,24 @@ import { useState } from 'react';
 import { Controller, useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { containsProhibitedPublicText } from 'shared';
-import UniversityPicker from '../../../components/UniversityPicker';
-import fa from '../../../locales/fa';
+import { formatToman } from 'shared';
+import UniversityPicker from '@/components/UniversityPicker';
+import { Button } from '@/components/ui/Button';
+import { Card } from '@/components/ui/Card';
+import { Input } from '@/components/ui/Input';
+import { Textarea } from '@/components/ui/Textarea';
+import fa from '@/locales/fa';
 
 type AdForm = {
   universityId: string;
   courseTitle: string;
   pricePerHourToman: number;
   deliveryMode: 'online' | 'in_person' | 'both';
+  description?: string;
+  topics?: string;
+  city?: string;
+  availabilityText?: string;
+  level?: string;
 };
 
 const adSchema = z.object({
@@ -31,10 +41,40 @@ const adSchema = z.object({
     .int(fa.priceMustBePositive)
     .positive(fa.priceMustBePositive),
   deliveryMode: z.enum(['online', 'in_person', 'both']),
+  description: z
+    .string()
+    .refine(
+      (value) => !containsProhibitedPublicText(value),
+      fa.publicTextBlocked,
+    )
+    .optional(),
+  topics: z
+    .string()
+    .refine(
+      (value) => !containsProhibitedPublicText(value),
+      fa.publicTextBlocked,
+    )
+    .optional(),
+  city: z.string().optional(),
+  availabilityText: z.string().optional(),
+  level: z.string().optional(),
 });
 
+const deliveryModes: { value: 'online' | 'in_person' | 'both'; label: string }[] = [
+  { value: 'online', label: fa.online },
+  { value: 'in_person', label: fa.inPerson },
+  { value: 'both', label: fa.either },
+];
+
 export default function CreateAdPage() {
-  const { control, register, handleSubmit, reset } = useForm<AdForm>({
+  const [localDeliveryMode, setLocalDeliveryMode] = useState<'online' | 'in_person' | 'both'>('online');
+  const {
+    control,
+    register,
+    handleSubmit,
+    reset,
+    formState: { errors },
+  } = useForm<AdForm>({
     defaultValues: { deliveryMode: 'online' },
   });
   const [success, setSuccess] = useState(false);
@@ -56,7 +96,12 @@ export default function CreateAdPage() {
           universityId: validated.universityId,
           courseTitle: validated.courseTitle,
           pricePerHour: validated.pricePerHourToman * 10,
-          deliveryMode: validated.deliveryMode,
+          deliveryMode: localDeliveryMode,
+          description: validated.description,
+          topics: validated.topics,
+          city: validated.city,
+          availabilityText: validated.availabilityText,
+          level: validated.level,
         }),
       });
 
@@ -82,7 +127,7 @@ export default function CreateAdPage() {
   };
 
   return (
-    <main className="min-h-screen bg-background p-4">
+    <main className="min-h-screen bg-background p-4" id="main-content">
       <div className="mx-auto max-w-2xl">
         <nav className="mb-6">
           <Link href="/" className="text-muted-foreground hover:text-primary">
@@ -91,110 +136,164 @@ export default function CreateAdPage() {
         </nav>
 
         <section className="mb-8">
-          <h1 className="mb-4 text-2xl font-bold">{fa.postAd}</h1>
+          <div className="flex items-center gap-2">
+            <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
+              <span className="text-primary font-bold">+</span>
+            </div>
+            <h1 className="text-2xl font-bold">{fa.postAd}</h1>
+          </div>
           {error && (
-            <p
-              role="alert"
-              className="mb-4 rounded bg-red-100 p-3 text-red-700"
-            >
-              {error}
-            </p>
+            <Card className="p-4 border-red-200 bg-red-50">
+              <div className="flex items-start gap-3">
+                <span className="text-red-600 shrink-0">⚠</span>
+                <p className="text-sm text-red-900" role="alert">
+                  {error}
+                </p>
+              </div>
+            </Card>
           )}
           {success && (
-            <p
-              role="status"
-              className="mb-4 rounded bg-green-100 p-3 text-green-700"
-            >
-              {fa.adCreated}
-            </p>
+            <Card className="p-4 border-green-200 bg-green-50">
+              <div className="flex items-start gap-3">
+                <span className="text-green-600 shrink-0">✓</span>
+                <p className="text-sm text-green-900">{fa.adCreated}</p>
+              </div>
+            </Card>
           )}
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-            <Controller
-              name="universityId"
-              control={control}
-              rules={{ required: true }}
-              render={({ field }) => (
-                <UniversityPicker
-                  id="universityId"
-                  label={fa.university}
-                  value={field.value || ''}
-                  onChange={field.onChange}
-                  required
-                />
-              )}
-            />
+          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+            <div className="space-y-4">
+              <Controller
+                name="universityId"
+                control={control}
+                rules={{ required: true }}
+                render={({ field }) => (
+                  <UniversityPicker
+                    id="universityId"
+                    label={fa.university}
+                    value={field.value || ''}
+                    onChange={field.onChange}
+                    required
+                  />
+                )}
+              />
+            </div>
 
-            <div>
-              <label
-                htmlFor="courseTitle"
-                className="mb-1 block text-sm font-medium"
-              >
-                {fa.course}
-              </label>
-              <input
+            <div className="space-y-4">
+              <Input
+                label={fa.adTitle}
                 id="courseTitle"
                 {...register('courseTitle', { required: true })}
-                required
-                minLength={2}
-                maxLength={255}
-                className="w-full rounded-lg border border-border p-2"
+                helper={fa.coursePlaceholder}
+                error={errors.courseTitle?.message}
+              />
+
+              <div className="space-y-2">
+                <label className="mb-1 block text-sm font-medium">
+                  {fa.pricePerHour}
+                </label>
+                <div className="relative">
+                  <Input
+                    id="pricePerHourToman"
+                    {...register('pricePerHourToman', {
+                      required: true,
+                      valueAsNumber: true,
+                    })}
+                    type="number"
+                    min="1"
+                    step="1000"
+                    className="pl-10"
+                    error={errors.pricePerHourToman?.message}
+                  />
+                  <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">
+                    تومان
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {fa.savedAsRials}
+                </p>
+              </div>
+
+              <div className="space-y-2">
+                <label className="mb-1 block text-sm font-medium">
+                  {fa.delivery}
+                </label>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                  {deliveryModes.map((mode) => (
+                    <button
+                      key={mode.value}
+                      type="button"
+                      onClick={() => setLocalDeliveryMode(mode.value)}
+                      className={`rounded-card border px-3 py-2 text-sm font-medium transition-colors ${
+                        localDeliveryMode === mode.value
+                          ? 'bg-primary border-primary text-primary-foreground'
+                          : 'border-input bg-background text-muted-foreground hover:bg-accent hover:text-primary'
+                      }`}
+                    >
+                      {mode.label}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="hidden"
+                  {...register('deliveryMode', { value: localDeliveryMode })}
+                />
+              </div>
+
+              {(
+                localDeliveryMode === 'in_person' ||
+                localDeliveryMode === 'both'
+              ) && (
+                <Input
+                  label="شهر"
+                  id="city"
+                  {...register('city')}
+                  placeholder="مثلاً تهران"
+                  error={errors.city?.message}
+                />
+              )}
+
+              <Textarea
+                label="توضیحات"
+                id="description"
+                {...register('description')}
+                helper="حداکثر ۲۰۰۰ نویسه"
+                error={errors.description?.message}
+              />
+
+              <Input
+                label="موضوعات"
+                id="topics"
+                {...register('topics')}
+                placeholder="مثلاً ریاضی،فیزیک،MATH-102"
+                error={errors.topics?.message}
+              />
+
+              <Input
+                label="ظرفیت زمانی"
+                id="availabilityText"
+                {...register('availabilityText')}
+                placeholder="مثلاً جمععه‌ها و شنبه‌ها"
+                error={errors.availabilityText?.message}
+              />
+
+              <Input
+                label="سطح"
+                id="level"
+                {...register('level')}
+                placeholder="مثلاً دانشگاهی"
+                error={errors.level?.message}
               />
             </div>
 
-            <div>
-              <label
-                htmlFor="pricePerHourToman"
-                className="mb-1 block text-sm font-medium"
-              >
-                {fa.pricePerHour}
-              </label>
-              <input
-                id="pricePerHourToman"
-                {...register('pricePerHourToman', {
-                  required: true,
-                  valueAsNumber: true,
-                })}
-                type="number"
-                min="1"
-                step="1"
-                required
-                className="w-full rounded-lg border border-border p-2"
-              />
-              <p className="mt-1 text-xs text-muted-foreground">
-                {fa.savedAsRials}
+            <div className="pt-6 border-t border-border">
+              <Button type="submit" className="w-full">
+                {fa.create}
+              </Button>
+              <p className="text-sm text-muted-foreground mt-4">
+                {fa.commission}
               </p>
             </div>
-
-            <div>
-              <label
-                htmlFor="deliveryMode"
-                className="mb-1 block text-sm font-medium"
-              >
-                {fa.delivery}
-              </label>
-              <select
-                id="deliveryMode"
-                {...register('deliveryMode', { required: true })}
-                className="w-full rounded-lg border border-border p-2"
-              >
-                <option value="online">{fa.online}</option>
-                <option value="in_person">{fa.inPerson}</option>
-                <option value="both">{fa.either}</option>
-              </select>
-            </div>
-
-            <button
-              type="submit"
-              className="w-full rounded-lg bg-primary px-4 py-2 font-medium text-primary-foreground"
-            >
-              {fa.create}
-            </button>
-            <p className="text-sm text-muted-foreground">{fa.commission}</p>
-            <p className="text-sm text-muted-foreground">{fa.materialRights}</p>
-            <p className="text-sm text-muted-foreground">
-              {fa.publicTextBlocked}
-            </p>
           </form>
         </section>
       </div>
