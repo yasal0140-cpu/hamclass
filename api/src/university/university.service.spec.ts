@@ -297,7 +297,7 @@ describe('UniversityService', () => {
       });
       expect(transactionClient.ad.updateMany).toHaveBeenCalledWith({
         where: { universityId: 'uni-1' },
-        data: { universityId: 'uni-2', university: 'Target University' },
+        data: { universityId: 'uni-2' },
       });
       expect(transactionClient.course.updateMany).toHaveBeenCalledWith({
         where: { universityId: 'uni-1' },
