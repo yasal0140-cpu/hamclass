@@ -22,75 +22,120 @@ export default class BookingService {
       throw new BadRequestException('Ad not found or inactive');
     }
 
-    // Check if user already has a booking for this ad
-    const existingBooking = await this.prisma.booking.findFirst({
-      where: { adId, learnerId },
-    });
-
-    if (existingBooking) {
-      throw new BadRequestException('You already have a booking for this ad');
-    }
-
     // Calculate price (price per hour * hours)
     const hours = (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60);
     const priceTotal = ad.pricePerHour * Math.ceil(hours);
     const { commissionRials: commission, tutorShareRials: tutorShare } =
       calculateClassAmounts(priceTotal);
-    const learner = await this.prisma.user.findUnique({
-      where: { id: learnerId },
-      select: { id: true, name: true, username: true },
-    });
+    return this.prisma.$transaction(
+      async (transaction) => {
+        const existingBooking = await transaction.booking.findFirst({
+          where: { adId, learnerId },
+        });
+        if (existingBooking) {
+          throw new BadRequestException(
+            'You already have a booking for this ad',
+          );
+        }
 
-    if (!learner) {
-      throw new BadRequestException('Learner not found');
-    }
+        const learner = await transaction.user.findUnique({
+          where: { id: learnerId },
+          select: { id: true, name: true, username: true },
+        });
+        if (!learner) {
+          throw new BadRequestException('Learner not found');
+        }
 
-    const booking = await this.prisma.booking.create({
-      data: {
-        learnerId,
-        tutorId: ad.userId,
-        adId,
-        status: 'pending',
-        startTime,
-        endTime,
-        priceTotal,
-        commission,
-        tutorShare,
-        commissionPolicySnapshot: {
-          version: 'mvp-12-percent-v1',
-          rateBps: 1200,
-          currency: 'IRR',
-        },
-        learnerSnapshot: learner,
-        tutorSnapshot: {
-          id: ad.user.id,
-          name: ad.user.name,
-          username: ad.user.username,
-        },
-        adSnapshot: {
-          id: ad.id,
-          courseTitle: ad.courseTitle,
-          universityId: ad.universityId,
-          deliveryMode: ad.deliveryMode,
-          pricePerHour: ad.pricePerHour,
-        },
-        priceSnapshot: {
-          currency: 'IRR',
-          amount: priceTotal,
-          commission,
-          tutorShare,
-        },
+        return transaction.booking.create({
+          data: {
+            learnerId,
+            tutorId: ad.userId,
+            adId,
+            status: 'pending',
+            startTime,
+            endTime,
+            priceTotal,
+            commission,
+            tutorShare,
+            commissionPolicySnapshot: {
+              version: 'mvp-12-percent-v1',
+              rateBps: 1200,
+              currency: 'IRR',
+            },
+            learnerSnapshot: learner,
+            tutorSnapshot: {
+              id: ad.user.id,
+              name: ad.user.name,
+              username: ad.user.username,
+            },
+            adSnapshot: {
+              id: ad.id,
+              courseTitle: ad.courseTitle,
+              universityId: ad.universityId,
+              deliveryMode: ad.deliveryMode,
+              pricePerHour: ad.pricePerHour,
+            },
+            priceSnapshot: {
+              currency: 'IRR',
+              amount: priceTotal,
+              commission,
+              tutorShare,
+            },
+          },
+        });
       },
-    });
-
-    return booking;
+      { isolationLevel: 'Serializable' },
+    );
   }
 
   async confirmBooking(bookingId: string) {
-    return this.prisma.booking.update({
-      where: { id: bookingId },
-      data: { status: 'confirmed' },
-    });
+    return this.prisma.$transaction(
+      async (transaction) => {
+        await transaction.$queryRaw`
+          SELECT "id" FROM "Booking" WHERE "id" = ${bookingId}::uuid FOR UPDATE
+        `;
+        const booking = await transaction.booking.findUnique({
+          where: { id: bookingId },
+        });
+        if (!booking) {
+          throw new BadRequestException('Booking not found');
+        }
+        if (booking.status === 'confirmed') {
+          return booking;
+        }
+        if (booking.status !== 'pending') {
+          throw new BadRequestException('Booking cannot be accepted');
+        }
+
+        await transaction.$queryRaw`
+          SELECT "id" FROM "User" WHERE "id" = ${booking.tutorId}::uuid FOR UPDATE
+        `;
+        const conflict = await transaction.booking.findFirst({
+          where: {
+            id: { not: booking.id },
+            tutorId: booking.tutorId,
+            status: { in: ['confirmed', 'completed', 'disputed'] },
+            startTime: { lt: booking.endTime },
+            endTime: { gt: booking.startTime },
+          },
+        });
+        if (conflict) {
+          throw new BadRequestException(
+            'Tutor already has a booking during this time',
+          );
+        }
+
+        const changed = await transaction.booking.updateMany({
+          where: { id: bookingId, status: 'pending' },
+          data: { status: 'confirmed' },
+        });
+        if (changed.count !== 1) {
+          throw new BadRequestException('Booking is no longer pending');
+        }
+        return transaction.booking.findUnique({ where: { id: bookingId } });
+      },
+      { isolationLevel: 'Serializable' },
+    );
   }
 
   async completeBooking(bookingId: string) {

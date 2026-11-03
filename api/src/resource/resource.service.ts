@@ -65,6 +65,79 @@ export default class ResourceService {
     });
   }
 
+  async createOrder(
+    buyerId: string,
+    resourceId: string,
+    idempotencyKey: string,
+  ) {
+    if (!idempotencyKey.trim()) {
+      throw new BadRequestException('An idempotency key is required');
+    }
+
+    return this.prisma.$transaction(
+      async (transaction) => {
+        const existing = await transaction.resourceOrder.findUnique({
+          where: { idempotencyKey },
+        });
+        if (existing) {
+          if (existing.buyerId !== buyerId || existing.resourceId !== resourceId) {
+            throw new BadRequestException(
+              'Order idempotency key was reused with different details',
+            );
+          }
+          return existing;
+        }
+
+        const reserved = await transaction.resource.updateMany({
+          where: { id: resourceId, deletedAt: null, stock: { gt: 0 } },
+          data: { stock: { decrement: 1 } },
+        });
+        if (reserved.count !== 1) {
+          throw new BadRequestException('Resource is out of stock');
+        }
+
+        const resource = await transaction.resource.findUnique({
+          where: { id: resourceId },
+          include: {
+            seller: { select: { id: true, name: true, username: true } },
+          },
+        });
+        const buyer = await transaction.user.findUnique({
+          where: { id: buyerId },
+          select: { id: true, name: true, username: true },
+        });
+        if (!resource || !buyer) {
+          throw new BadRequestException('Resource or buyer not found');
+        }
+
+        return transaction.resourceOrder.create({
+          data: {
+            buyerId,
+            resourceId,
+            price: resource.price,
+            idempotencyKey,
+            createdById: buyerId,
+            priceSnapshot: { currency: 'IRR', amount: resource.price },
+            commissionPolicySnapshot: {
+              version: 'resource-v1',
+              rateBps: 0,
+              currency: 'IRR',
+            },
+            buyerSnapshot: buyer,
+            sellerSnapshot: resource.seller,
+            resourceSnapshot: {
+              id: resource.id,
+              title: resource.title,
+              course: resource.course,
+              type: resource.type,
+            },
+          },
+        });
+      },
+      { isolationLevel: 'Serializable' },
+    );
+  }
+
   async update(resourceId: string, data: any) {
     if (
       [data.title, data.course, data.description].some(

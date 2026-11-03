@@ -11,9 +11,12 @@ const mockPrismaService = {
     findFirst: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
+    updateMany: jest.fn(),
     findUnique: jest.fn(),
     findMany: jest.fn(),
   },
+  $queryRaw: jest.fn(),
+  $transaction: jest.fn(),
 };
 
 const mockAdService = {
@@ -25,11 +28,97 @@ describe('BookingService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockPrismaService.$queryRaw.mockResolvedValue([]);
+    mockPrismaService.$transaction.mockImplementation(
+      async (callback: (transaction: typeof mockPrismaService) => unknown) =>
+        callback(mockPrismaService),
+    );
 
     service = new BookingService(
       mockPrismaService as any,
       mockAdService as any,
     );
+  });
+
+  it('allows only one concurrent acceptance for overlapping tutor time', async () => {
+    const startTime = new Date('2026-01-15T10:00:00Z');
+    const endTime = new Date('2026-01-15T11:00:00Z');
+    const rows = [
+      {
+        id: 'booking-1',
+        tutorId: 'tutor-1',
+        status: 'pending',
+        startTime,
+        endTime,
+      },
+      {
+        id: 'booking-2',
+        tutorId: 'tutor-1',
+        status: 'pending',
+        startTime,
+        endTime,
+      },
+    ];
+    mockPrismaService.booking.findFirst.mockImplementation(
+      async ({
+        where,
+      }: {
+        where: {
+          id: { not: string };
+          tutorId: string;
+          startTime: { lt: Date };
+          endTime: { gt: Date };
+        };
+      }) =>
+        rows.find(
+          (booking) =>
+            booking.id !== where.id.not &&
+            booking.tutorId === where.tutorId &&
+            ['confirmed', 'completed', 'disputed'].includes(booking.status) &&
+            booking.startTime < where.startTime.lt &&
+            booking.endTime > where.endTime.gt,
+        ),
+    );
+    mockPrismaService.booking.updateMany.mockImplementation(
+      async ({
+        where,
+        data,
+      }: {
+        where: { id: string; status: string };
+        data: { status: string };
+      }) => {
+        const booking = rows.find((item) => item.id === where.id);
+        const conflict = rows.find(
+          (item) =>
+            item.id !== where.id &&
+            item.tutorId === rows[0].tutorId &&
+            ['confirmed', 'completed', 'disputed'].includes(item.status) &&
+            item.startTime < endTime &&
+            item.endTime > startTime,
+        );
+        if (!booking || booking.status !== where.status || conflict) {
+          return { count: 0 };
+        }
+        booking.status = data.status;
+        return { count: 1 };
+      },
+    );
+    mockPrismaService.booking.findUnique.mockImplementation(
+      async ({ where }: { where: { id: string } }) =>
+        rows.find((booking) => booking.id === where.id),
+    );
+
+    const results = await Promise.allSettled([
+      service.confirmBooking('booking-1'),
+      service.confirmBooking('booking-2'),
+    ]);
+
+    expect(
+      results.filter((result) => result.status === 'fulfilled'),
+    ).toHaveLength(1);
+    expect(
+      results.filter((result) => result.status === 'rejected'),
+    ).toHaveLength(1);
   });
 
   it('should be defined', () => {

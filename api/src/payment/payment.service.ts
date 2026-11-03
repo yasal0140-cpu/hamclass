@@ -3,6 +3,8 @@ import {
   BadRequestException,
   NotFoundException,
 } from '@nestjs/common';
+import { createHash } from 'crypto';
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerPostingService } from '../ledger/ledger-posting.service';
 
@@ -14,6 +16,14 @@ export type FakePaymentScenario =
   | 'duplicate'
   | 'refund'
   | 'payout';
+
+type PaymentCallbackInput = {
+  provider: string;
+  providerRef: string;
+  eventType: string;
+  idempotencyKey: string;
+  payloadHash: string;
+};
 
 @Injectable()
 export default class PaymentService {
@@ -117,227 +127,255 @@ export default class PaymentService {
     paymentId: string,
     providerRef: string,
     gatewayFee?: number,
+    callback?: PaymentCallbackInput,
   ) {
-    const payment = await this.prisma.payment.findUnique({
-      where: { id: paymentId },
-      include: { booking: true },
-    });
+    return this.withLockedPayment(paymentId, async (transaction) => {
+      const payment = await transaction.payment.findUnique({
+        where: { id: paymentId },
+        include: { booking: true },
+      });
+      if (!payment) {
+        throw new NotFoundException('Payment not found');
+      }
+      if (!payment.booking) {
+        throw new BadRequestException(
+          'Payment is not associated with a class booking',
+        );
+      }
+      if (callback) {
+        const existingCallback = await transaction.paymentCallback.findUnique({
+          where: { idempotencyKey: callback.idempotencyKey },
+        });
+        if (
+          existingCallback &&
+          existingCallback.payloadHash !== callback.payloadHash
+        ) {
+          throw new BadRequestException(
+            'Callback idempotency key was reused with a different payload',
+          );
+        }
+        if (existingCallback?.status === 'processed') {
+          return payment;
+        }
+        if (!existingCallback) {
+          await transaction.paymentCallback.create({
+            data: {
+              paymentId: payment.id,
+              provider: callback.provider,
+              providerRef: callback.providerRef,
+              eventType: callback.eventType,
+              idempotencyKey: callback.idempotencyKey,
+              payloadHash: callback.payloadHash,
+              status: 'processing',
+            },
+          });
+        }
+      }
+      if (
+        ['held', 'released'].includes(payment.status) &&
+        payment.providerRef === providerRef
+      ) {
+        await this.markCallbackProcessed(transaction, callback);
+        return payment;
+      }
+      if (payment.status !== 'pending') {
+        throw new BadRequestException('Payment already processed');
+      }
 
-    if (!payment) {
-      throw new NotFoundException('Payment not found');
-    }
-
-    if (!payment.booking) {
-      throw new BadRequestException(
-        'Payment is not associated with a class booking',
-      );
-    }
-
-    if (
-      ['held', 'released'].includes(payment.status) &&
-      payment.providerRef === providerRef
-    ) {
-      return payment;
-    }
-
-    if (payment.status !== 'pending') {
-      throw new BadRequestException('Payment already processed');
-    }
-
-    const updated = await this.prisma.payment.update({
-      where: { id: paymentId },
-      data: {
-        status: 'held',
-        providerRef,
-        gatewayFee,
-        updatedAt: new Date(),
-      },
-    });
-
-    await this.ledgerPosting.post({
-      idempotencyKey: `payment-confirm:${payment.id}`,
-      referenceType: 'payment-confirm',
-      referenceId: payment.id,
-      entries: [
-        {
-          accountCode: 'provider_clearing',
-          accountType: 'asset',
-          debit: payment.amount,
-          credit: 0,
+      const changed = await transaction.payment.updateMany({
+        where: { id: paymentId, status: 'pending' },
+        data: {
+          status: 'held',
+          providerRef,
+          gatewayFee,
+          payloadHash: callback?.payloadHash,
+          updatedAt: new Date(),
         },
-        {
-          accountCode: `tutor_pending:${payment.booking.tutorId}`,
-          accountType: 'liability',
-          userId: payment.booking.tutorId,
-          debit: 0,
-          credit: payment.tutorShare,
-        },
-        {
-          accountCode: 'platform_commission',
-          accountType: 'revenue',
-          debit: 0,
-          credit: payment.commission,
-        },
-      ].filter((entry) => entry.debit > 0 || entry.credit > 0),
-    });
-    if (gatewayFee && gatewayFee > 0) {
-      await this.ledgerPosting.post({
-        idempotencyKey: `provider-fee:${payment.id}`,
-        referenceType: 'provider-fee',
+      });
+      if (changed.count !== 1) {
+        throw new BadRequestException('Payment is no longer pending');
+      }
+
+      await this.ledgerPosting.postInTransaction(transaction, {
+        idempotencyKey: `payment-confirm:${payment.id}`,
+        referenceType: 'payment-confirm',
         referenceId: payment.id,
         entries: [
           {
-            accountCode: 'provider_costs',
-            accountType: 'expense',
-            debit: gatewayFee,
+            accountCode: 'provider_clearing',
+            accountType: 'asset',
+            debit: payment.amount,
             credit: 0,
           },
           {
-            accountCode: 'provider_clearing',
-            accountType: 'asset',
+            accountCode: `tutor_pending:${payment.booking.tutorId}`,
+            accountType: 'liability',
+            userId: payment.booking.tutorId,
             debit: 0,
-            credit: gatewayFee,
+            credit: payment.tutorShare,
           },
-        ],
+          {
+            accountCode: 'platform_commission',
+            accountType: 'revenue',
+            debit: 0,
+            credit: payment.commission,
+          },
+        ].filter((entry) => entry.debit > 0 || entry.credit > 0),
       });
-    }
+      if (gatewayFee && gatewayFee > 0) {
+        await this.ledgerPosting.postInTransaction(transaction, {
+          idempotencyKey: `provider-fee:${payment.id}`,
+          referenceType: 'provider-fee',
+          referenceId: payment.id,
+          entries: [
+            {
+              accountCode: 'provider_costs',
+              accountType: 'expense',
+              debit: gatewayFee,
+              credit: 0,
+            },
+            {
+              accountCode: 'provider_clearing',
+              accountType: 'asset',
+              debit: 0,
+              credit: gatewayFee,
+            },
+          ],
+        });
+      }
 
-    return updated;
+      await this.markCallbackProcessed(transaction, callback);
+      return transaction.payment.findUnique({ where: { id: paymentId } });
+    });
   }
 
   async releasePayment(paymentId: string) {
-    const payment = await this.prisma.payment.findUnique({
-      where: { id: paymentId },
-      include: { booking: true },
+    return this.withLockedPayment(paymentId, async (transaction) => {
+      const payment = await transaction.payment.findUnique({
+        where: { id: paymentId },
+        include: { booking: true },
+      });
+      if (!payment) {
+        throw new NotFoundException('Payment not found');
+      }
+      if (!payment.booking) {
+        throw new BadRequestException(
+          'Payment is not associated with a class booking',
+        );
+      }
+      if (payment.status === 'released') {
+        return payment;
+      }
+      if (payment.status !== 'held') {
+        throw new BadRequestException('Payment is not in held status');
+      }
+
+      const changed = await transaction.payment.updateMany({
+        where: { id: paymentId, status: 'held' },
+        data: { status: 'released', updatedAt: new Date() },
+      });
+      if (changed.count !== 1) {
+        throw new BadRequestException('Payment is no longer held');
+      }
+      await this.ledgerPosting.postInTransaction(transaction, {
+        idempotencyKey: `payment-release:${payment.id}`,
+        referenceType: 'payment-release',
+        referenceId: payment.id,
+        entries: [
+          {
+            accountCode: `tutor_pending:${payment.booking.tutorId}`,
+            accountType: 'liability',
+            userId: payment.booking.tutorId,
+            debit: payment.tutorShare,
+            credit: 0,
+          },
+          {
+            accountCode: `tutor_withdrawable:${payment.booking.tutorId}`,
+            accountType: 'liability',
+            userId: payment.booking.tutorId,
+            debit: 0,
+            credit: payment.tutorShare,
+          },
+        ],
+      });
+      return transaction.payment.findUnique({ where: { id: paymentId } });
     });
-
-    if (!payment) {
-      throw new NotFoundException('Payment not found');
-    }
-
-    if (!payment.booking) {
-      throw new BadRequestException(
-        'Payment is not associated with a class booking',
-      );
-    }
-
-    if (payment.status === 'released') {
-      return payment;
-    }
-
-    if (payment.status !== 'held') {
-      throw new BadRequestException('Payment is not in held status');
-    }
-
-    const updated = await this.prisma.payment.update({
-      where: { id: paymentId },
-      data: {
-        status: 'released',
-        updatedAt: new Date(),
-      },
-    });
-
-    await this.ledgerPosting.post({
-      idempotencyKey: `payment-release:${payment.id}`,
-      referenceType: 'payment-release',
-      referenceId: payment.id,
-      entries: [
-        {
-          accountCode: `tutor_pending:${payment.booking.tutorId}`,
-          accountType: 'liability',
-          userId: payment.booking.tutorId,
-          debit: payment.tutorShare,
-          credit: 0,
-        },
-        {
-          accountCode: `tutor_withdrawable:${payment.booking.tutorId}`,
-          accountType: 'liability',
-          userId: payment.booking.tutorId,
-          debit: 0,
-          credit: payment.tutorShare,
-        },
-      ],
-    });
-
-    return updated;
   }
 
   async refundPayment(paymentId: string, refundAmount: number) {
-    const payment = await this.prisma.payment.findUnique({
-      where: { id: paymentId },
-      include: { booking: true },
-    });
-
-    if (!payment) {
-      throw new NotFoundException('Payment not found');
-    }
-
-    if (!payment.booking) {
-      throw new BadRequestException(
-        'Payment is not associated with a class booking',
-      );
-    }
-
-    if (payment.status === 'refunded') {
-      return payment;
-    }
-    if (payment.status !== 'held') {
-      throw new BadRequestException('Only held payments can be refunded');
-    }
-    if (
-      !Number.isSafeInteger(refundAmount) ||
-      refundAmount < 0 ||
-      refundAmount > payment.amount
-    ) {
-      throw new BadRequestException(
-        'Refund amount is outside the payment amount',
-      );
-    }
-
-    const updated = await this.prisma.payment.update({
-      where: { id: paymentId },
-      data: {
-        status: 'refunded',
-        updatedAt: new Date(),
-      },
-    });
-
-    const tutorRefund = Math.floor(
-      (refundAmount * payment.tutorShare) / payment.amount,
-    );
-    const commissionRefund = refundAmount - tutorRefund;
-    const refundEntries = [];
-    if (tutorRefund > 0) {
-      refundEntries.push({
-        accountCode: `tutor_pending:${payment.booking.tutorId}`,
-        accountType: 'liability',
-        userId: payment.booking.tutorId,
-        debit: tutorRefund,
-        credit: 0,
+    return this.withLockedPayment(paymentId, async (transaction) => {
+      const payment = await transaction.payment.findUnique({
+        where: { id: paymentId },
+        include: { booking: true },
       });
-    }
-    if (commissionRefund > 0) {
-      refundEntries.push({
-        accountCode: 'platform_commission',
-        accountType: 'revenue',
-        debit: commissionRefund,
-        credit: 0,
-      });
-    }
-    refundEntries.push({
-      accountCode: 'provider_clearing',
-      accountType: 'asset',
-      debit: 0,
-      credit: refundAmount,
-    });
-    await this.ledgerPosting.post({
-      idempotencyKey: `payment-refund:${payment.id}`,
-      referenceType: 'payment-refund',
-      referenceId: payment.id,
-      entries: refundEntries,
-    });
+      if (!payment) {
+        throw new NotFoundException('Payment not found');
+      }
+      if (!payment.booking) {
+        throw new BadRequestException(
+          'Payment is not associated with a class booking',
+        );
+      }
+      if (payment.status === 'refunded') {
+        return payment;
+      }
+      if (payment.status !== 'held') {
+        throw new BadRequestException('Only held payments can be refunded');
+      }
+      if (
+        !Number.isSafeInteger(refundAmount) ||
+        refundAmount <= 0 ||
+        refundAmount > payment.amount
+      ) {
+        throw new BadRequestException(
+          'Refund amount is outside the payment amount',
+        );
+      }
 
-    return updated;
+      const changed = await transaction.payment.updateMany({
+        where: { id: paymentId, status: 'held' },
+        data: { status: 'refunded', updatedAt: new Date() },
+      });
+      if (changed.count !== 1) {
+        throw new BadRequestException('Payment is no longer held');
+      }
+
+      const tutorRefund = Math.floor(
+        (refundAmount * payment.tutorShare) / payment.amount,
+      );
+      const commissionRefund = refundAmount - tutorRefund;
+      const refundEntries = [];
+      if (tutorRefund > 0) {
+        refundEntries.push({
+          accountCode: `tutor_pending:${payment.booking.tutorId}`,
+          accountType: 'liability',
+          userId: payment.booking.tutorId,
+          debit: tutorRefund,
+          credit: 0,
+        });
+      }
+      if (commissionRefund > 0) {
+        refundEntries.push({
+          accountCode: 'platform_commission',
+          accountType: 'revenue',
+          debit: commissionRefund,
+          credit: 0,
+        });
+      }
+      refundEntries.push({
+        accountCode: 'provider_clearing',
+        accountType: 'asset',
+        debit: 0,
+        credit: refundAmount,
+      });
+      await this.ledgerPosting.postInTransaction(transaction, {
+        idempotencyKey: `payment-refund:${payment.id}`,
+        referenceType: 'payment-refund',
+        referenceId: payment.id,
+        entries: refundEntries,
+      });
+      return transaction.payment.findUnique({ where: { id: paymentId } });
+    });
   }
 
   async simulatePayment(paymentId: string, scenario: FakePaymentScenario) {
@@ -408,6 +446,7 @@ export default class PaymentService {
     providerRef: string,
     status: string,
     gatewayFee?: number,
+    callbackIdempotencyKey?: string,
   ) {
     const payment = await this.prisma.payment.findFirst({
       where: { provider, providerRef },
@@ -420,21 +459,102 @@ export default class PaymentService {
       );
     }
 
+    const payloadHash = createHash('sha256')
+      .update(JSON.stringify({ provider, providerRef, status, gatewayFee }))
+      .digest('hex');
+    const callback: PaymentCallbackInput = {
+      provider,
+      providerRef,
+      eventType: status,
+      idempotencyKey:
+        callbackIdempotencyKey ??
+        `callback:${provider}:${providerRef}:${status.toLowerCase()}`,
+      payloadHash,
+    };
+
     if (status === 'success' || status === 'completed' || status === 'paid') {
-      return this.confirmPayment(payment.id, providerRef, gatewayFee);
+      return this.confirmPayment(
+        payment.id,
+        providerRef,
+        gatewayFee,
+        callback,
+      );
     } else if (status === 'failed' || status === 'cancelled') {
-      if (payment.status === status) {
-        return payment;
-      }
-      if (payment.status !== 'pending') {
-        throw new BadRequestException('Payment already processed');
-      }
-      return this.prisma.payment.update({
-        where: { id: payment.id },
-        data: { status, updatedAt: new Date() },
+      return this.withLockedPayment(payment.id, async (transaction) => {
+        const current = await transaction.payment.findUnique({
+          where: { id: payment.id },
+        });
+        if (!current) {
+          throw new NotFoundException('Payment not found');
+        }
+        const existingCallback = await transaction.paymentCallback.findUnique({
+          where: { idempotencyKey: callback.idempotencyKey },
+        });
+        if (
+          existingCallback &&
+          existingCallback.payloadHash !== callback.payloadHash
+        ) {
+          throw new BadRequestException(
+            'Callback idempotency key was reused with a different payload',
+          );
+        }
+        if (existingCallback?.status === 'processed') {
+          return current;
+        }
+        if (!existingCallback) {
+          await transaction.paymentCallback.create({
+            data: {
+              paymentId: payment.id,
+              provider,
+              providerRef,
+              eventType: status,
+              idempotencyKey: callback.idempotencyKey,
+              payloadHash,
+              status: 'processing',
+            },
+          });
+        }
+        if (current.status !== status && current.status !== 'pending') {
+          throw new BadRequestException('Payment already processed');
+        }
+        if (current.status === 'pending') {
+          await transaction.payment.updateMany({
+            where: { id: payment.id, status: 'pending' },
+            data: { status, payloadHash, updatedAt: new Date() },
+          });
+        }
+        await this.markCallbackProcessed(transaction, callback);
+        return transaction.payment.findUnique({ where: { id: payment.id } });
       });
     }
 
     throw new BadRequestException(`Unknown payment status: ${status}`);
+  }
+
+  private withLockedPayment<T>(
+    paymentId: string,
+    operation: (transaction: Prisma.TransactionClient) => Promise<T>,
+  ) {
+    return this.prisma.$transaction(
+      async (transaction) => {
+        await transaction.$queryRaw`
+          SELECT "id" FROM "Payment" WHERE "id" = ${paymentId}::uuid FOR UPDATE
+        `;
+        return operation(transaction);
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  }
+
+  private async markCallbackProcessed(
+    transaction: Prisma.TransactionClient,
+    callback?: PaymentCallbackInput,
+  ) {
+    if (callback) {
+      await transaction.paymentCallback.update({
+        where: { idempotencyKey: callback.idempotencyKey },
+        data: { status: 'processed', processedAt: new Date() },
+      });
+    }
   }
 }

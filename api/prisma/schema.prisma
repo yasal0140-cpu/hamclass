@@ -186,6 +186,9 @@ model Booking {
   // Relations
   review  Review?  @relation("ReviewBooking")
   payment Payment?
+
+  @@unique([learnerId, adId])
+  @@index([tutorId, status, startTime, endTime])
 }
 
 model Review {
@@ -302,6 +305,7 @@ model ResourceOrder {
   resourceId String   @db.Uuid
   status     String   @default("pending") // "pending" | "completed" | "cancelled"
   price      Int // amount in minor units
+  idempotencyKey String @unique
   priceSnapshot Json
   commissionPolicySnapshot Json
   buyerSnapshot Json
@@ -313,6 +317,8 @@ model ResourceOrder {
   updatedAt  DateTime @updatedAt @db.Timestamptz(6)
   entitlements Entitlement[]
   creator User? @relation("ResourceOrderCreator", fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([resourceId, status])
 }
 
 model Session {

@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import PaymentService from './payment.service';
 
 describe('PaymentService fake payment flows', () => {
+  const callbacks = new Map<string, Record<string, unknown>>();
   const payment = {
     id: 'payment-1',
     bookingId: 'booking-1',
@@ -20,13 +21,37 @@ describe('PaymentService fake payment flows', () => {
       findUnique: jest.fn(),
       findFirst: jest.fn(),
       update: jest.fn(),
+      updateMany: jest.fn(),
     },
+    paymentCallback: {
+      findUnique: jest.fn(),
+      create: jest.fn(),
+      update: jest.fn(),
+    },
+    $queryRaw: jest.fn().mockResolvedValue([]),
+    $transaction: jest.fn(),
   };
-  const ledgerPosting = { post: jest.fn().mockResolvedValue({}) };
+  const ledgerPosting = {
+    post: jest.fn().mockResolvedValue({}),
+    postInTransaction: jest.fn().mockResolvedValue({}),
+  };
+  let transactionTail: Promise<void>;
+  prisma.$transaction.mockImplementation(
+    (callback: (transaction: typeof prisma) => Promise<unknown>) => {
+      const current = transactionTail.then(() => callback(prisma));
+      transactionTail = current.then(
+        () => undefined,
+        () => undefined,
+      );
+      return current;
+    },
+  );
   let service: PaymentService;
 
   beforeEach(() => {
     jest.clearAllMocks();
+    callbacks.clear();
+    transactionTail = Promise.resolve();
     Object.assign(payment, {
       status: 'pending',
       provider: 'fake',
@@ -38,7 +63,33 @@ describe('PaymentService fake payment flows', () => {
       Object.assign(payment, data);
       return { ...payment };
     });
-    ledgerPosting.post.mockResolvedValue({});
+    prisma.payment.updateMany.mockImplementation(async ({ where, data }) => {
+      if (payment.status !== where.status) {
+        return { count: 0 };
+      }
+      Object.assign(payment, data);
+      return { count: 1 };
+    });
+    prisma.paymentCallback.findUnique.mockImplementation(
+      async ({ where }: { where: { idempotencyKey: string } }) =>
+        callbacks.get(where.idempotencyKey) ?? null,
+    );
+    prisma.paymentCallback.create.mockImplementation(
+      async ({ data }: { data: Record<string, unknown> }) => {
+        callbacks.set(data.idempotencyKey as string, data);
+        return data;
+      },
+    );
+    prisma.paymentCallback.update.mockImplementation(
+      async ({ where, data }: { where: { idempotencyKey: string }; data: Record<string, unknown> }) => {
+        const callback = callbacks.get(where.idempotencyKey);
+        if (callback) {
+          Object.assign(callback, data);
+        }
+        return callback;
+      },
+    );
+    ledgerPosting.postInTransaction.mockResolvedValue({});
     service = new PaymentService(prisma as any, ledgerPosting as any);
   });
 
@@ -81,9 +132,10 @@ describe('PaymentService fake payment flows', () => {
       providerRef: `fake_${payment.id}`,
     });
 
-    expect(prisma.payment.update).toHaveBeenCalledTimes(1);
-    expect(ledgerPosting.post).toHaveBeenCalledTimes(1);
-    expect(ledgerPosting.post).toHaveBeenCalledWith(
+    expect(prisma.payment.updateMany).toHaveBeenCalledTimes(1);
+    expect(ledgerPosting.postInTransaction).toHaveBeenCalledTimes(1);
+    expect(ledgerPosting.postInTransaction).toHaveBeenCalledWith(
+      prisma,
       expect.objectContaining({
         idempotencyKey: 'payment-confirm:payment-1',
         entries: expect.arrayContaining([
@@ -107,8 +159,8 @@ describe('PaymentService fake payment flows', () => {
       status: 'held',
     });
 
-    expect(prisma.payment.update).toHaveBeenCalledTimes(1);
-    expect(ledgerPosting.post).toHaveBeenCalledTimes(1);
+    expect(prisma.payment.updateMany).toHaveBeenCalledTimes(1);
+    expect(ledgerPosting.postInTransaction).toHaveBeenCalledTimes(1);
   });
 
   it('keeps delayed payments pending until a later success callback', async () => {
@@ -125,8 +177,12 @@ describe('PaymentService fake payment flows', () => {
     await expect(
       service.handleWebhook('fake', 'fake_payment-1', 'success'),
     ).resolves.toMatchObject({ status: 'held' });
+    await expect(
+      service.handleWebhook('fake', 'fake_payment-1', 'success', 5),
+    ).rejects.toThrow(BadRequestException);
 
-    expect(ledgerPosting.post).toHaveBeenCalledTimes(1);
+    expect(ledgerPosting.postInTransaction).toHaveBeenCalledTimes(1);
+    expect(callbacks.size).toBe(1);
   });
 
   it.each([
@@ -141,7 +197,7 @@ describe('PaymentService fake payment flows', () => {
         status,
       });
 
-      expect(ledgerPosting.post).not.toHaveBeenCalled();
+      expect(ledgerPosting.postInTransaction).not.toHaveBeenCalled();
     },
   );
 
@@ -151,7 +207,7 @@ describe('PaymentService fake payment flows', () => {
     ).resolves.toMatchObject({
       status: 'refunded',
     });
-    expect(ledgerPosting.post).toHaveBeenCalledTimes(2);
+    expect(ledgerPosting.postInTransaction).toHaveBeenCalledTimes(2);
 
     jest.clearAllMocks();
     Object.assign(payment, { status: 'pending', providerRef: null });
@@ -160,7 +216,7 @@ describe('PaymentService fake payment flows', () => {
     ).resolves.toMatchObject({
       status: 'released',
     });
-    expect(ledgerPosting.post).toHaveBeenCalledTimes(2);
+    expect(ledgerPosting.postInTransaction).toHaveBeenCalledTimes(2);
   });
 
   it('does not simulate a non-fake provider or accept an excessive refund', async () => {
@@ -179,7 +235,8 @@ describe('PaymentService fake payment flows', () => {
     Object.assign(payment, { status: 'held' });
     await service.refundPayment(payment.id, 1);
 
-    expect(ledgerPosting.post).toHaveBeenCalledWith(
+    expect(ledgerPosting.postInTransaction).toHaveBeenCalledWith(
+      prisma,
       expect.objectContaining({
         idempotencyKey: 'payment-refund:payment-1',
         entries: [
@@ -194,5 +251,29 @@ describe('PaymentService fake payment flows', () => {
         ],
       }),
     );
+  });
+
+  it('does not post twice for repeated releases', async () => {
+    Object.assign(payment, { status: 'held' });
+
+    await Promise.all([
+      service.releasePayment(payment.id),
+      service.releasePayment(payment.id),
+    ]);
+
+    expect(payment.status).toBe('released');
+    expect(ledgerPosting.postInTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not post twice for repeated refunds', async () => {
+    Object.assign(payment, { status: 'held' });
+
+    await Promise.all([
+      service.refundPayment(payment.id, payment.amount),
+      service.refundPayment(payment.id, payment.amount),
+    ]);
+
+    expect(payment.status).toBe('refunded');
+    expect(ledgerPosting.postInTransaction).toHaveBeenCalledTimes(1);
   });
 });

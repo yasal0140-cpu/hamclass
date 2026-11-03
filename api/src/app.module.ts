@@ -17,6 +17,7 @@ import { StorageModule } from './storage/storage.module';
 import { RedisModule } from './redis/redis.module';
 import { HealthModule } from './health/health.module';
 import { RequestLoggingMiddleware } from './logging/request-logging.middleware';
+import { PayoutModule } from './payout/payout.module';
 
 @Module({
   imports: [
@@ -36,6 +37,7 @@ import { RequestLoggingMiddleware } from './logging/request-logging.middleware';
     CourseModule,
     StorageModule,
     RedisModule,
+    PayoutModule,
     HealthModule,
   ],
 })

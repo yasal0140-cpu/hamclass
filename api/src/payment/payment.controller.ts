@@ -98,6 +98,7 @@ export default class PaymentController {
       providerRef: string;
       status: string;
       gatewayFee?: number;
+      idempotencyKey?: string;
     },
   ) {
     return this.paymentService.handleWebhook(
@@ -105,6 +106,7 @@ export default class PaymentController {
       body.providerRef,
       body.status,
       body.gatewayFee,
+      body.idempotencyKey,
     );
   }
 }
