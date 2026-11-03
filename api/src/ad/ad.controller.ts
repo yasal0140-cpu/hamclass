@@ -13,13 +13,14 @@ import {
 import AdService from './ad.service';
 import { CreateAdDto } from './dto/create-ad.dto';
 import { AuthGuard } from '../auth/auth.guard';
+import { VerifiedUserGuard } from '../auth/verified-user.guard';
 
 @Controller('ads')
 export default class AdController {
   constructor(private adService: AdService) {}
 
   @Post()
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async create(@Body() dto: CreateAdDto, @Request() req: any) {
     return this.adService.create({
       userId: req.user.id,
@@ -39,7 +40,7 @@ export default class AdController {
   }
 
   @Get('my')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async findMyAds(@Request() req: any) {
     return this.adService.findByUser(req.user.id);
   }
@@ -50,7 +51,7 @@ export default class AdController {
   }
 
   @Patch(':id')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async update(
     @Param('id') adId: string,
     @Body() data: any,
@@ -60,7 +61,7 @@ export default class AdController {
   }
 
   @Delete(':id')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async remove(@Param('id') adId: string, @Request() req: any) {
     return this.adService.delete(adId, req.user.id);
   }

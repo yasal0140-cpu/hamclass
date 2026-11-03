@@ -1,4 +1,5 @@
 import { NotFoundException, BadRequestException } from '@nestjs/common';
+import { createHash } from 'crypto';
 import EmailVerificationService from './email-verification.service';
 import { PrismaService } from '../prisma/prisma.service';
 
@@ -7,7 +8,6 @@ const mockPrismaService = {
     updateMany: jest.fn(),
     create: jest.fn(),
     findUnique: jest.fn(),
-    update: jest.fn(),
   },
   user: {
     update: jest.fn(),
@@ -18,9 +18,17 @@ const mockPrismaService = {
 
 describe('EmailVerificationService', () => {
   let service: EmailVerificationService;
+  const transaction = {
+    emailVerification: { updateMany: jest.fn() },
+    user: { update: jest.fn() },
+  };
 
   beforeEach(() => {
     jest.clearAllMocks();
+    mockPrismaService.$transaction.mockImplementation(
+      (callback: (tx: typeof transaction) => Promise<unknown>) =>
+        callback(transaction),
+    );
 
     service = new EmailVerificationService(mockPrismaService as any);
   });
@@ -35,7 +43,7 @@ describe('EmailVerificationService', () => {
       mockPrismaService.emailVerification.create.mockResolvedValue({
         id: 'ev_1',
         userId: 'user_1',
-        token: 'test_token',
+        tokenHash: 'stored-hash',
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       });
 
@@ -49,7 +57,7 @@ describe('EmailVerificationService', () => {
       expect(mockPrismaService.emailVerification.create).toHaveBeenCalledWith({
         data: {
           userId: 'user_1',
-          token: expect.any(String),
+          tokenHash: expect.any(String),
           expiresAt: expect.any(Date),
         },
       });
@@ -60,7 +68,7 @@ describe('EmailVerificationService', () => {
     it('should verify a valid token and mark email as verified', async () => {
       const verification = {
         id: 'ev_1',
-        token: 'valid_token',
+        tokenHash: createHash('sha256').update('valid_token').digest('hex'),
         used: false,
         expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
         userId: 'user_1',
@@ -69,16 +77,28 @@ describe('EmailVerificationService', () => {
       mockPrismaService.emailVerification.findUnique.mockResolvedValue(
         verification,
       );
-      mockPrismaService.$transaction.mockResolvedValue([]);
+      transaction.emailVerification.updateMany.mockResolvedValue({ count: 1 });
 
       const result = await service.verifyToken('valid_token');
 
       expect(result.message).toBe('Email verified successfully');
-      expect(mockPrismaService.emailVerification.update).toHaveBeenCalledWith({
-        where: { id: 'ev_1' },
+      expect(mockPrismaService.emailVerification.findUnique).toHaveBeenCalledWith({
+        where: {
+          tokenHash: createHash('sha256')
+            .update('valid_token')
+            .digest('hex'),
+        },
+        include: { user: true },
+      });
+      expect(transaction.emailVerification.updateMany).toHaveBeenCalledWith({
+        where: {
+          id: 'ev_1',
+          used: false,
+          expiresAt: { gt: expect.any(Date) },
+        },
         data: { used: true },
       });
-      expect(mockPrismaService.user.update).toHaveBeenCalledWith({
+      expect(transaction.user.update).toHaveBeenCalledWith({
         where: { id: 'user_1' },
         data: { emailVerified: true },
       });
@@ -127,24 +147,59 @@ describe('EmailVerificationService', () => {
     });
   });
 
-  describe('resendVerification', () => {
-    it('should throw NotFoundException for non-existent user', async () => {
+  describe('requestResend', () => {
+    it('returns the same response when no matching account exists', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue(null);
 
-      await expect(service.resendVerification('nonexistent')).rejects.toThrow(
-        NotFoundException,
-      );
+      await expect(
+        service.requestResend('missing@example.com', '192.0.2.1'),
+      ).resolves.toEqual({
+        message: 'If the account can be verified, a verification email will be sent.',
+      });
     });
 
-    it('should throw BadRequestException if email already verified', async () => {
+    it('does not send another token to a verified account', async () => {
       mockPrismaService.user.findUnique.mockResolvedValue({
         id: 'user_1',
         emailVerified: true,
       });
 
-      await expect(service.resendVerification('user_1')).rejects.toThrow(
-        BadRequestException,
+      await service.requestResend('test@example.com', '192.0.2.2');
+      expect(mockPrismaService.emailVerification.create).not.toHaveBeenCalled();
+    });
+
+    it('rate limits repeated resend requests for the same identity', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: 'user_1',
+        email: 'test@example.com',
+        emailVerified: false,
+        status: 'active',
+      });
+      mockPrismaService.emailVerification.updateMany.mockResolvedValue({});
+      mockPrismaService.emailVerification.create.mockResolvedValue({
+        id: 'verification-1',
+      });
+
+      for (let attempt = 0; attempt < 4; attempt += 1) {
+        await service.requestResend('test@example.com', '192.0.2.3');
+      }
+
+      expect(mockPrismaService.emailVerification.create).toHaveBeenCalledTimes(
+        3,
       );
+    });
+
+    it('rate limits resend requests by IP address', async () => {
+      mockPrismaService.user.findUnique.mockResolvedValue(null);
+
+      for (let attempt = 0; attempt < 11; attempt += 1) {
+        await service.requestResend(
+          `user${attempt}@example.com`,
+          '192.0.2.4',
+        );
+      }
+
+      expect(mockPrismaService.user.findUnique).toHaveBeenCalledTimes(10);
     });
   });
 });

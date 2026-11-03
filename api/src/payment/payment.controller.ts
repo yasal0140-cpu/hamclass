@@ -10,13 +10,14 @@ import {
 } from '@nestjs/common';
 import PaymentService from './payment.service';
 import { AuthGuard } from '../auth/auth.guard';
+import { VerifiedUserGuard } from '../auth/verified-user.guard';
 
 @Controller('payments')
 export default class PaymentController {
   constructor(private paymentService: PaymentService) {}
 
   @Post()
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async create(@Body() body: any, @Request() req: any) {
     return this.paymentService.createPayment({
       bookingId: body.bookingId,
@@ -32,19 +33,19 @@ export default class PaymentController {
   }
 
   @Get(':id')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async findOne(@Param('id') paymentId: string) {
     return this.paymentService.findById(paymentId);
   }
 
   @Get('booking/:bookingId')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async findByBooking(@Param('bookingId') bookingId: string) {
     return this.paymentService.findByBooking(bookingId);
   }
 
   @Post(':id/confirm')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async confirm(
     @Param('id') paymentId: string,
     @Body() body: { providerRef: string; gatewayFee?: number },
@@ -57,7 +58,7 @@ export default class PaymentController {
   }
 
   @Post(':id/simulate')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async simulate(
     @Param('id') paymentId: string,
     @Body()
@@ -76,13 +77,13 @@ export default class PaymentController {
   }
 
   @Post(':id/release')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async release(@Param('id') paymentId: string, @Request() req: any) {
     return this.paymentService.releasePayment(paymentId, req.user.id);
   }
 
   @Post(':id/refund')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async refund(
     @Param('id') paymentId: string,
     @Body() body: { refundAmount: number },

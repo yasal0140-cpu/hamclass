@@ -5,9 +5,17 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import * as crypto from 'crypto';
+import { FixedWindowLimiter } from '../auth/fixed-window-limiter';
+import { normalizeEmail } from '../user/identity';
+
+const RESEND_MESSAGE =
+  'If the account can be verified, a verification email will be sent.';
+const RATE_WINDOW_MS = 15 * 60 * 1000;
 
 @Injectable()
 export default class EmailVerificationService {
+  private readonly limiter = new FixedWindowLimiter();
+
   constructor(private prisma: PrismaService) {}
 
   async createVerificationRecord(userId: string, email: string) {
@@ -18,12 +26,13 @@ export default class EmailVerificationService {
     });
 
     const token = crypto.randomBytes(32).toString('hex');
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
     const expiresAt = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
     const verification = await this.prisma.emailVerification.create({
       data: {
         userId,
-        token,
+        tokenHash,
         expiresAt,
       },
     });
@@ -38,7 +47,9 @@ export default class EmailVerificationService {
 
   async verifyToken(token: string) {
     const verification = await this.prisma.emailVerification.findUnique({
-      where: { token },
+      where: {
+        tokenHash: crypto.createHash('sha256').update(token).digest('hex'),
+      },
       include: { user: true },
     });
 
@@ -54,34 +65,40 @@ export default class EmailVerificationService {
       throw new BadRequestException('Verification token expired');
     }
 
-    // Mark token as used and verify the user's email
-    await this.prisma.$transaction([
-      this.prisma.emailVerification.update({
-        where: { id: verification.id },
+    await this.prisma.$transaction(async (transaction) => {
+      const consumed = await transaction.emailVerification.updateMany({
+        where: {
+          id: verification.id,
+          used: false,
+          expiresAt: { gt: new Date() },
+        },
         data: { used: true },
-      }),
-      this.prisma.user.update({
+      });
+      if (consumed.count !== 1) {
+        throw new BadRequestException('Verification token is no longer valid');
+      }
+      await transaction.user.update({
         where: { id: verification.userId },
         data: { emailVerified: true },
-      }),
-    ]);
+      });
+    });
 
     return { message: 'Email verified successfully' };
   }
 
-  async resendVerification(userId: string) {
+  async requestResend(email: string, ipAddress = 'unknown') {
+    const normalizedEmail = normalizeEmail(email);
+    const allowed =
+      this.limiter.consume(`email:${normalizedEmail}`, 3, RATE_WINDOW_MS) &&
+      this.limiter.consume(`ip:${ipAddress}`, 10, RATE_WINDOW_MS);
+    if (!allowed) return { message: RESEND_MESSAGE };
+
     const user = await this.prisma.user.findUnique({
-      where: { id: userId },
+      where: { email: normalizedEmail },
     });
-
-    if (!user) {
-      throw new NotFoundException('User not found');
+    if (user && !user.emailVerified && user.status === 'active') {
+      await this.createVerificationRecord(user.id, user.email);
     }
-
-    if (user.emailVerified) {
-      throw new BadRequestException('Email is already verified');
-    }
-
-    return this.createVerificationRecord(userId, user.email);
+    return { message: RESEND_MESSAGE };
   }
 }

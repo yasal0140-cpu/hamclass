@@ -27,6 +27,27 @@ export class PayoutService {
 
     return this.prisma.$transaction(
       async (transaction) => {
+        const user = await transaction.user.findUnique({
+          where: { id: userId },
+          select: {
+            status: true,
+            emailVerified: true,
+            adultConfirmedAt: true,
+            deletedAt: true,
+          },
+        });
+        if (
+          !user ||
+          user.status !== 'active' ||
+          user.deletedAt ||
+          !user.emailVerified ||
+          !user.adultConfirmedAt
+        ) {
+          throw new BadRequestException(
+            'An active, verified account is required for payouts',
+          );
+        }
+
         const existing = await transaction.payoutRequest.findUnique({
           where: { idempotencyKey },
         });

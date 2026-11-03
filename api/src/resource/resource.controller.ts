@@ -7,20 +7,22 @@ import {
   UseGuards,
   Patch,
   Delete,
+  Request,
 } from '@nestjs/common';
 import ResourceService from './resource.service';
 import CreateResourceDto from './dto/create-resource.dto';
 import { AuthGuard } from '../auth/auth.guard';
+import { VerifiedUserGuard } from '../auth/verified-user.guard';
 
 @Controller('resources')
 export default class ResourceController {
   constructor(private resourceService: ResourceService) {}
 
   @Post()
-  @UseGuards(AuthGuard)
-  async create(@Body() dto: CreateResourceDto) {
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async create(@Body() dto: CreateResourceDto, @Request() req: any) {
     return this.resourceService.createSeller({
-      sellerId: dto.userId,
+      sellerId: req.user.id,
       title: dto.title,
       course: dto.course,
       type: dto.type,
@@ -29,6 +31,20 @@ export default class ResourceController {
       isDigital: dto.isDigital,
       description: dto.description,
     });
+  }
+
+  @Post(':id/orders')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async createOrder(
+    @Param('id') resourceId: string,
+    @Body() body: { idempotencyKey: string },
+    @Request() req: any,
+  ) {
+    return this.resourceService.createOrder(
+      req.user.id,
+      resourceId,
+      body.idempotencyKey,
+    );
   }
 
   @Get()
@@ -50,13 +66,13 @@ export default class ResourceController {
   }
 
   @Patch(':id')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async update(@Param('id') resourceId: string, @Body() data: any) {
     return this.resourceService.update(resourceId, data);
   }
 
   @Delete(':id')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async remove(@Param('id') resourceId: string) {
     return this.resourceService.delete(resourceId);
   }

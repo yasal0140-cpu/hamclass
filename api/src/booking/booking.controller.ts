@@ -10,13 +10,14 @@ import {
 import BookingService from './booking.service';
 import CreateBookingDto from './dto/create-booking.dto';
 import { AuthGuard } from '../auth/auth.guard';
+import { VerifiedUserGuard } from '../auth/verified-user.guard';
 
 @Controller('bookings')
 export default class BookingController {
   constructor(private bookingService: BookingService) {}
 
   @Post()
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async create(@Body() dto: CreateBookingDto, @Request() req: any) {
     return this.bookingService.createBooking(
       req.user.id,
@@ -27,19 +28,19 @@ export default class BookingController {
   }
 
   @Post(':id/confirm')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async confirm(@Param('id') bookingId: string, @Request() req: any) {
     return this.bookingService.confirmBooking(bookingId, req.user.id);
   }
 
   @Post(':id/complete')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async complete(@Param('id') bookingId: string, @Request() req: any) {
     return this.bookingService.completeBooking(bookingId, req.user.id);
   }
 
   @Post(':id/cancel')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard)
   async cancel(
     @Param('id') bookingId: string,
     @Body() body: { hoursBeforeStart: number },

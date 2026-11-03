@@ -4,6 +4,14 @@ import { PayoutService } from './payout.service';
 describe('PayoutService', () => {
   const requests = new Map<string, { id: string; amount: number }>();
   const transaction = {
+    user: {
+      findUnique: jest.fn().mockResolvedValue({
+        status: 'active',
+        emailVerified: true,
+        adultConfirmedAt: new Date(),
+        deletedAt: null,
+      }),
+    },
     payoutRequest: {
       findUnique: jest.fn(),
       create: jest.fn(),

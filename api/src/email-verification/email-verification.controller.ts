@@ -1,13 +1,18 @@
 import {
   Controller,
   Post,
+  Body,
   Get,
   Query,
-  UseGuards,
-  Request,
+  Req,
 } from '@nestjs/common';
 import EmailVerificationService from './email-verification.service';
-import { AuthGuard } from '../auth/auth.guard';
+import { IsEmail } from 'class-validator';
+
+class ResendVerificationDto {
+  @IsEmail()
+  email!: string;
+}
 
 @Controller('email-verification')
 export default class EmailVerificationController {
@@ -19,8 +24,13 @@ export default class EmailVerificationController {
   }
 
   @Post('resend')
-  @UseGuards(AuthGuard)
-  async resend(@Request() req: any) {
-    return this.emailVerificationService.resendVerification(req.user.id);
+  async resend(
+    @Body() dto: ResendVerificationDto,
+    @Req() request: { ip?: string },
+  ) {
+    return this.emailVerificationService.requestResend(
+      dto.email,
+      request.ip || 'unknown',
+    );
   }
 }
