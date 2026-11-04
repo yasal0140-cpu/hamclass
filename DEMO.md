@@ -200,3 +200,19 @@ pnpm seed
   shown in Mailpit; no external mail provider is configured.
 - Live Docker services and database migrations have not been run or verified in
   the current environment (Docker is unavailable here).
+
+## Screenshot Checklist
+
+When running the live demo, capture these screenshots:
+
+- [ ] Home page at `http://localhost:3000` — hero, how-it-works, featured ads
+- [ ] Ad search at `http://localhost:3000/search` — card grid with results
+- [ ] Ad detail at `http://localhost:3000/ad/<id>` — tutor summary, Request Class card
+- [ ] Register at `http://localhost:3000/register` — form with validation
+- [ ] Login at `http://localhost:3000/login` — form with email/username
+- [ ] Verify email at `http://localhost:3000/verify-email?token=...` — success state
+- [ ] Create ad at `http://localhost:3000/ad/create` — sectioned form with picker
+- [ ] My Ads at `http://localhost:3000/dashboard/my-ads` — status badges, actions
+- [ ] Profile settings at `http://localhost:3000/profile/settings` — avatar upload
+- [ ] Admin queue at `http://localhost:3000/admin/universities` — merge modal
+- [ ] Mail catcher at `http://localhost:8025` — verification email captured

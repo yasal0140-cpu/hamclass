@@ -163,6 +163,8 @@ For debugging, inspect the browser network response for `/api/universities?searc
 
 Validation note: API tests, Prisma schema validation, typecheck, lint, and the Next.js production build pass across all workspaces (shared, api, web).
 
+Frontend polish: All Section 0-7 pages have been upgraded with a consistent Persian-first/RTL design (Vazirmatn font via `@fontsource/vazirmatn`, shared UI kit with Button/Input/Card/Modal/StatusBadge/Skeleton/Avatar, Tailwind CSS). Home, search, ad detail, auth pages, create ad form, dashboard, profile settings, and admin university queue all use shared components with loading/empty/error states. `postcss.config.js` fixed for Next.js build compatibility. Live browser/Docker flow not run.
+
 ## 7. Tutoring Ads
 
 - [x] Require verified user to create an ad. Required: approved university, course title, hourly price, online/in-person/both delivery mode. Optional: description, topics, city, availability, level. — DONE: `POST /api/v1/ads` requires AuthGuard + VerifiedUserGuard. University must be active. Price bounds 1000–10,000,000 rials (100 toman–1M toman). City required for in_person/both. Draft default status with commission snapshot (12%). Frontend form at `/ad/create` with Persian/RTL, Zod validation, and UniversityPicker. API tests, typecheck, lint, Prisma validation, and build passed; live DB/browser flow not run.
