@@ -12,15 +12,26 @@ type ModalProps = {
 export function Modal({ open, onClose, title, children }: ModalProps) {
   if (!open) return null;
 
+  const handleOverlayKeyDown = (event: React.KeyboardEvent) => {
+    if (event.key === 'Escape') onClose();
+  };
+
   return (
     <>
       <div
         className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm"
         onClick={onClose}
+        onKeyDown={handleOverlayKeyDown}
+        role="button"
+        tabIndex={0}
+        aria-label="بستن پنل"
       />
       <div
         className="fixed z-50 inset-0 flex items-center justify-center p-4"
         onClick={(e) => e.stopPropagation()}
+        onKeyDown={handleOverlayKeyDown}
+        role="button"
+        tabIndex={0}
       >
         <div
           className="rounded-card border border-border bg-background text-foreground shadow-lg w-full max-w-md p-6 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
