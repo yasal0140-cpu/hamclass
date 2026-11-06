@@ -1,0 +1,81 @@
+﻿Module,Method,Path,Description,Access,Main body fields
+Health,GET,/health,Health check,Public,
+Users (Auth),POST,/users/register,Register new user,Public,name,email,username,password,universityId?,major?,biography?,adultConfirmed,termsAccepted,privacyAccepted
+Users (Auth),POST,/users/confirm-age,Confirm user is 18+,Verified user,adultConfirmed
+Users (Auth),POST,/users/login,Login with email or username,Public,identifier?,email?,password,returnTo?
+Users (Auth),POST,/users/logout,Log out current session,Verified user,
+Users (Auth),POST,/users/logout-all,Log out all sessions,Verified user,
+Users (Auth),POST,/users/password-reset,Request password reset,Public,email
+Users (Auth),POST,/users/password-reset/confirm,Confirm password reset,Public,token,password
+Users (Auth),POST,/users/me/export,Export account data,Verified user,password
+Users (Auth),POST,/users/me/delete,Request account deletion,Verified user,password
+Users (Auth),GET,/users/:id,Get user by ID,Verified user,
+Profile,GET,/profile/me,Get own profile,Verified user,
+Profile,GET,/profile/:userId,Get public profile,Public,
+Profile,PUT,/profile/me,Update own profile,Verified user,name?,username?,universityId?,major?,biography?
+Universities,GET,/universities,List active universities,Public,
+Universities,GET,/universities/suggestions,List pending suggestions,Admin/Super-admin,
+Universities,GET,/universities/:id,Get university by ID,Public,
+Universities,POST,/universities,Create university,Admin/Super-admin,name,slug,city?,country?,isActive?
+Universities,POST,/universities/suggest,Suggest a university,Verified user,name,city?,country?,reason?
+Universities,POST,/universities/suggestions/:id/approve,Approve suggestion,Admin/Super-admin,
+Universities,POST,/universities/suggestions/:id/reject,Reject suggestion,Admin/Super-admin,reason
+Universities,POST,/universities/:id/merge,Merge university into another,Admin/Super-admin,targetId,reason
+Ads,POST,/ads,Create tutoring ad,Verified user,universityId,courseTitle,pricePerHour,deliveryMode,description?,topics?,city?,availabilityText?,level?
+Ads,POST,/ads/:id/publish,Publish draft ad,Verified user,
+Ads,POST,/ads/:id/pause,Pause published ad,Verified user,
+Ads,POST,/ads/:id/resume,Resume paused ad,Verified user,
+Ads,POST,/ads/:id/hide,Hide ad (moderation),Verified user,
+Ads,POST,/ads/:id/reject,Reject ad (moderation),Verified user,reason
+Ads,POST,/ads/:id/restore,Restore rejected/hidden ad,Verified user,
+Ads,GET,/ads,List published ads,Public,university?,courseTitle?
+Ads,GET,/ads/my,Get my ads,Verified user,
+Ads,GET,/ads/:id,Get ad by ID,Public,
+Ads,PATCH,/ads/:id,Update ad,Verified user,
+Ads,DELETE,/ads/:id,Soft-delete ad,Verified user,
+Bookings,POST,/bookings,Create booking request,Verified user,adId,startTime,endTime
+Bookings,POST,/bookings/:id/confirm,Confirm booking,Verified user,
+Bookings,POST,/bookings/:id/complete,Complete booking,Verified user,
+Bookings,POST,/bookings/:id/cancel,Cancel booking,Verified user,hoursBeforeStart
+Bookings,GET,/bookings/:id,Get booking by ID,Verified user,
+Bookings,GET,/bookings/my/learner/:userId,Get learner bookings,Verified user,
+Bookings,GET,/bookings/my/tutor/:userId,Get tutor bookings,Verified user,
+Payments,POST,/payments,Create payment attempt,Verified user,bookingId?,resourceOrderId?,type,amount,commission,tutorShare,idempotencyKey?
+Payments,GET,/payments/:id,Get payment by ID,Verified user,
+Payments,GET,/payments/booking/:bookingId,Get payment by booking,Verified user,
+Payments,POST,/payments/:id/confirm,Confirm payment,Verified user,providerRef,gatewayFee?
+Payments,POST,/payments/:id/simulate,Simulate payment scenario,Verified user,scenario
+Payments,POST,/payments/:id/release,Release tutor share,Verified user,
+Payments,POST,/payments/:id/refund,Refund payment,Verified user,refundAmount
+Payments,POST,/payments/webhook,Payment provider webhook,Public,provider,providerRef,status,gatewayFee?,idempotencyKey?
+Reviews,POST,/reviews,Create review,Verified user,bookingId,tutorId,rating,comment?
+Reviews,GET,/reviews/my/:tutorId,Get reviews by tutor,Verified user,
+Reviews,GET,/reviews/booking/:bookingId,Get review by booking,Verified user,
+Resources,POST,/resources,Create resource listing,Verified user,title,course,type,condition,price,isDigital?,description?
+Resources,POST,/resources/:id/orders,Create resource order,Verified user,idempotencyKey
+Resources,GET,/resources,List resources,Verified user,
+Resources,GET,/resources/course/:course,Find resources by course,Verified user,
+Resources,GET,/resources/:id,Get resource by ID,Verified user,
+Resources,PATCH,/resources/:id,Update resource,Verified user,
+Resources,DELETE,/resources/:id,Delete resource,Verified user,
+Notifications,POST,/notifications,Create notification,Verified user,userId,type,title,message
+Notifications,POST,/notifications/:id/read,Mark notification as read,Verified user,
+Notifications,GET,/notifications/unread,Get unread notifications,Verified user,
+Notifications,GET,/notifications,Get all notifications,Verified user,
+Email Verification,POST,/email-verification/verify,Verify email token,Public,(query: token)
+Email Verification,POST,/email-verification/resend,Resend verification email,Public,email
+Admin,POST,/admin/users/:id/suspend,Suspend user,Moderator/Admin,reason?
+Admin,POST,/admin/users/:id/activate,Activate user,Moderator/Admin,
+Admin,GET,/admin/users,List all users,Moderator/Admin,
+Admin,POST,/admin/commission,Set commission rate,Finance-admin/Admin,rate
+Admin,POST,/admin/ads/:id/disable,Disable ad (moderation),Moderator/Admin,
+Admin,GET,/admin/reports,Get reports,Moderator/Admin,
+Admin,GET,/admin/bookings,Get all bookings,Moderator/Admin,
+Admin,GET,/admin/payments,Get all payments,Moderator/Admin,
+Admin,GET,/admin/metrics/pilot,Get pilot metrics,Moderator/Admin,
+Courses,GET,/courses,List courses,Public,universityId?
+Courses,GET,/courses/:id,Get course by ID,Public,
+Courses,POST,/courses,Create course,Admin/Super-admin,title,code?,universityId,isActive?
+Avatar,POST,/avatar/upload,Upload avatar image,Verified user,avatar (multipart file)
+Avatar,DELETE,/avatar/me,Delete own avatar,Verified user,
+Avatar,GET,/avatar/:key,Serve avatar image,Public,
