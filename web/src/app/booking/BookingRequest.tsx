@@ -64,16 +64,6 @@ export default function BookingRequest() {
 
       const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
-      const start = new Date(startTime);
-      const end = new Date(endTime);
-      const hours = Math.ceil(
-        (end.getTime() - start.getTime()) / (1000 * 60 * 60),
-      );
-      const pricePerHour = ad?.pricePerHour || 500000;
-      const priceTotal = pricePerHour * hours;
-      const commission = Math.round(priceTotal * 0.12);
-      const tutorShare = priceTotal - commission;
-
       const bookingResponse = await fetch(`${apiUrl}/api/v1/bookings`, {
         method: 'POST',
         credentials: 'include',
@@ -108,9 +98,9 @@ export default function BookingRequest() {
         body: JSON.stringify({
           bookingId: booking.id,
           type: 'class',
-          amount: priceTotal,
-          commission,
-          tutorShare,
+          amount: booking.priceTotal,
+          commission: booking.commission,
+          tutorShare: booking.tutorShare,
           provider: 'fake',
         }),
       });
@@ -178,7 +168,7 @@ export default function BookingRequest() {
               <div>
                 <h2 className="text-lg font-medium">{ad.courseTitle}</h2>
                 <p className="text-sm text-muted-foreground">
-                  {ad.university} •{' '}
+                  {ad.university?.name} •{' '}
                   {fa.deliveryModes[ad.deliveryMode] || ad.deliveryMode}
                 </p>
               </div>

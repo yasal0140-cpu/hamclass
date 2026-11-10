@@ -113,7 +113,7 @@ export default class AdminService {
       }
       const updated = await transaction.ad.update({
         where: { id: adId },
-        data: { status: 'disabled' },
+        data: { status: 'hidden' },
       });
       await transaction.moderationAction.create({
         data: {
@@ -180,7 +180,7 @@ export default class AdminService {
       ratedPaidClassPayments,
       successfulTransactions,
     ] = await Promise.all([
-      this.prisma.ad.count({ where: { status: 'active' } }),
+      this.prisma.ad.count({ where: { status: 'published' } }),
       this.prisma.payment.count({
         where: {
           ...period,
@@ -214,7 +214,8 @@ export default class AdminService {
       metrics: {
         activeTutoringAds: {
           value: activeAds,
-          definition: 'Current count of ads whose status is active.',
+          definition:
+            'Current count of ads whose status is published.',
         },
         paidClassesRated: {
           numerator: ratedPaidClassPayments,

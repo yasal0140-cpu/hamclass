@@ -35,6 +35,9 @@ export default class AdService {
             biography: true,
           },
         },
+        universityRel: {
+          select: { name: true },
+        },
         reviews: {
           where: { status: 'visible', deletedAt: null },
           select: { id: true, rating: true, comment: true },
@@ -50,8 +53,10 @@ export default class AdService {
         ? ad.reviews.reduce((sum, r) => sum + r.rating, 0) /
           ad.reviews.length
         : 0;
+    const { universityRel, ...adFields } = ad;
     return {
-      ...ad,
+      ...adFields,
+      university: universityRel,
       user: {
         ...ad.user,
         rating: Math.round(rating * 10) / 10,
@@ -66,6 +71,9 @@ export default class AdService {
       ? normalizeUniversityName(universitySearch)
       : undefined;
     const courseSearch = courseTitle?.trim();
+    const normalizedCourseSearch = courseSearch
+      ? normalizeUniversityName(courseSearch)
+      : undefined;
 
     return this.prisma.ad.findMany({
       where: {
@@ -81,7 +89,7 @@ export default class AdService {
                 },
                 {
                   normalizedCourseTitle: {
-                    contains: normalizedUniversity || courseSearch.toLowerCase(),
+                    contains: normalizedCourseSearch,
                     mode: 'insensitive',
                   },
                 },

@@ -1,6 +1,12 @@
-export default interface CreateBookingDto {
-  learnerId: string;
-  adId: string;
-  startTime: Date;
-  endTime: Date;
+import { IsDateString, IsUUID } from 'class-validator';
+
+export default class CreateBookingDto {
+  @IsUUID()
+  adId!: string;
+
+  @IsDateString()
+  startTime!: string;
+
+  @IsDateString()
+  endTime!: string;
 }

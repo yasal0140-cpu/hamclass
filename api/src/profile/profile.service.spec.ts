@@ -47,7 +47,7 @@ describe('ProfileService', () => {
             courseTitle: 'Calculus II',
             pricePerHour: 500000,
             deliveryMode: 'online',
-            status: 'active',
+            status: 'published',
             createdAt: new Date(),
           },
         ],
@@ -76,6 +76,15 @@ describe('ProfileService', () => {
       expect(result).not.toHaveProperty('role');
       expect(result).not.toHaveProperty('photo');
       expect(result.reviews[0]).not.toHaveProperty('learnerUsername');
+      expect(mockPrismaService.user.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          select: expect.objectContaining({
+            ads: expect.objectContaining({
+              where: { status: 'published' },
+            }),
+          }),
+        }),
+      );
     });
 
     it('should throw NotFoundException when user not found', async () => {

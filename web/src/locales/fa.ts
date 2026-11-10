@@ -232,12 +232,12 @@ const fa = {
     failed: 'ناموفق',
     suspended: 'غیرفعال موقت',
     deleted: 'حذف‌شده',
+  },
   skipToContent: 'رفتن به محتوا',
   mobileMenu: 'منو',
   policies: 'سیاست‌ها',
   paymentSample: 'پرداخت نمونه',
   becomeTutor: 'مدرس شوید',
-  },
 } as const;
 
 export default fa;

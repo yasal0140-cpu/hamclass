@@ -63,7 +63,7 @@ describe('AdminService pilot metrics', () => {
       /email|userId|paymentId|providerRef/i,
     );
     expect(mockPrismaService.ad.count).toHaveBeenCalledWith({
-      where: { status: 'active' },
+      where: { status: 'published' },
     });
     expect(mockPrismaService.payment.count).toHaveBeenNthCalledWith(1, {
       where: {

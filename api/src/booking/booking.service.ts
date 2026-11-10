@@ -26,13 +26,25 @@ export default class BookingService {
   async createBooking(
     learnerId: string,
     adId: string,
-    startTime: Date,
-    endTime: Date,
+    startTimeInput: Date | string,
+    endTimeInput: Date | string,
   ) {
-    // Check if ad exists and is active
+    const startTime = new Date(startTimeInput);
+    const endTime = new Date(endTimeInput);
+    if (
+      Number.isNaN(startTime.getTime()) ||
+      Number.isNaN(endTime.getTime())
+    ) {
+      throw new BadRequestException('A valid start and end time are required');
+    }
+    if (endTime.getTime() <= startTime.getTime()) {
+      throw new BadRequestException('End time must be after start time');
+    }
+
+    // Only published ads can receive new booking requests
     const ad = await this.adService.findById(adId);
-    if (!ad || ad.status !== 'active') {
-      throw new BadRequestException('Ad not found or inactive');
+    if (!ad || ad.status !== 'published') {
+      throw new BadRequestException('Ad not found or not available for booking');
     }
 
     // Calculate price (price per hour * hours)
@@ -173,11 +185,7 @@ export default class BookingService {
     });
   }
 
-  async cancelBooking(
-    bookingId: string,
-    hoursBeforeStart: number,
-    actorId?: string,
-  ) {
+  async cancelBooking(bookingId: string, actorId?: string) {
     return this.prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw`
         SELECT "id" FROM "Booking" WHERE "id" = ${bookingId}::uuid FOR UPDATE
@@ -191,7 +199,7 @@ export default class BookingService {
 
       const now = new Date();
       const hoursUntilStart =
-        (booking.endTime.getTime() - now.getTime()) / (1000 * 60 * 60);
+        (booking.startTime.getTime() - now.getTime()) / (1000 * 60 * 60);
       const event: BookingEvent = hoursUntilStart < 0 ? 'dispute' : 'cancel';
       const transition = this.transitionBooking(
         bookingStateFromStatus(booking.status),

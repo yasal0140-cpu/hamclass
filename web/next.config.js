@@ -13,7 +13,7 @@ const nextConfig = {
   async headers() {
     return [
       {
-        source: '/:all',
+        source: '/:path*',
         headers: [
           {
             key: 'X-DNS-Prefetch-Control',

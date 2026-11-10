@@ -11,11 +11,18 @@ type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
 
 const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   (
-    { className, variant = 'primary', size = 'md', isLoading, children, disabled, asChild, ...props },
+    {
+      className,
+      variant = 'primary',
+      size = 'md',
+      isLoading,
+      children,
+      disabled,
+      asChild,
+      ...props
+    },
     ref,
   ) => {
-    const Comp = asChild ? React.Fragment : 'button';
-
     const variants: Record<string, string> = {
       primary: 'bg-primary text-primary-foreground hover:bg-primary/90',
       secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
@@ -30,12 +37,40 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
       lg: 'px-6 py-3 text-lg',
     };
 
+    const baseClassName =
+      'inline-flex items-center justify-center gap-2 rounded-card border font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50';
+
+    if (asChild && React.isValidElement(children)) {
+      const child = children as React.ReactElement<{ className?: string }>;
+      const composedClassName = [
+        baseClassName,
+        variants[variant],
+        sizes[size],
+        className,
+        child.props.className,
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      return React.cloneElement(child, {
+        ...props,
+        className: composedClassName,
+      } as React.HTMLAttributes<HTMLElement>);
+    }
+
     return (
-      <Comp
-        ref={asChild ? null : ref}
-        className={`inline-flex items-center justify-center gap-2 rounded-card border font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 ${variants[variant]} ${sizes[size]}${className ? ` ${className}` : ''}`}
+      <button
+        ref={ref}
+        className={[
+          baseClassName,
+          variants[variant],
+          sizes[size],
+          className,
+        ]
+          .filter(Boolean)
+          .join(' ')}
         disabled={disabled || isLoading}
-        {...(asChild ? {} : props)}
+        {...props}
       >
         {isLoading ? (
           <svg
@@ -61,7 +96,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         ) : (
           children
         )}
-      </Comp>
+      </button>
     );
   },
 );

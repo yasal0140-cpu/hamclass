@@ -121,7 +121,7 @@ export default async function AdDetailsPage({
                   {ad.user.name || ad.user.username}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  {ad.university.name}
+                  {ad.university?.name}
                 </p>
               </div>
               <div className="flex gap-2">

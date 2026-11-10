@@ -40,10 +40,11 @@ describe('AdService', () => {
   });
 
   describe('findById', () => {
-    it('should return an ad when found', async () => {
+    it('should return an ad with its university relation when found', async () => {
       const ad = {
         id: 'ad_1',
         userId: 'user_1',
+        universityRel: { name: 'University of Tehran' },
         user: { id: 'user_1', name: null, username: 'testuser', biography: null },
         reviews: [],
       };
@@ -51,7 +52,10 @@ describe('AdService', () => {
 
       const result = await service.findById('ad_1');
       expect(result).toEqual({
-        ...ad,
+        id: 'ad_1',
+        userId: 'user_1',
+        university: { name: 'University of Tehran' },
+        reviews: [],
         user: {
           id: 'user_1',
           name: null,
@@ -61,6 +65,13 @@ describe('AdService', () => {
           reviewCount: 0,
         },
       });
+      expect(mockPrismaService.ad.findUnique).toHaveBeenCalledWith(
+        expect.objectContaining({
+          include: expect.objectContaining({
+            universityRel: { select: { name: true } },
+          }),
+        }),
+      );
     });
 
     it('should throw NotFoundException when ad not found', async () => {
@@ -95,6 +106,29 @@ describe('AdService', () => {
         },
         orderBy: { createdAt: 'desc' },
       });
+    });
+
+    it('normalizes the course title independently of the university filter', async () => {
+      mockPrismaService.ad.findMany.mockResolvedValue([]);
+
+      await service.findAll(undefined, 'رياضي ۲');
+
+      expect(mockPrismaService.ad.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            status: 'published',
+            OR: [
+              { courseTitle: { contains: 'رياضي ۲', mode: 'insensitive' } },
+              {
+                normalizedCourseTitle: {
+                  contains: 'ریاضی 2',
+                  mode: 'insensitive',
+                },
+              },
+            ],
+          }),
+        }),
+      );
     });
   });
 

@@ -182,7 +182,7 @@ describe('BookingService', () => {
     const ad = {
       id: 'ad_1',
       userId: 'tutor_1',
-      status: 'active',
+      status: 'published',
       pricePerHour: 500000,
       user: { id: 'tutor_1', name: 'Tutor', username: 'tutor' },
       courseTitle: 'Calculus',
@@ -250,10 +250,64 @@ describe('BookingService', () => {
         service.createBooking(
           'learner_1',
           'nonexistent',
-          new Date(),
-          new Date(),
+          new Date('2026-01-15T10:00:00Z'),
+          new Date('2026-01-15T12:00:00Z'),
         ),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('should reject ads that are not published', async () => {
+      mockAdService.findById.mockResolvedValue({ ...ad, status: 'paused' });
+
+      await expect(
+        service.createBooking(
+          'learner_1',
+          'ad_1',
+          new Date('2026-01-15T10:00:00Z'),
+          new Date('2026-01-15T12:00:00Z'),
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('accepts ISO date strings from the HTTP layer', async () => {
+      mockAdService.findById.mockResolvedValue(ad);
+      mockPrismaService.booking.findFirst.mockResolvedValue(null);
+      mockPrismaService.user.findUnique.mockResolvedValue({
+        id: 'learner_1',
+        name: 'Learner',
+        username: 'learner',
+      });
+      mockPrismaService.booking.create.mockImplementation(
+        async ({ data }: { data: Record<string, unknown> }) => data,
+      );
+
+      await service.createBooking(
+        'learner_1',
+        'ad_1',
+        '2026-01-15T10:00:00.000Z',
+        '2026-01-15T12:00:00.000Z',
+      );
+
+      expect(mockPrismaService.booking.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            startTime: new Date('2026-01-15T10:00:00.000Z'),
+            endTime: new Date('2026-01-15T12:00:00.000Z'),
+          }),
+        }),
+      );
+    });
+
+    it('rejects an end time that is not after the start time', async () => {
+      await expect(
+        service.createBooking(
+          'learner_1',
+          'ad_1',
+          new Date('2026-01-15T12:00:00Z'),
+          new Date('2026-01-15T10:00:00Z'),
+        ),
+      ).rejects.toThrow('End time must be after start time');
+      expect(mockAdService.findById).not.toHaveBeenCalled();
     });
 
     it('should throw BadRequestException when user already has booking for this ad', async () => {
@@ -261,7 +315,12 @@ describe('BookingService', () => {
       mockPrismaService.booking.findFirst.mockResolvedValue({ id: 'existing' });
 
       await expect(
-        service.createBooking('learner_1', 'ad_1', new Date(), new Date()),
+        service.createBooking(
+          'learner_1',
+          'ad_1',
+          new Date('2026-01-15T10:00:00Z'),
+          new Date('2026-01-15T12:00:00Z'),
+        ),
       ).rejects.toThrow(BadRequestException);
     });
   });

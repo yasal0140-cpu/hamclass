@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { formatToman } from 'shared';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { StatusBadge } from '@/components/ui/StatusBadge';
@@ -124,7 +125,7 @@ export default function MyAdsPage() {
                       </div>
                       <StatusBadge status={ad.status} size="md" />
                       <span className="text-muted-foreground">
-                        {formatPrice(ad.pricePerHour)} / ساعت
+                        {formatToman(ad.pricePerHour)} / ساعت
                       </span>
                     </div>
                     <div className="flex gap-2">
@@ -133,12 +134,6 @@ export default function MyAdsPage() {
                         className="text-sm text-primary hover:underline"
                       >
                         مشاهده
-                      </Link>
-                      <Link
-                        href={`/ad/${encodeURIComponent(ad.id)}/edit`}
-                        className="text-sm text-primary hover:underline"
-                      >
-                        ویرایش
                       </Link>
                     </div>
                   </div>
@@ -155,8 +150,4 @@ export default function MyAdsPage() {
       </div>
     </main>
   );
-}
-
-function formatPrice(price: number): string {
-  return price.toLocaleString('fa-IR');
 }

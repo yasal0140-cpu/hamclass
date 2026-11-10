@@ -28,7 +28,7 @@ export default class ProfileService {
         photo: true,
         createdAt: true,
         ads: {
-          where: { status: 'active' },
+          where: { status: 'published' },
           select: {
             id: true,
             courseTitle: true,

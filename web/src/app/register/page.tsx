@@ -286,7 +286,7 @@ export default function RegisterPage() {
                     fa.publicTextBlocked,
                 })}
                 rows={3}
-                className="w-full rounded-card border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${errors.biography ? 'border-destructive' : ''}"
+                className={`w-full rounded-card border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 ${errors.biography ? 'border-destructive' : ''}`}
               />
               {errors.biography && (
                 <p className="mt-1 text-xs text-red-700" role="alert">
