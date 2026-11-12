@@ -185,15 +185,15 @@ Frontend polish: All Section 0-7 pages have been upgraded with a consistent Pers
 
 ## 9. Requests, Scheduling, and Class Management
 
-- [ ] Require verified learner to request class; block own-ad requests in UI/service. Form includes future date/time, timezone, duration increments, optional message, server price preview.
-- [ ] Validate time/duration/ad state and snapshot ad/tutor/price. Build tutor inbox and learner sent-request list with status and allowed actions.
-- [ ] Tutor may accept, decline, or counter-propose. Learner may accept/decline counter-proposal. Notify both parties after every transition.
-- [ ] Auto-expire unanswered/countered requests after configured period and accepted unpaid bookings after payment window.
-- [ ] Use Phase 1 availability text plus server rejection of overlapping accepted/payment-pending/paid intervals. Recheck conflict/ad state just before payment.
-- [ ] Build My Classes with time, price, policy link, payment, and booking state. Tutor may add HTTPS session link only for paid online/hybrid booking; expose only to parties and redact logs.
-- [ ] Send class reminder. Learner can confirm completion only after scheduled end and once per booking.
-- [ ] Either party may open a dispute before release; freeze release and alert admins. Admin resolution atomically records decision, ledger action, reason, and notifications.
-- [ ] Implement 24-hour cancellation boundary exactly; cover learner early/late cancellation, tutor cancellation, no-show dispute, provider refund failure, repeat click, and release collision.
+- [x] Require verified learner to request class; block own-ad requests in UI/service. Form includes future date/time, timezone, duration increments, optional message, server price preview.
+- [x] Validate time/duration/ad state and snapshot ad/tutor/price. Build tutor inbox and learner sent-request list with status and allowed actions.
+- [x] Tutor may accept, decline, or counter-propose. Learner may accept/decline counter-proposal. Notify both parties after every transition.
+- [x] Auto-expire unanswered/countered requests after configured period and accepted unpaid bookings after payment window.
+- [x] Use Phase 1 availability text plus server rejection of overlapping accepted/payment-pending/paid intervals. Recheck conflict/ad state just before payment.
+- [x] Build My Classes with time, price, policy link, payment, and booking state. Tutor may add HTTPS session link only for paid online/hybrid booking; expose only to parties and redact logs.
+- [x] Send class reminder. Learner can confirm completion only after scheduled end and once per booking.
+- [x] Either party may open a dispute before release; freeze release and alert admins. Admin resolution atomically records decision, ledger action, reason, and notifications.
+- [x] Implement 24-hour cancellation boundary exactly; cover learner early/late cancellation, tutor cancellation, no-show dispute, provider refund failure, repeat click, and release collision.
 
 ## 10. Payments, Ledger, and Payouts
 

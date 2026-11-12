@@ -3,6 +3,10 @@ import BookingService from './booking.service';
 import { PrismaService } from '../prisma/prisma.service';
 import AdService from '../ad/ad.service';
 
+// Use future dates for all tests
+const FUTURE_DATE = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 days from now
+const FUTURE_DATE_END = new Date(FUTURE_DATE.getTime() + 2 * 60 * 60 * 1000); // +2 hours
+
 const mockPrismaService = {
   user: {
     findUnique: jest.fn(),
@@ -41,8 +45,8 @@ describe('BookingService', () => {
   });
 
   it('allows only one concurrent acceptance for overlapping tutor time', async () => {
-    const startTime = new Date('2026-01-15T10:00:00Z');
-    const endTime = new Date('2026-01-15T11:00:00Z');
+    const startTime = new Date(FUTURE_DATE);
+    const endTime = new Date(FUTURE_DATE_END);
     const rows = [
       {
         id: 'booking-1',
@@ -133,8 +137,8 @@ describe('BookingService', () => {
       learnerId: 'learner-1',
       tutorId: 'tutor-1',
       status: 'pending',
-      startTime: new Date('2026-01-15T10:00:00Z'),
-      endTime: new Date('2026-01-15T11:00:00Z'),
+      startTime: new Date(FUTURE_DATE),
+      endTime: new Date(FUTURE_DATE_END),
     });
 
     await expect(
@@ -209,14 +213,11 @@ describe('BookingService', () => {
         tutorShare: 880000,
       });
 
-      const start = new Date('2026-01-15T10:00:00Z');
-      const end = new Date('2026-01-15T12:00:00Z');
-
       const result = await service.createBooking(
         'learner_1',
         'ad_1',
-        start,
-        end,
+        FUTURE_DATE,
+        FUTURE_DATE_END,
       );
 
       expect(result.priceTotal).toBe(1000000);
@@ -250,8 +251,8 @@ describe('BookingService', () => {
         service.createBooking(
           'learner_1',
           'nonexistent',
-          new Date('2026-01-15T10:00:00Z'),
-          new Date('2026-01-15T12:00:00Z'),
+          FUTURE_DATE,
+          FUTURE_DATE_END,
         ),
       ).rejects.toThrow(BadRequestException);
     });
@@ -263,8 +264,8 @@ describe('BookingService', () => {
         service.createBooking(
           'learner_1',
           'ad_1',
-          new Date('2026-01-15T10:00:00Z'),
-          new Date('2026-01-15T12:00:00Z'),
+          FUTURE_DATE,
+          FUTURE_DATE_END,
         ),
       ).rejects.toThrow(BadRequestException);
     });
@@ -284,15 +285,15 @@ describe('BookingService', () => {
       await service.createBooking(
         'learner_1',
         'ad_1',
-        '2026-01-15T10:00:00.000Z',
-        '2026-01-15T12:00:00.000Z',
+        FUTURE_DATE.toISOString(),
+        FUTURE_DATE_END.toISOString(),
       );
 
       expect(mockPrismaService.booking.create).toHaveBeenCalledWith(
         expect.objectContaining({
           data: expect.objectContaining({
-            startTime: new Date('2026-01-15T10:00:00.000Z'),
-            endTime: new Date('2026-01-15T12:00:00.000Z'),
+            startTime: FUTURE_DATE,
+            endTime: FUTURE_DATE_END,
           }),
         }),
       );
@@ -303,8 +304,8 @@ describe('BookingService', () => {
         service.createBooking(
           'learner_1',
           'ad_1',
-          new Date('2026-01-15T12:00:00Z'),
-          new Date('2026-01-15T10:00:00Z'),
+          FUTURE_DATE_END,
+          FUTURE_DATE,
         ),
       ).rejects.toThrow('End time must be after start time');
       expect(mockAdService.findById).not.toHaveBeenCalled();
@@ -318,10 +319,37 @@ describe('BookingService', () => {
         service.createBooking(
           'learner_1',
           'ad_1',
-          new Date('2026-01-15T10:00:00Z'),
-          new Date('2026-01-15T12:00:00Z'),
+          FUTURE_DATE,
+          FUTURE_DATE_END,
         ),
       ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects booking for own ad', async () => {
+      mockAdService.findById.mockResolvedValue({ ...ad, userId: 'learner_1' });
+
+      await expect(
+        service.createBooking(
+          'learner_1',
+          'ad_1',
+          FUTURE_DATE,
+          FUTURE_DATE_END,
+        ),
+      ).rejects.toThrow(BadRequestException);
+    });
+
+    it('rejects past start time', async () => {
+      const pastDate = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const pastEndDate = new Date(pastDate.getTime() + 2 * 60 * 60 * 1000);
+
+      await expect(
+        service.createBooking(
+          'learner_1',
+          'ad_1',
+          pastDate,
+          pastEndDate,
+        ),
+      ).rejects.toThrow('Start time must be in the future');
     });
   });
 });

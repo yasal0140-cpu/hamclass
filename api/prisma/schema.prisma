@@ -195,6 +195,16 @@ model Booking {
   tutorSnapshot Json
   adSnapshot Json
   priceSnapshot Json
+  // Counter-propose fields
+  counterStartTime DateTime? @db.Timestamptz(6)
+  counterEndTime   DateTime? @db.Timestamptz(6)
+  counterPrice     Int?
+  // Session link for online/hybrid paid bookings
+  sessionLink      String?
+  // Optional message from learner
+  message          String?
+  // Completion confirmation
+  learnerConfirmedAt DateTime? @db.Timestamptz(6)
   createdAt    DateTime @default(now()) @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @db.Timestamptz(6)
 

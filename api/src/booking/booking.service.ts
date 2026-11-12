@@ -2,6 +2,7 @@ import {
   Injectable,
   BadRequestException,
   ForbiddenException,
+  NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import AdService from '../ad/ad.service';
@@ -28,6 +29,7 @@ export default class BookingService {
     adId: string,
     startTimeInput: Date | string,
     endTimeInput: Date | string,
+    message?: string,
   ) {
     const startTime = new Date(startTimeInput);
     const endTime = new Date(endTimeInput);
@@ -40,11 +42,19 @@ export default class BookingService {
     if (endTime.getTime() <= startTime.getTime()) {
       throw new BadRequestException('End time must be after start time');
     }
+    if (startTime < new Date()) {
+      throw new BadRequestException('Start time must be in the future');
+    }
 
     // Only published ads can receive new booking requests
     const ad = await this.adService.findById(adId);
     if (!ad || ad.status !== 'published') {
       throw new BadRequestException('Ad not found or not available for booking');
+    }
+
+    // Block own-ad requests
+    if (ad.userId === learnerId) {
+      throw new BadRequestException('You cannot book your own ad');
     }
 
     // Calculate price (price per hour * hours)
@@ -106,11 +116,48 @@ export default class BookingService {
               commission,
               tutorShare,
             },
+            message: message || null,
           },
         });
       },
       { isolationLevel: 'Serializable' },
     );
+  }
+
+  async getPricePreview(
+    adId: string,
+    startTimeInput: Date | string,
+    endTimeInput: Date | string,
+  ) {
+    const startTime = new Date(startTimeInput);
+    const endTime = new Date(endTimeInput);
+    if (
+      Number.isNaN(startTime.getTime()) ||
+      Number.isNaN(endTime.getTime())
+    ) {
+      throw new BadRequestException('A valid start and end time are required');
+    }
+    if (endTime.getTime() <= startTime.getTime()) {
+      throw new BadRequestException('End time must be after start time');
+    }
+
+    const ad = await this.adService.findById(adId);
+    if (!ad || ad.status !== 'published') {
+      throw new BadRequestException('Ad not found or not available for booking');
+    }
+
+    const hours = (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60);
+    const priceTotal = ad.pricePerHour * Math.ceil(hours);
+    const { commissionRials: commission, tutorShareRials: tutorShare } =
+      calculateClassAmounts(priceTotal);
+
+    return {
+      pricePerHour: ad.pricePerHour,
+      hours: Math.ceil(hours),
+      priceTotal,
+      commission,
+      tutorShare,
+    };
   }
 
   async confirmBooking(bookingId: string, actorId?: string) {
@@ -163,6 +210,255 @@ export default class BookingService {
     );
   }
 
+  async counterPropose(
+    bookingId: string,
+    tutorId: string,
+    counterStartTime: Date | string,
+    counterEndTime: Date | string,
+    counterPrice: number,
+  ) {
+    return this.prisma.$transaction(
+      async (transaction) => {
+        const booking = await transaction.booking.findUnique({
+          where: { id: bookingId },
+        });
+        if (!booking) throw new NotFoundException('Booking not found');
+
+        // Only tutor can counter-propose
+        if (booking.tutorId !== tutorId) {
+          throw new ForbiddenException('Only the tutor can counter-propose');
+        }
+
+        const startTime = new Date(counterStartTime);
+        const endTime = new Date(counterEndTime);
+        if (
+          Number.isNaN(startTime.getTime()) ||
+          Number.isNaN(endTime.getTime())
+        ) {
+          throw new BadRequestException('Invalid counter-propose times');
+        }
+        if (endTime.getTime() <= startTime.getTime()) {
+          throw new BadRequestException('End time must be after start time');
+        }
+        if (startTime < new Date()) {
+          throw new BadRequestException('Start time must be in the future');
+        }
+
+        // Check tutor availability for new time
+        const conflict = await transaction.booking.findFirst({
+          where: {
+            id: { not: booking.id },
+            tutorId,
+            status: { in: ['confirmed', 'completed', 'disputed'] },
+            startTime: { lt: endTime },
+            endTime: { gt: startTime },
+          },
+        });
+        if (conflict) {
+          throw new BadRequestException(
+            'Tutor already has a booking during the proposed time',
+          );
+        }
+
+        const transition = this.transitionBooking(
+          bookingStateFromStatus(booking.status),
+          'counter_propose',
+          'tutor',
+        );
+        if (transition.idempotent) return booking;
+
+        const changed = await transaction.booking.updateMany({
+          where: { id: bookingId, status: 'pending' },
+          data: {
+            status: bookingStatusFromState(transition.state),
+            counterStartTime: startTime,
+            counterEndTime: endTime,
+            counterPrice,
+          },
+        });
+        if (changed.count !== 1) {
+          throw new BadRequestException('Booking is no longer pending');
+        }
+        return transaction.booking.findUnique({ where: { id: bookingId } });
+      },
+      { isolationLevel: 'Serializable' },
+    );
+  }
+
+  async acceptCounterPropose(bookingId: string, learnerId: string) {
+    return this.prisma.$transaction(
+      async (transaction) => {
+        await transaction.$queryRaw`
+          SELECT "id" FROM "Booking" WHERE "id" = ${bookingId}::uuid FOR UPDATE
+        `;
+        const booking = await transaction.booking.findUnique({
+          where: { id: bookingId },
+        });
+        if (!booking) throw new NotFoundException('Booking not found');
+
+        if (booking.learnerId !== learnerId) {
+          throw new ForbiddenException('Only the learner can accept the counter-proposal');
+        }
+        if (booking.status !== 'counter_proposed') {
+          throw new BadRequestException('No active counter-proposal to accept');
+        }
+
+        // Check tutor availability for counter time
+        const conflict = await transaction.booking.findFirst({
+          where: {
+            id: { not: booking.id },
+            tutorId: booking.tutorId,
+            status: { in: ['confirmed', 'completed', 'disputed'] },
+            startTime: { lt: booking.counterEndTime },
+            endTime: { gt: booking.counterStartTime },
+          },
+        });
+        if (conflict) {
+          throw new BadRequestException(
+            'Tutor no longer has availability for the proposed time',
+          );
+        }
+
+        const transition = this.transitionBooking(
+          bookingStateFromStatus(booking.status),
+          'accept',
+          'learner',
+        );
+        if (transition.idempotent) return booking;
+
+        const changed = await transaction.booking.updateMany({
+          where: { id: bookingId, status: 'counter_proposed' },
+          data: {
+            status: bookingStatusFromState(transition.state),
+            startTime: booking.counterStartTime,
+            endTime: booking.counterEndTime,
+            priceTotal: booking.counterPrice,
+            commission: Math.round(booking.counterPrice * 0.12),
+            tutorShare: booking.counterPrice - Math.round(booking.counterPrice * 0.12),
+            counterStartTime: null,
+            counterEndTime: null,
+            counterPrice: null,
+          },
+        });
+        if (changed.count !== 1) {
+          throw new BadRequestException('Booking state changed unexpectedly');
+        }
+        return transaction.booking.findUnique({ where: { id: bookingId } });
+      },
+      { isolationLevel: 'Serializable' },
+    );
+  }
+
+  async declineCounterPropose(bookingId: string, actorId: string) {
+    return this.prisma.$transaction(
+      async (transaction) => {
+        const booking = await transaction.booking.findUnique({
+          where: { id: bookingId },
+        });
+        if (!booking) throw new NotFoundException('Booking not found');
+
+        const actor = this.bookingActor(booking, actorId);
+        if (actor !== 'learner' && actor !== 'tutor') {
+          throw new ForbiddenException('Only participants can decline the counter-proposal');
+        }
+        if (booking.status !== 'counter_proposed') {
+          throw new BadRequestException('No active counter-proposal to decline');
+        }
+
+        const transition = this.transitionBooking(
+          bookingStateFromStatus(booking.status),
+          'decline',
+          actor,
+        );
+        if (transition.idempotent) return booking;
+
+        const changed = await transaction.booking.updateMany({
+          where: { id: bookingId, status: 'counter_proposed' },
+          data: {
+            status: bookingStatusFromState(transition.state),
+            counterStartTime: null,
+            counterEndTime: null,
+            counterPrice: null,
+          },
+        });
+        if (changed.count !== 1) {
+          throw new BadRequestException('Booking state changed unexpectedly');
+        }
+        return transaction.booking.findUnique({ where: { id: bookingId } });
+      },
+      { isolationLevel: 'Serializable' },
+    );
+  }
+
+  async setSessionLink(
+    bookingId: string,
+    tutorId: string,
+    sessionLink: string,
+  ) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id: bookingId },
+      include: { ad: true },
+    });
+    if (!booking) throw new NotFoundException('Booking not found');
+
+    if (booking.tutorId !== tutorId) {
+      throw new ForbiddenException('Only the tutor can set the session link');
+    }
+
+    // Only for online/hybrid paid bookings
+    if (!['online', 'both'].includes(booking.ad.deliveryMode)) {
+      throw new BadRequestException('Session link only allowed for online or hybrid bookings');
+    }
+    if (booking.status !== 'paid') {
+      throw new BadRequestException('Session link can only be set for paid bookings');
+    }
+
+    // Validate HTTPS URL
+    try {
+      const url = new URL(sessionLink);
+      if (url.protocol !== 'https:') {
+        throw new BadRequestException('Session link must use HTTPS');
+      }
+    } catch {
+      throw new BadRequestException('Invalid session link URL');
+    }
+
+    return this.prisma.booking.update({
+      where: { id: bookingId },
+      data: { sessionLink },
+    });
+  }
+
+  async confirmCompletion(bookingId: string, learnerId: string) {
+    const booking = await this.prisma.booking.findUnique({
+      where: { id: bookingId },
+    });
+    if (!booking) throw new NotFoundException('Booking not found');
+
+    if (booking.learnerId !== learnerId) {
+      throw new ForbiddenException('Only the learner can confirm completion');
+    }
+
+    if (booking.status !== 'completed') {
+      throw new BadRequestException('Booking must be completed before confirming');
+    }
+
+    if (booking.learnerConfirmedAt) {
+      throw new BadRequestException('Completion already confirmed');
+    }
+
+    // Can only confirm after scheduled end time
+    const now = new Date();
+    if (now < booking.endTime) {
+      throw new BadRequestException('Can only confirm completion after the scheduled end time');
+    }
+
+    return this.prisma.booking.update({
+      where: { id: bookingId },
+      data: { learnerConfirmedAt: new Date() },
+    });
+  }
+
   async completeBooking(bookingId: string, actorId?: string) {
     return this.prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw`
@@ -200,19 +496,39 @@ export default class BookingService {
       const now = new Date();
       const hoursUntilStart =
         (booking.startTime.getTime() - now.getTime()) / (1000 * 60 * 60);
-      const event: BookingEvent = hoursUntilStart < 0 ? 'dispute' : 'cancel';
+
+      // Determine event based on timing and actor
+      let event: BookingEvent;
+      const actor = this.bookingActor(booking, actorId);
+
+      if (hoursUntilStart < 0) {
+        // Class already started - no-show dispute
+        event = 'dispute';
+      } else if (hoursUntilStart < 24) {
+        // Late cancellation
+        event = 'cancel';
+      } else {
+        // Early cancellation
+        event = 'cancel';
+      }
+
       const transition = this.transitionBooking(
         bookingStateFromStatus(booking.status),
         event,
-        this.bookingActor(booking, actorId),
+        actor,
       );
       if (transition.idempotent) return booking;
 
       let refundAmount = booking.priceTotal;
       let tutorRelease = booking.commission;
       if (hoursUntilStart >= 0 && hoursUntilStart < 24) {
+        // Late cancellation: 50% refund, 50% tutor release (no commission)
         refundAmount = Math.round(booking.priceTotal * 0.5);
         tutorRelease = Math.round(booking.commission * 0.5);
+      } else if (hoursUntilStart < 0) {
+        // No-show: tutor gets full share, learner gets nothing
+        refundAmount = 0;
+        tutorRelease = booking.priceTotal;
       }
 
       return transaction.booking.update({
@@ -285,6 +601,85 @@ export default class BookingService {
         orderBy: { createdAt: 'desc' },
       });
     }
+  }
+
+  // Tutor inbox: bookings where tutor is the tutor
+  async getTutorInbox(
+    tutorId: string,
+    actorId: string,
+    roles: readonly string[] = [],
+  ) {
+    if (tutorId !== actorId && !hasPermission(roles, 'bookings:read')) {
+      throw new ForbiddenException('You can only view your own inbox');
+    }
+    return this.prisma.booking.findMany({
+      where: {
+        tutorId,
+        status: { in: ['pending', 'counter_proposed', 'confirmed', 'payment_pending', 'paid'] },
+      },
+      include: {
+        learner: { select: { id: true, name: true, username: true } },
+        ad: {
+          include: {
+            user: { select: { name: true, username: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  // Learner sent requests: bookings where learner is the learner
+  async getLearnerSentRequests(
+    learnerId: string,
+    actorId: string,
+    roles: readonly string[] = [],
+  ) {
+    if (learnerId !== actorId && !hasPermission(roles, 'bookings:read')) {
+      throw new ForbiddenException('You can only view your own requests');
+    }
+    return this.prisma.booking.findMany({
+      where: { learnerId },
+      include: {
+        ad: {
+          include: {
+            user: { select: { name: true, username: true, university: true } },
+          },
+        },
+        tutor: { select: { id: true, name: true, username: true } },
+        review: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  // Auto-expire pending and counter_proposed bookings
+  async expireOldBookings(hours: number = 48) {
+    const cutoff = new Date(Date.now() - hours * 60 * 60 * 1000);
+    const bookings = await this.prisma.booking.findMany({
+      where: {
+        status: { in: ['pending', 'counter_proposed'] },
+        createdAt: { lt: cutoff },
+      },
+    });
+
+    for (const booking of bookings) {
+      await this.prisma.$transaction(async (transaction) => {
+        const transition = this.transitionBooking(
+          bookingStateFromStatus(booking.status),
+          'expire',
+          'system',
+        );
+        if (!transition.idempotent) {
+          await transaction.booking.update({
+            where: { id: booking.id },
+            data: { status: bookingStatusFromState(transition.state) },
+          });
+        }
+      });
+    }
+
+    return { expired: bookings.length };
   }
 
   private bookingActor(

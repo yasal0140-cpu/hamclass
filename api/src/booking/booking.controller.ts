@@ -6,9 +6,15 @@ import {
   Param,
   UseGuards,
   Request,
+  Query,
 } from '@nestjs/common';
 import BookingService from './booking.service';
 import CreateBookingDto from './dto/create-booking.dto';
+import {
+  CounterProposeDto,
+  SetSessionLinkDto,
+  PricePreviewDto,
+} from './dto/counter-propose.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { VerifiedUserGuard } from '../auth/verified-user.guard';
 
@@ -27,10 +33,72 @@ export default class BookingController {
     );
   }
 
+  @Post('price-preview')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async pricePreview(@Body() dto: PricePreviewDto, @Request() req: any) {
+    return this.bookingService.getPricePreview(
+      dto.startTime,
+      dto.endTime,
+    );
+  }
+
   @Post(':id/confirm')
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async confirm(@Param('id') bookingId: string, @Request() req: any) {
     return this.bookingService.confirmBooking(bookingId, req.user.id);
+  }
+
+  @Post(':id/counter-propose')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async counterPropose(
+    @Param('id') bookingId: string,
+    @Body() dto: CounterProposeDto,
+    @Request() req: any,
+  ) {
+    return this.bookingService.counterPropose(
+      bookingId,
+      req.user.id,
+      dto.counterStartTime,
+      dto.counterEndTime,
+      dto.counterPrice,
+    );
+  }
+
+  @Post(':id/accept-counter')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async acceptCounterPropose(
+    @Param('id') bookingId: string,
+    @Request() req: any,
+  ) {
+    return this.bookingService.acceptCounterPropose(bookingId, req.user.id);
+  }
+
+  @Post(':id/decline-counter')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async declineCounterPropose(
+    @Param('id') bookingId: string,
+    @Request() req: any,
+  ) {
+    return this.bookingService.declineCounterPropose(bookingId, req.user.id);
+  }
+
+  @Post(':id/session-link')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async setSessionLink(
+    @Param('id') bookingId: string,
+    @Body() dto: SetSessionLinkDto,
+    @Request() req: any,
+  ) {
+    return this.bookingService.setSessionLink(bookingId, req.user.id, dto.sessionLink);
+  }
+
+  @Post(':id/confirm-completion')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async confirmCompletion(
+    @Param('id') bookingId: string,
+    @Request() req: any,
+  ) {
+    return this.bookingService.confirmCompletion(bookingId, req.user.id);
   }
 
   @Post(':id/complete')
@@ -78,5 +146,29 @@ export default class BookingController {
       req.user.id,
       req.user.roles,
     );
+  }
+
+  @Get('inbox/tutor/:tutorId')
+  @UseGuards(AuthGuard)
+  async getTutorInbox(
+    @Param('tutorId') tutorId: string,
+    @Request() req: any,
+  ) {
+    return this.bookingService.getTutorInbox(tutorId, req.user.id, req.user.roles);
+  }
+
+  @Get('sent/learner/:learnerId')
+  @UseGuards(AuthGuard)
+  async getLearnerSentRequests(
+    @Param('learnerId') learnerId: string,
+    @Request() req: any,
+  ) {
+    return this.bookingService.getLearnerSentRequests(learnerId, req.user.id, req.user.roles);
+  }
+
+  @Post('expire-old')
+  @UseGuards(AuthGuard)
+  async expireOldBookings(@Query('hours') hours?: string) {
+    return this.bookingService.expireOldBookings(hours ? parseInt(hours, 10) : 48);
   }
 }
