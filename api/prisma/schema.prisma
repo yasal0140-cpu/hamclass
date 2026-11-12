@@ -164,6 +164,14 @@ model Ad {
   // Relations
   bookings Booking[]
   reviews  Review[]
+
+  @@index([courseTitle])
+  @@index([normalizedCourseTitle])
+  @@index([topics])
+  @@index([deliveryMode])
+  @@index([pricePerHour])
+  @@index([status, createdAt])
+  @@index([universityId, status])
 }
 
 model Booking {

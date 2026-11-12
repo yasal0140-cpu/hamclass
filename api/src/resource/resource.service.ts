@@ -64,6 +64,92 @@ export default class ResourceService {
     });
   }
 
+  async findAllPublic(params: {
+    course?: string;
+    universityId?: string;
+    minPrice?: number;
+    maxPrice?: number;
+    type?: string;
+    condition?: string;
+    availability?: 'in_stock' | 'all';
+    sort?: 'newest' | 'cheapest' | 'price-desc';
+    page?: number;
+    limit?: number;
+  } = {}) {
+    const {
+      course,
+      universityId,
+      minPrice,
+      maxPrice,
+      type,
+      condition,
+      availability = 'in_stock',
+      sort = 'newest',
+      page = 1,
+      limit = 12,
+    } = params;
+
+    const where: any = {
+      deletedAt: null,
+      status: 'published',
+      ...(course
+        ? { course: { contains: course, mode: 'insensitive' } }
+        : {}),
+      ...(universityId
+        ? { seller: { universityId } }
+        : {}),
+      ...(type ? { type } : {}),
+      ...(condition ? { condition } : {}),
+      ...(availability === 'in_stock' ? { stock: { gt: 0 } } : {}),
+      ...(minPrice !== undefined || maxPrice !== undefined
+        ? {
+            price: {
+              ...(minPrice !== undefined ? { gte: minPrice } : {}),
+              ...(maxPrice !== undefined ? { lte: maxPrice } : {}),
+            },
+          }
+        : {}),
+    };
+
+    let orderBy: any = { createdAt: 'desc' };
+    switch (sort) {
+      case 'cheapest':
+        orderBy = { price: 'asc' };
+        break;
+      case 'price-desc':
+        orderBy = { price: 'desc' };
+        break;
+      case 'newest':
+      default:
+        orderBy = { createdAt: 'desc' };
+        break;
+    }
+
+    const skip = (page - 1) * limit;
+    const take = Math.min(limit, 50);
+
+    const [resources, total] = await Promise.all([
+      this.prisma.resource.findMany({
+        where,
+        include: {
+          seller: { select: { id: true, name: true, university: true } },
+        },
+        orderBy,
+        skip,
+        take,
+      }),
+      this.prisma.resource.count({ where }),
+    ]);
+
+    return {
+      data: resources,
+      total,
+      page,
+      limit: take,
+      totalPages: Math.ceil(total / take) || 1,
+    };
+  }
+
   async findAll() {
     return this.prisma.resource.findMany({
       where: { deletedAt: null },

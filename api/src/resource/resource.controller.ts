@@ -8,6 +8,7 @@ import {
   Patch,
   Delete,
   Request,
+  Query,
 } from '@nestjs/common';
 import ResourceService from './resource.service';
 import CreateResourceDto from './dto/create-resource.dto';
@@ -45,6 +46,33 @@ export default class ResourceController {
       resourceId,
       body.idempotencyKey,
     );
+  }
+
+  @Get('search')
+  async search(
+    @Query('course') course?: string,
+    @Query('universityId') universityId?: string,
+    @Query('minPrice') minPrice?: string,
+    @Query('maxPrice') maxPrice?: string,
+    @Query('type') type?: string,
+    @Query('condition') condition?: string,
+    @Query('availability') availability?: 'in_stock' | 'all',
+    @Query('sort') sort?: 'newest' | 'cheapest' | 'price-desc',
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.resourceService.findAllPublic({
+      course,
+      universityId,
+      minPrice: minPrice ? parseInt(minPrice, 10) : undefined,
+      maxPrice: maxPrice ? parseInt(maxPrice, 10) : undefined,
+      type,
+      condition,
+      availability,
+      sort,
+      page: page ? parseInt(page, 10) : 1,
+      limit: limit ? parseInt(limit, 10) : 12,
+    });
   }
 
   @Get()

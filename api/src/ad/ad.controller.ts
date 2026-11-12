@@ -80,8 +80,27 @@ export default class AdController {
   async findAll(
     @Query('university') university?: string,
     @Query('courseTitle') courseTitle?: string,
+    @Query('topics') topics?: string,
+    @Query('deliveryMode') deliveryMode?: string,
+    @Query('minPrice') minPrice?: string,
+    @Query('maxPrice') maxPrice?: string,
+    @Query('minRating') minRating?: string,
+    @Query('sort') sort?: 'newest' | 'cheapest' | 'highest-rated',
+    @Query('page') page?: string,
+    @Query('limit') limit?: string,
   ) {
-    return this.adService.findAll(university, courseTitle);
+    return this.adService.findAll({
+      university,
+      courseTitle,
+      topics,
+      deliveryMode,
+      minPrice: minPrice ? parseInt(minPrice, 10) : undefined,
+      maxPrice: maxPrice ? parseInt(maxPrice, 10) : undefined,
+      minRating: minRating ? parseFloat(minRating) : undefined,
+      sort,
+      page: page ? parseInt(page, 10) : 1,
+      limit: limit ? parseInt(limit, 10) : 12,
+    });
   }
 
   @Get('my')

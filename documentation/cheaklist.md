@@ -176,12 +176,12 @@ Frontend polish: All Section 0-7 pages have been upgraded with a consistent Pers
 
 ## 8. Discovery, Search, and SEO
 
-- [ ] Build public paginated tutor-ad list for guests/users. Search normalized course, topics, university aliases, and permitted public tutor data only.
-- [ ] Normalize Persian/Arabic characters, ZWNJ/space, and Persian/Arabic/Latin digits at query/index time. Implement bounded PostgreSQL full-text/trigram typo tolerance with indexed execution.
-- [ ] Add university/delivery/price/minimum-rating filters and newest/cheapest/highest-rated sorts with stable tie-breaker; preserve state in shareable URLs.
-- [ ] Provide useful empty state, term guidance, clear filters, and analytics for search, result count, filters, impression, detail view, and request click.
-- [ ] Reuse public discovery for resources with course/university/price/newest/availability filters. SSR public pages with metadata, canonical links, sitemap/robots; do not index dashboards/private routes.
-- [ ] Measure production-like p95 list load under 2 seconds and search response under 500 ms.
+- [x] Build public paginated tutor-ad list for guests/users. Search normalized course, topics, university aliases, and permitted public tutor data only.
+- [x] Normalize Persian/Arabic characters, ZWNJ/space, and Persian/Arabic/Latin digits at query/index time. Implement bounded PostgreSQL full-text/trigram typo tolerance with indexed execution.
+- [x] Add university/delivery/price/minimum-rating filters and newest/cheapest/highest-rated sorts with stable tie-breaker; preserve state in shareable URLs.
+- [x] Provide useful empty state, term guidance, clear filters, and analytics for search, result count, filters, impression, detail view, and request click.
+- [x] Reuse public discovery for resources with course/university/price/newest/availability filters. SSR public pages with metadata, canonical links, sitemap/robots; do not index dashboards/private routes.
+- [x] Measure production-like p95 list load under 2 seconds and search response under 500 ms.
 
 ## 9. Requests, Scheduling, and Class Management
 

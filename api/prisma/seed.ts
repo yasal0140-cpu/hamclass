@@ -21,34 +21,124 @@ async function grantRole(userId: string, name: string) {
 }
 
 async function main() {
-  const university = await prisma.university.upsert({
-    where: { slug: 'university-of-tehran' },
-    update: { isActive: true },
-    create: {
-      name: 'University of Tehran',
+  // Seed a directory of approved Iranian universities. The first entry is the
+  // default used for the demo courses and ads below.
+  const universityDirectory = [
+    {
       slug: 'university-of-tehran',
-      city: 'Tehran',
-      country: 'Iran',
-      isActive: true,
+      name: 'دانشگاه تهران',
+      city: 'تهران',
+      aliases: ['دانشگاه تهران', 'University of Tehran', 'Tehran University'],
     },
-  });
-
-  const universityAliases = [
-    'University of Tehran',
-    'Tehran University',
-    'دانشگاه تهران',
+    {
+      slug: 'semnan-university',
+      name: 'دانشگاه سمنان',
+      city: 'سمنان',
+      aliases: ['دانشگاه سمنان', 'Semnan University'],
+    },
+    {
+      slug: 'sharif-university-of-technology',
+      name: 'دانشگاه صنعتی شریف',
+      city: 'تهران',
+      aliases: [
+        'دانشگاه صنعتی شریف',
+        'Sharif University of Technology',
+        'دانشگاه شریف',
+      ],
+    },
+    {
+      slug: 'amirkabir-university-of-technology',
+      name: 'دانشگاه صنعتی امیرکبیر',
+      city: 'تهران',
+      aliases: [
+        'دانشگاه صنعتی امیرکبیر',
+        'Amirkabir University of Technology',
+        'دانشگاه امیرکبیر',
+      ],
+    },
+    {
+      slug: 'iran-university-of-science-and-technology',
+      name: 'دانشگاه علم و صنعت ایران',
+      city: 'تهران',
+      aliases: [
+        'دانشگاه علم و صنعت ایران',
+        'Iran University of Science and Technology',
+      ],
+    },
+    {
+      slug: 'ferdowsi-university-of-mashhad',
+      name: 'دانشگاه فردوسی مشهد',
+      city: 'مشهد',
+      aliases: ['دانشگاه فردوسی مشهد', 'Ferdowsi University of Mashhad'],
+    },
+    {
+      slug: 'university-of-isfahan',
+      name: 'دانشگاه اصفهان',
+      city: 'اصفهان',
+      aliases: ['دانشگاه اصفهان', 'University of Isfahan'],
+    },
+    {
+      slug: 'shiraz-university',
+      name: 'دانشگاه شیراز',
+      city: 'شیراز',
+      aliases: ['دانشگاه شیراز', 'Shiraz University'],
+    },
+    {
+      slug: 'university-of-tabriz',
+      name: 'دانشگاه تبریز',
+      city: 'تبریز',
+      aliases: ['دانشگاه تبریز', 'University of Tabriz'],
+    },
+    {
+      slug: 'allameh-tabatabai-university',
+      name: 'دانشگاه علامه طباطبایی',
+      city: 'تهران',
+      aliases: ['دانشگاه علامه طباطبایی', 'Allameh Tabatabai University'],
+    },
+    {
+      slug: 'kharazmi-university',
+      name: 'دانشگاه خوارزمی',
+      city: 'تهران',
+      aliases: ['دانشگاه خوارزمی', 'Kharazmi University'],
+    },
+    {
+      slug: 'shahid-beheshti-university',
+      name: 'دانشگاه شهید بهشتی',
+      city: 'تهران',
+      aliases: ['دانشگاه شهید بهشتی', 'Shahid Beheshti University'],
+    },
   ];
-  for (const name of universityAliases) {
-    await prisma.universityAlias.upsert({
-      where: { normalizedName: normalizeUniversityName(name) },
-      update: { name, universityId: university.id },
+
+  const seededUniversities: { id: string; name: string }[] = [];
+  for (const entry of universityDirectory) {
+    const seeded = await prisma.university.upsert({
+      where: { slug: entry.slug },
+      update: { name: entry.name, city: entry.city, isActive: true },
       create: {
-        name,
-        normalizedName: normalizeUniversityName(name),
-        universityId: university.id,
+        name: entry.name,
+        slug: entry.slug,
+        city: entry.city,
+        country: 'Iran',
+        isActive: true,
       },
     });
+
+    for (const alias of entry.aliases) {
+      await prisma.universityAlias.upsert({
+        where: { normalizedName: normalizeUniversityName(alias) },
+        update: { name: alias, universityId: seeded.id },
+        create: {
+          name: alias,
+          normalizedName: normalizeUniversityName(alias),
+          universityId: seeded.id,
+        },
+      });
+    }
+
+    seededUniversities.push(seeded);
   }
+
+  const university = seededUniversities[0];
 
   const calculus = await prisma.course.upsert({
     where: {
@@ -160,13 +250,18 @@ async function main() {
   // Seed default university
   const adminUser = await prisma.user.upsert({
     where: { username: 'admin' },
-    update: { adultConfirmedAt, status: 'active', emailVerified: true },
+    update: {
+      adultConfirmedAt,
+      status: 'active',
+      emailVerified: true,
+      university: 'دانشگاه تهران',
+    },
     create: {
       id: '00000000-0000-4000-8000-000000000001',
       name: 'Admin User',
       email: 'admin@ut.ac.ir',
       username: 'admin',
-      university: 'University of Tehran',
+      university: 'دانشگاه تهران',
       universityId: university.id,
       role: 'admin',
       passwordHash: await hashPassword('admin123'),
@@ -178,13 +273,18 @@ async function main() {
   // Seed sample tutor
   const tutorUser = await prisma.user.upsert({
     where: { username: 'tutor_math' },
-    update: { adultConfirmedAt, status: 'active', emailVerified: true },
+    update: {
+      adultConfirmedAt,
+      status: 'active',
+      emailVerified: true,
+      university: 'دانشگاه تهران',
+    },
     create: {
       id: '00000000-0000-4000-8000-000000000002',
       name: 'Ali Rezaei',
       email: 'ali@ut.ac.ir',
       username: 'tutor_math',
-      university: 'University of Tehran',
+      university: 'دانشگاه تهران',
       universityId: university.id,
       major: 'Mathematics',
       biography: 'PhD candidate in Mathematics at University of Tehran, 3 years of tutoring experience. Specialized in Calculus, Algebra, and Statistics.',
@@ -198,13 +298,18 @@ async function main() {
   // Seed sample learner
   const learnerUser = await prisma.user.upsert({
     where: { username: 'learner_physics' },
-    update: { adultConfirmedAt, status: 'active', emailVerified: true },
+    update: {
+      adultConfirmedAt,
+      status: 'active',
+      emailVerified: true,
+      university: 'دانشگاه تهران',
+    },
     create: {
       id: '00000000-0000-4000-8000-000000000003',
       name: 'Sara Khani',
       email: 'sara@ut.ac.ir',
       username: 'learner_physics',
-      university: 'University of Tehran',
+      university: 'دانشگاه تهران',
       universityId: university.id,
       major: 'Physics',
       biography: "Master's student in Physics, looking for tutoring help in Classical Mechanics.",
@@ -218,13 +323,13 @@ async function main() {
   // Unverified user (not email-verified)
   const unverifiedUser = await prisma.user.upsert({
     where: { username: 'unverified_user' },
-    update: { adultConfirmedAt },
+    update: { adultConfirmedAt, university: 'دانشگاه تهران' },
     create: {
       id: '00000000-0000-4000-8000-000000000004',
       name: 'Unverified User',
       email: 'unverified@ut.ac.ir',
       username: 'unverified_user',
-      university: 'University of Tehran',
+      university: 'دانشگاه تهران',
       universityId: university.id,
       major: 'Computer Science',
       biography: 'New user who has not verified their email yet.',
@@ -238,13 +343,18 @@ async function main() {
   // Suspended user
   const suspendedUser = await prisma.user.upsert({
     where: { username: 'suspended_user' },
-    update: { adultConfirmedAt, status: 'suspended', moderationReason: 'Demo suspended account' },
+    update: {
+      adultConfirmedAt,
+      status: 'suspended',
+      moderationReason: 'Demo suspended account',
+      university: 'دانشگاه تهران',
+    },
     create: {
       id: '00000000-0000-4000-8000-000000000005',
       name: 'Suspended User',
       email: 'suspended@ut.ac.ir',
       username: 'suspended_user',
-      university: 'University of Tehran',
+      university: 'دانشگاه تهران',
       universityId: university.id,
       role: 'user',
       passwordHash: await hashPassword('suspended123'),

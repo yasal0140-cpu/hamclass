@@ -16,6 +16,7 @@ const mockPrismaService = {
     findMany: jest.fn(),
     create: jest.fn(),
     update: jest.fn(),
+    count: jest.fn(),
   },
 };
 
@@ -93,25 +94,45 @@ describe('AdService', () => {
   });
 
   describe('findAll', () => {
-    it('should return published ads', async () => {
-      const ads = [{ id: 'ad_1', status: 'published' }];
+    it('should return published ads with pagination', async () => {
+      const ads = [{ id: 'ad_1', status: 'published', userId: 'user_1', universityRel: null, user: { id: 'user_1', name: null, university: null }, reviews: [] }];
       mockPrismaService.ad.findMany.mockResolvedValue(ads);
+      mockPrismaService.ad.count.mockResolvedValue(ads.length);
 
       const result = await service.findAll();
-      expect(result).toEqual(ads);
+      expect(result).toEqual({
+        data: [{
+          id: 'ad_1',
+          status: 'published',
+          userId: 'user_1',
+          university: null,
+          user: { id: 'user_1', name: null, university: null, rating: 0, reviewCount: 0 },
+        }],
+        total: ads.length,
+        page: 1,
+        limit: 12,
+        totalPages: 1,
+      });
       expect(mockPrismaService.ad.findMany).toHaveBeenCalledWith({
         where: { status: 'published' },
         include: {
           user: { select: { id: true, name: true, university: true } },
+          reviews: {
+            where: { status: 'visible', deletedAt: null },
+            select: { rating: true },
+          },
         },
         orderBy: { createdAt: 'desc' },
+        skip: 0,
+        take: 12,
       });
     });
 
     it('normalizes the course title independently of the university filter', async () => {
       mockPrismaService.ad.findMany.mockResolvedValue([]);
+      mockPrismaService.ad.count.mockResolvedValue(0);
 
-      await service.findAll(undefined, 'رياضي ۲');
+      await service.findAll({ courseTitle: 'رياضي ۲' });
 
       expect(mockPrismaService.ad.findMany).toHaveBeenCalledWith(
         expect.objectContaining({

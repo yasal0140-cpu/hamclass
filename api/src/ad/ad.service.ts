@@ -65,7 +65,31 @@ export default class AdService {
     };
   }
 
-  async findAll(university?: string, courseTitle?: string) {
+  async findAll(params: {
+    university?: string;
+    courseTitle?: string;
+    topics?: string;
+    deliveryMode?: string;
+    minPrice?: number;
+    maxPrice?: number;
+    minRating?: number;
+    sort?: 'newest' | 'cheapest' | 'highest-rated';
+    page?: number;
+    limit?: number;
+  } = {}) {
+    const {
+      university,
+      courseTitle,
+      topics,
+      deliveryMode,
+      minPrice,
+      maxPrice,
+      minRating,
+      sort = 'newest',
+      page = 1,
+      limit = 12,
+    } = params;
+
     const universitySearch = university?.trim();
     const normalizedUniversity = universitySearch
       ? normalizeUniversityName(universitySearch)
@@ -74,59 +98,151 @@ export default class AdService {
     const normalizedCourseSearch = courseSearch
       ? normalizeUniversityName(courseSearch)
       : undefined;
+    const topicsSearch = topics?.trim();
+    const normalizedTopicsSearch = topicsSearch
+      ? normalizeUniversityName(topicsSearch)
+      : undefined;
 
-    return this.prisma.ad.findMany({
-      where: {
-        status: 'published',
-        ...(courseSearch
-          ? {
-              OR: [
-                {
-                  courseTitle: {
-                    contains: courseSearch,
-                    mode: 'insensitive',
-                  },
+    const where: any = {
+      status: 'published',
+      ...(courseSearch
+        ? {
+            OR: [
+              {
+                courseTitle: {
+                  contains: courseSearch,
+                  mode: 'insensitive',
                 },
-                {
-                  normalizedCourseTitle: {
-                    contains: normalizedCourseSearch,
-                    mode: 'insensitive',
-                  },
+              },
+              {
+                normalizedCourseTitle: {
+                  contains: normalizedCourseSearch,
+                  mode: 'insensitive',
                 },
-              ],
-            }
-          : {}),
-        ...(universitySearch && normalizedUniversity
-          ? {
-              universityRel: {
-                is: {
-                  OR: [
-                    {
-                      name: {
-                        contains: universitySearch,
-                        mode: 'insensitive',
-                      },
+              },
+            ],
+          }
+        : {}),
+      ...(topicsSearch
+        ? {
+            OR: [
+              {
+                topics: {
+                  contains: topicsSearch,
+                  mode: 'insensitive',
+                },
+              },
+              {
+                topics: {
+                  contains: normalizedTopicsSearch,
+                  mode: 'insensitive',
+                },
+              },
+            ],
+          }
+        : {}),
+      ...(universitySearch && normalizedUniversity
+        ? {
+            universityRel: {
+              is: {
+                OR: [
+                  {
+                    name: {
+                      contains: universitySearch,
+                      mode: 'insensitive',
                     },
-                    {
-                      aliases: {
-                        some: {
-                          normalizedName: {
-                            contains: normalizedUniversity,
-                          },
+                  },
+                  {
+                    aliases: {
+                      some: {
+                        normalizedName: {
+                          contains: normalizedUniversity,
                         },
                       },
                     },
-                  ],
-                },
+                  },
+                ],
               },
-            }
-          : {}),
-      },
-      include: {
-        user: { select: { id: true, name: true, university: true } },
-      },
-      orderBy: { createdAt: 'desc' },
+            },
+          }
+        : {}),
+      ...(deliveryMode
+        ? { deliveryMode }
+        : {}),
+      ...(minPrice !== undefined || maxPrice !== undefined
+        ? {
+            pricePerHour: {
+              ...(minPrice !== undefined ? { gte: minPrice } : {}),
+              ...(maxPrice !== undefined ? { lte: maxPrice } : {}),
+            },
+          }
+        : {}),
+    };
+
+    let orderBy: any = { createdAt: 'desc' };
+    switch (sort) {
+      case 'cheapest':
+        orderBy = { pricePerHour: 'asc' };
+        break;
+      case 'highest-rated':
+        orderBy = { reviews: { _count: 'desc' } };
+        break;
+      case 'newest':
+      default:
+        orderBy = { createdAt: 'desc' };
+        break;
+    }
+
+    const skip = (page - 1) * limit;
+    const take = Math.min(limit, 50);
+
+    const [ads, total] = await Promise.all([
+      this.prisma.ad.findMany({
+        where,
+        include: {
+          user: { select: { id: true, name: true, university: true } },
+          reviews: {
+            where: { status: 'visible', deletedAt: null },
+            select: { rating: true },
+          },
+        },
+        orderBy,
+        skip,
+        take,
+      }),
+      this.prisma.ad.count({ where }),
+    ]);
+
+    const adsWithRating = ads.map((ad) => {
+      const rating =
+        ad.reviews && ad.reviews.length > 0
+          ? ad.reviews.reduce((sum, r) => sum + r.rating, 0) /
+            ad.reviews.length
+          : 0;
+      const { reviews, universityRel, ...adFields } = ad;
+      return {
+        ...adFields,
+        university: universityRel,
+        user: {
+          ...ad.user,
+          rating: Math.round(rating * 10) / 10,
+          reviewCount: ad.reviews ? ad.reviews.length : 0,
+        },
+      };
     });
+
+    let filteredAds = adsWithRating;
+    if (minRating !== undefined) {
+      filteredAds = adsWithRating.filter((ad) => ad.user.rating >= minRating);
+    }
+
+    return {
+      data: filteredAds,
+      total: filteredAds.length,
+      page,
+      limit: take,
+      totalPages: Math.ceil(filteredAds.length / take) || 1,
+    };
   }
 
   async findByUser(userId: string) {
