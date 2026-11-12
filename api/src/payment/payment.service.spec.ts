@@ -9,6 +9,9 @@ describe('PaymentService fake payment flows', () => {
     learnerId: 'learner-1',
     tutorId: 'tutor-1',
     status: 'confirmed',
+    priceTotal: 1000,
+    commission: 120,
+    tutorShare: 880,
   };
   const payment = {
     id: 'payment-1',
@@ -39,6 +42,9 @@ describe('PaymentService fake payment flows', () => {
       findUnique: jest.fn(),
       create: jest.fn(),
       update: jest.fn(),
+    },
+    resourceOrder: {
+      findUnique: jest.fn(),
     },
     booking: {
       findUnique: jest.fn(),
@@ -138,7 +144,22 @@ describe('PaymentService fake payment flows', () => {
       },
     );
     ledgerPosting.postInTransaction.mockResolvedValue({});
-    service = new PaymentService(prisma as any, ledgerPosting as any);
+    const fakeProvider = {
+      name: 'fake',
+      createPayment: jest.fn().mockResolvedValue({
+        providerRef: 'fake_ref_new',
+        redirectUrl: 'http://localhost:3000/payment/fake/fake_ref_new',
+        rawResponse: { providerRef: 'fake_ref_new' },
+      }),
+    };
+    const providerFactory = {
+      getProvider: jest.fn().mockReturnValue(fakeProvider),
+    };
+    service = new PaymentService(
+      prisma as any,
+      ledgerPosting as any,
+      providerFactory as any,
+    );
   });
 
   it.each([
@@ -185,11 +206,106 @@ describe('PaymentService fake payment flows', () => {
     expect(booking.status).toBe('payment_pending');
     await expect(
       service.createPayment({
+        bookingId: 'booking-1',
         type: 'class',
         amount: 1000,
         commission: 100,
         tutorShare: 800,
         provider: 'fake',
+        actorId: 'learner-1',
+      }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      service.createPayment({
+        type: 'class',
+        amount: 1000,
+        commission: 120,
+        tutorShare: 880,
+        provider: 'fake',
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('resolves class amounts server-side from the booking', async () => {
+    Object.assign(booking, { status: 'confirmed' });
+    await service.createPayment({
+      bookingId: 'booking-1',
+      type: 'class',
+      provider: 'fake',
+      actorId: 'learner-1',
+      idempotencyKey: 'checkout:server-side',
+    });
+
+    expect(prisma.payment.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          amount: 1000,
+          commission: 120,
+          tutorShare: 880,
+        }),
+      }),
+    );
+  });
+
+  it('rejects a class payment started by a non-learner', async () => {
+    Object.assign(booking, { status: 'confirmed' });
+    await expect(
+      service.createPayment({
+        bookingId: 'booking-1',
+        type: 'class',
+        provider: 'fake',
+        actorId: 'tutor-1',
+      }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('resolves resource amounts server-side from a pending order', async () => {
+    prisma.resourceOrder.findUnique.mockResolvedValue({
+      id: 'order-1',
+      buyerId: 'learner-1',
+      status: 'pending',
+      price: 2000,
+    });
+    await expect(
+      service.createPayment({
+        resourceOrderId: 'order-1',
+        type: 'resource',
+        provider: 'fake',
+        actorId: 'learner-1',
+      }),
+    ).resolves.toMatchObject({
+      amount: 2000,
+      commission: 240,
+      tutorShare: 1760,
+    });
+
+    prisma.resourceOrder.findUnique.mockResolvedValue({
+      id: 'order-1',
+      buyerId: 'learner-1',
+      status: 'pending',
+      price: 2000,
+    });
+    await expect(
+      service.createPayment({
+        resourceOrderId: 'order-1',
+        type: 'resource',
+        provider: 'fake',
+        actorId: 'tutor-1',
+      }),
+    ).rejects.toThrow(BadRequestException);
+
+    prisma.resourceOrder.findUnique.mockResolvedValue({
+      id: 'order-1',
+      buyerId: 'learner-1',
+      status: 'completed',
+      price: 2000,
+    });
+    await expect(
+      service.createPayment({
+        resourceOrderId: 'order-1',
+        type: 'resource',
+        provider: 'fake',
+        actorId: 'learner-1',
       }),
     ).rejects.toThrow(BadRequestException);
   });

@@ -46,7 +46,12 @@ describe('AdService', () => {
         id: 'ad_1',
         userId: 'user_1',
         universityRel: { name: 'University of Tehran' },
-        user: { id: 'user_1', name: null, username: 'testuser', biography: null },
+        user: {
+          id: 'user_1',
+          name: null,
+          username: 'testuser',
+          biography: null,
+        },
         reviews: [],
       };
       mockPrismaService.ad.findUnique.mockResolvedValue(ad);
@@ -95,19 +100,36 @@ describe('AdService', () => {
 
   describe('findAll', () => {
     it('should return published ads with pagination', async () => {
-      const ads = [{ id: 'ad_1', status: 'published', userId: 'user_1', universityRel: null, user: { id: 'user_1', name: null, university: null }, reviews: [] }];
+      const ads = [
+        {
+          id: 'ad_1',
+          status: 'published',
+          userId: 'user_1',
+          universityRel: null,
+          user: { id: 'user_1', name: null, university: null },
+          reviews: [],
+        },
+      ];
       mockPrismaService.ad.findMany.mockResolvedValue(ads);
       mockPrismaService.ad.count.mockResolvedValue(ads.length);
 
       const result = await service.findAll();
       expect(result).toEqual({
-        data: [{
-          id: 'ad_1',
-          status: 'published',
-          userId: 'user_1',
-          university: null,
-          user: { id: 'user_1', name: null, university: null, rating: 0, reviewCount: 0 },
-        }],
+        data: [
+          {
+            id: 'ad_1',
+            status: 'published',
+            userId: 'user_1',
+            university: null,
+            user: {
+              id: 'user_1',
+              name: null,
+              university: null,
+              rating: 0,
+              reviewCount: 0,
+            },
+          },
+        ],
         total: ads.length,
         page: 1,
         limit: 12,
@@ -117,6 +139,9 @@ describe('AdService', () => {
         where: { status: 'published' },
         include: {
           user: { select: { id: true, name: true, university: true } },
+          universityRel: {
+            select: { name: true },
+          },
           reviews: {
             where: { status: 'visible', deletedAt: null },
             select: { rating: true },
@@ -404,9 +429,9 @@ describe('AdService', () => {
       const ad = { id: 'ad_1', userId: 'user_1', status: 'published' };
       mockPrismaService.ad.findUnique.mockResolvedValue(ad);
 
-      await expect(
-        service.hide('ad_1', 'user-2', ['user']),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(service.hide('ad_1', 'user-2', ['user'])).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 
@@ -494,9 +519,9 @@ describe('AdService', () => {
       const ad = { id: 'ad_1', userId: 'user_1', status: 'hidden' };
       mockPrismaService.ad.findUnique.mockResolvedValue(ad);
 
-      await expect(
-        service.restore('ad_1', 'user-2', ['user']),
-      ).rejects.toThrow(ForbiddenException);
+      await expect(service.restore('ad_1', 'user-2', ['user'])).rejects.toThrow(
+        ForbiddenException,
+      );
     });
   });
 

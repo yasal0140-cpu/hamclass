@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { LedgerPostingService } from '../ledger/ledger-posting.service';
 import { hasPermission } from '../auth/permissions';
 import { transitionPaymentAttempt } from './payment-attempt.machine';
+import { PaymentProviderFactory } from './payment-provider.factory';
 import {
   BookingTransitionError,
   bookingStateFromStatus,
@@ -39,33 +40,95 @@ export default class PaymentService {
   constructor(
     private prisma: PrismaService,
     private ledgerPosting: LedgerPostingService,
+    private providerFactory: PaymentProviderFactory,
   ) {}
 
   async createPayment(data: {
     bookingId?: string;
     resourceOrderId?: string;
     type: 'class' | 'resource';
-    amount: number;
-    commission: number;
-    tutorShare: number;
+    /** Optional client-declared amounts. They are only accepted when they
+     * exactly match the server-resolved booking/order amounts. */
+    amount?: number;
+    commission?: number;
+    tutorShare?: number;
     provider: string;
     actorId?: string;
     idempotencyKey?: string;
+    callbackUrl?: string;
+    description?: string;
+    mobile?: string;
+    email?: string;
   }) {
-    if (
-      !Number.isSafeInteger(data.amount) ||
-      data.amount <= 0 ||
-      !Number.isSafeInteger(data.commission) ||
-      data.commission < 0 ||
-      !Number.isSafeInteger(data.tutorShare) ||
-      data.tutorShare < 0 ||
-      data.amount !== data.commission + data.tutorShare
-    ) {
-      throw new BadRequestException('Invalid payment amount split');
-    }
+    const provider = this.providerFactory.getProvider(data.provider);
 
     return this.prisma.$transaction(
       async (transaction) => {
+        // Resolve the immutable amount split server-side only.
+        let amount: number;
+        let commission: number;
+        let tutorShare: number;
+        if (data.type === 'class') {
+          if (!data.bookingId) {
+            throw new BadRequestException('Class payments require a booking');
+          }
+          await transaction.$queryRaw`
+            SELECT "id" FROM "Booking" WHERE "id" = ${data.bookingId}::uuid FOR UPDATE
+          `;
+          const booking = await transaction.booking.findUnique({
+            where: { id: data.bookingId },
+          });
+          if (!booking) throw new NotFoundException('Booking not found');
+          if (data.actorId && data.actorId !== booking.learnerId) {
+            throw new BadRequestException('Only the learner can start payment');
+          }
+          amount = booking.priceTotal;
+          commission = booking.commission;
+          tutorShare = booking.tutorShare;
+        } else if (data.type === 'resource') {
+          if (!data.resourceOrderId) {
+            throw new BadRequestException('Resource payments require an order');
+          }
+          await transaction.$queryRaw`
+            SELECT "id" FROM "ResourceOrder" WHERE "id" = ${data.resourceOrderId}::uuid FOR UPDATE
+          `;
+          const order = await transaction.resourceOrder.findUnique({
+            where: { id: data.resourceOrderId },
+          });
+          if (!order) throw new NotFoundException('Resource order not found');
+          if (order.status !== 'pending') {
+            throw new BadRequestException('Resource order is not payable');
+          }
+          if (data.actorId && data.actorId !== order.buyerId) {
+            throw new BadRequestException('Only the buyer can start payment');
+          }
+          amount = order.price;
+          commission = Math.round(amount * 0.12);
+          tutorShare = amount - commission;
+        } else {
+          throw new BadRequestException('Unknown payment type');
+        }
+        if (
+          !Number.isSafeInteger(amount) ||
+          amount <= 0 ||
+          !Number.isSafeInteger(commission) ||
+          commission < 0 ||
+          !Number.isSafeInteger(tutorShare) ||
+          tutorShare < 0 ||
+          amount !== commission + tutorShare
+        ) {
+          throw new BadRequestException('Invalid payment amount split');
+        }
+        if (
+          (data.amount !== undefined && data.amount !== amount) ||
+          (data.commission !== undefined && data.commission !== commission) ||
+          (data.tutorShare !== undefined && data.tutorShare !== tutorShare)
+        ) {
+          throw new BadRequestException(
+            'Payment amounts are calculated server-side and do not match',
+          );
+        }
+
         if (data.idempotencyKey) {
           const existing = await transaction.payment.findUnique({
             where: { idempotencyKey: data.idempotencyKey },
@@ -74,10 +137,11 @@ export default class PaymentService {
           if (existing) {
             if (
               existing.bookingId !== data.bookingId ||
+              existing.resourceOrderId !== data.resourceOrderId ||
               existing.type !== data.type ||
-              existing.amount !== data.amount ||
-              existing.commission !== data.commission ||
-              existing.tutorShare !== data.tutorShare ||
+              existing.amount !== amount ||
+              existing.commission !== commission ||
+              existing.tutorShare !== tutorShare ||
               existing.provider !== data.provider ||
               existing.createdById !== data.actorId
             ) {
@@ -90,16 +154,10 @@ export default class PaymentService {
         }
 
         if (data.bookingId) {
-          await transaction.$queryRaw`
-            SELECT "id" FROM "Booking" WHERE "id" = ${data.bookingId}::uuid FOR UPDATE
-          `;
           const booking = await transaction.booking.findUnique({
             where: { id: data.bookingId },
           });
           if (!booking) throw new NotFoundException('Booking not found');
-          if (data.actorId && data.actorId !== booking.learnerId) {
-            throw new BadRequestException('Only the learner can start payment');
-          }
           const transition = this.transitionBooking(
             bookingStateFromStatus(booking.status),
             'payment_pending',
@@ -118,6 +176,18 @@ export default class PaymentService {
           }
         }
 
+        // Create payment with provider
+        const providerResult = await provider.createPayment({
+          amount,
+          currency: 'IRR',
+          orderId:
+            data.bookingId ?? data.resourceOrderId ?? `payment_${Date.now()}`,
+          description: data.description ?? `Payment for ${data.type}`,
+          callbackUrl: data.callbackUrl ?? this.getDefaultCallbackUrl(),
+          mobile: data.mobile,
+          email: data.email,
+        });
+
         const initialTransition = transitionPaymentAttempt(
           'new',
           'start',
@@ -126,14 +196,19 @@ export default class PaymentService {
         return transaction.payment.create({
           data: {
             bookingId: data.bookingId,
+            resourceOrderId: data.resourceOrderId,
             type: data.type,
-            amount: data.amount,
-            commission: data.commission,
-            tutorShare: data.tutorShare,
+            amount,
+            commission,
+            tutorShare,
             status: initialTransition.state,
             provider: data.provider,
+            providerRef: providerResult.providerRef,
             createdById: data.actorId,
             idempotencyKey: data.idempotencyKey,
+            payloadHash: createHash('sha256')
+              .update(JSON.stringify(providerResult.rawResponse))
+              .digest('hex'),
           },
           include: {
             booking: {
@@ -148,6 +223,10 @@ export default class PaymentService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+  }
+
+  private getDefaultCallbackUrl(): string {
+    return `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'}/api/v1/payments/webhook`;
   }
 
   async findById(
@@ -449,6 +528,35 @@ export default class PaymentService {
       });
       return transaction.payment.findUnique({ where: { id: paymentId } });
     });
+  }
+
+  async autoReleaseHeldPayments(hours: number = 48) {
+    const cutoff = new Date(Date.now() - hours * 60 * 60 * 1000);
+    const payments = await this.prisma.payment.findMany({
+      where: {
+        status: 'held',
+        updatedAt: { lt: cutoff },
+      },
+      include: { booking: true },
+    });
+
+    let released = 0;
+    for (const payment of payments) {
+      // Skip if there's a dispute on the booking
+      if (payment.booking?.status === 'disputed') {
+        continue;
+      }
+
+      try {
+        await this.releasePayment(payment.id);
+        released++;
+      } catch (error) {
+        // Log but continue with other payments
+        console.error(`Failed to auto-release payment ${payment.id}:`, error);
+      }
+    }
+
+    return { checked: payments.length, released };
   }
 
   async refundPayment(

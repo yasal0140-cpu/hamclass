@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   Injectable,
+  Inject,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { v4 as uuidv4 } from 'uuid';
@@ -9,6 +11,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 const AVATAR_DIR = path.join(process.cwd(), 'avatars');
+export const AVATAR_STORAGE = 'AVATAR_STORAGE';
 const MAX_FILE_SIZE = 2 * 1024 * 1024; // 2 MB
 const MIN_DIMENSION = 50;
 const MAX_DIMENSION = 2000;
@@ -26,11 +29,7 @@ function isWebp(buffer: Buffer): boolean {
 
 export function detectMagicMime(buffer: Buffer): string | null {
   if (buffer.length < 4) return null;
-  if (
-    buffer[0] === 0xff &&
-    buffer[1] === 0xd8 &&
-    buffer[2] === 0xff
-  ) {
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
     return 'image/jpeg';
   }
   if (
@@ -70,7 +69,9 @@ export class LocalAvatarStorage implements AvatarStorage {
     await fs.promises.writeFile(filePath, buffer);
   }
 
-  async get(key: string): Promise<{ buffer: Buffer; contentType: string } | null> {
+  async get(
+    key: string,
+  ): Promise<{ buffer: Buffer; contentType: string } | null> {
     const filePath = path.join(this.dir, key);
     if (!fs.existsSync(filePath)) return null;
     const buffer = await fs.promises.readFile(filePath);
@@ -79,10 +80,10 @@ export class LocalAvatarStorage implements AvatarStorage {
       ext === '.jpg' || ext === '.jpeg'
         ? 'image/jpeg'
         : ext === '.png'
-        ? 'image/png'
-        : ext === '.webp'
-        ? 'image/webp'
-        : 'application/octet-stream';
+          ? 'image/png'
+          : ext === '.webp'
+            ? 'image/webp'
+            : 'application/octet-stream';
     return { buffer, contentType };
   }
 
@@ -100,6 +101,8 @@ export default class AvatarService {
 
   constructor(
     private readonly prisma: PrismaService,
+    @Inject(AVATAR_STORAGE)
+    @Optional()
     storage?: AvatarStorage,
   ) {
     this.storage = storage ?? new LocalAvatarStorage();
@@ -221,7 +224,9 @@ export default class AvatarService {
     }
   }
 
-  async getAvatar(key: string): Promise<{ buffer: Buffer; contentType: string } | null> {
+  async getAvatar(
+    key: string,
+  ): Promise<{ buffer: Buffer; contentType: string } | null> {
     return this.storage.get(key);
   }
 }

@@ -50,8 +50,7 @@ export default class AdService {
     }
     const rating =
       ad.reviews && ad.reviews.length > 0
-        ? ad.reviews.reduce((sum, r) => sum + r.rating, 0) /
-          ad.reviews.length
+        ? ad.reviews.reduce((sum, r) => sum + r.rating, 0) / ad.reviews.length
         : 0;
     const { universityRel, ...adFields } = ad;
     return {
@@ -65,18 +64,20 @@ export default class AdService {
     };
   }
 
-  async findAll(params: {
-    university?: string;
-    courseTitle?: string;
-    topics?: string;
-    deliveryMode?: string;
-    minPrice?: number;
-    maxPrice?: number;
-    minRating?: number;
-    sort?: 'newest' | 'cheapest' | 'highest-rated';
-    page?: number;
-    limit?: number;
-  } = {}) {
+  async findAll(
+    params: {
+      university?: string;
+      courseTitle?: string;
+      topics?: string;
+      deliveryMode?: string;
+      minPrice?: number;
+      maxPrice?: number;
+      minRating?: number;
+      sort?: 'newest' | 'cheapest' | 'highest-rated';
+      page?: number;
+      limit?: number;
+    } = {},
+  ) {
     const {
       university,
       courseTitle,
@@ -166,9 +167,7 @@ export default class AdService {
             },
           }
         : {}),
-      ...(deliveryMode
-        ? { deliveryMode }
-        : {}),
+      ...(deliveryMode ? { deliveryMode } : {}),
       ...(minPrice !== undefined || maxPrice !== undefined
         ? {
             pricePerHour: {
@@ -201,6 +200,9 @@ export default class AdService {
         where,
         include: {
           user: { select: { id: true, name: true, university: true } },
+          universityRel: {
+            select: { name: true },
+          },
           reviews: {
             where: { status: 'visible', deletedAt: null },
             select: { rating: true },
@@ -216,8 +218,7 @@ export default class AdService {
     const adsWithRating = ads.map((ad) => {
       const rating =
         ad.reviews && ad.reviews.length > 0
-          ? ad.reviews.reduce((sum, r) => sum + r.rating, 0) /
-            ad.reviews.length
+          ? ad.reviews.reduce((sum, r) => sum + r.rating, 0) / ad.reviews.length
           : 0;
       const { reviews, universityRel, ...adFields } = ad;
       return {
@@ -423,9 +424,7 @@ export default class AdService {
       'آگهی شما تایید شد',
       `آگهی "${ad.courseTitle}" دوباره منتشر شد و برای همه قابل‌مشاهده است.`,
     );
-    console.log(
-      `[mail-catcher] Ad restored: ad ${adId} for user ${ad.userId}`,
-    );
+    console.log(`[mail-catcher] Ad restored: ad ${adId} for user ${ad.userId}`);
     return updated;
   }
 

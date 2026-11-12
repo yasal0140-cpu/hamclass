@@ -37,6 +37,7 @@ export default class BookingController {
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async pricePreview(@Body() dto: PricePreviewDto, @Request() req: any) {
     return this.bookingService.getPricePreview(
+      dto.adId,
       dto.startTime,
       dto.endTime,
     );
@@ -89,15 +90,16 @@ export default class BookingController {
     @Body() dto: SetSessionLinkDto,
     @Request() req: any,
   ) {
-    return this.bookingService.setSessionLink(bookingId, req.user.id, dto.sessionLink);
+    return this.bookingService.setSessionLink(
+      bookingId,
+      req.user.id,
+      dto.sessionLink,
+    );
   }
 
   @Post(':id/confirm-completion')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async confirmCompletion(
-    @Param('id') bookingId: string,
-    @Request() req: any,
-  ) {
+  async confirmCompletion(@Param('id') bookingId: string, @Request() req: any) {
     return this.bookingService.confirmCompletion(bookingId, req.user.id);
   }
 
@@ -150,11 +152,12 @@ export default class BookingController {
 
   @Get('inbox/tutor/:tutorId')
   @UseGuards(AuthGuard)
-  async getTutorInbox(
-    @Param('tutorId') tutorId: string,
-    @Request() req: any,
-  ) {
-    return this.bookingService.getTutorInbox(tutorId, req.user.id, req.user.roles);
+  async getTutorInbox(@Param('tutorId') tutorId: string, @Request() req: any) {
+    return this.bookingService.getTutorInbox(
+      tutorId,
+      req.user.id,
+      req.user.roles,
+    );
   }
 
   @Get('sent/learner/:learnerId')
@@ -163,12 +166,18 @@ export default class BookingController {
     @Param('learnerId') learnerId: string,
     @Request() req: any,
   ) {
-    return this.bookingService.getLearnerSentRequests(learnerId, req.user.id, req.user.roles);
+    return this.bookingService.getLearnerSentRequests(
+      learnerId,
+      req.user.id,
+      req.user.roles,
+    );
   }
 
   @Post('expire-old')
   @UseGuards(AuthGuard)
   async expireOldBookings(@Query('hours') hours?: string) {
-    return this.bookingService.expireOldBookings(hours ? parseInt(hours, 10) : 48);
+    return this.bookingService.expireOldBookings(
+      hours ? parseInt(hours, 10) : 48,
+    );
   }
 }

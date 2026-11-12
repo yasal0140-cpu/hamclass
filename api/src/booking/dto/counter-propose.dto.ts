@@ -1,4 +1,11 @@
-import { IsDateString, IsNumber, IsOptional, IsString, IsUrl, Min } from 'class-validator';
+import {
+  IsDateString,
+  IsNumber,
+  IsOptional,
+  IsString,
+  IsUrl,
+  Min,
+} from 'class-validator';
 
 export class CounterProposeDto {
   @IsDateString()
@@ -31,6 +38,9 @@ export class ConfirmCompletionDto {
 }
 
 export class PricePreviewDto {
+  @IsString()
+  adId!: string;
+
   @IsDateString()
   startTime!: string;
 

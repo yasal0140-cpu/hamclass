@@ -28,6 +28,7 @@
 | Ads | 12 |
 | Bookings | 7 |
 | Payments | 8 |
+| Payouts | 12 |
 | Reviews | 3 |
 | Resources | 7 |
 | Notifications | 4 |
@@ -137,7 +138,7 @@ Controller: `payments` → `api/v1/payments`
 
 | Method | Path | Description | Access | Main body fields |
 |--------|------|-------------|--------|------------------|
-| POST | `/payments` | Create payment attempt | Verified user | bookingId?, resourceOrderId?, type, amount, commission, tutorShare, idempotencyKey? |
+| POST | `/payments` | Create payment attempt | Verified user | bookingId?, resourceOrderId?, type, amount?, commission?, tutorShare?, idempotencyKey? (amounts are resolved server-side and must match exactly when sent) |
 | GET | `/payments/:id` | Get payment by ID | Verified user | — |
 | GET | `/payments/booking/:bookingId` | Get payment by booking | Verified user | — |
 | POST | `/payments/:id/confirm` | Confirm payment | Verified user | providerRef, gatewayFee? |
@@ -145,6 +146,27 @@ Controller: `payments` → `api/v1/payments`
 | POST | `/payments/:id/release` | Release tutor share | Verified user | — |
 | POST | `/payments/:id/refund` | Refund payment | Verified user | refundAmount |
 | POST | `/payments/webhook` | Payment provider webhook | Public | provider, providerRef, status, gatewayFee?, idempotencyKey? |
+
+---
+
+## 7b. Payouts
+
+Controller: `payouts` → `api/v1/payouts`
+
+| Method | Path | Description | Access | Main body fields |
+|--------|------|-------------|--------|------------------|
+| POST | `/payouts/accounts` | Create payout account | Verified user | provider, reference, accountHolderName |
+| GET | `/payouts/accounts` | List my payout accounts | Verified user | — |
+| POST | `/payouts/accounts/:id/verify` | Verify payout account | Owner or finance | — |
+| POST | `/payouts/reserve` | Reserve withdrawable balance | Verified user | payoutAccountId, amount, idempotencyKey |
+| GET | `/payouts/balance` | Tutor balance categories | Verified user | — |
+| GET | `/payouts/finance/reconciliation` | Daily reconciliation report | Finance admin | ?date=YYYY-MM-DD |
+| GET | `/payouts/finance/requests` | List payout requests | Finance admin | ?status=&page=&limit= |
+| POST | `/payouts/finance/requests/:id/approve` | Approve payout request | Finance admin | — |
+| POST | `/payouts/finance/requests/:id/reject` | Reject payout request | Finance admin | reason |
+| POST | `/payouts/finance/requests/:id/start` | Mark payout as processing | Finance admin | — |
+| POST | `/payouts/finance/requests/:id/complete` | Mark payout as paid | Finance admin | providerRef |
+| POST | `/payouts/finance/requests/:id/cancel` | Cancel payout request | Owner or finance | — |
 
 ---
 

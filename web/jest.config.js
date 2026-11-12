@@ -2,6 +2,7 @@ module.exports = {
   rootDir: '..',
   testEnvironment: 'jsdom',
   testRegex: '(web|packages/shared)/.*\\.spec\\.(ts|tsx)$',
+  modulePathIgnorePatterns: ['\\.kilo/'],
   moduleNameMapper: {
     '^shared$': '<rootDir>/packages/shared/src/index.ts',
   },

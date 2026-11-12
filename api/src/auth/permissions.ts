@@ -11,6 +11,7 @@ export type Permission =
   | 'commission:manage'
   | 'bookings:read'
   | 'payments:read'
+  | 'payouts:manage'
   | 'metrics:read'
   | 'universities:manage';
 
@@ -27,6 +28,7 @@ const rolePermissions: Record<AppRole, ReadonlySet<Permission>> = {
     'commission:manage',
     'bookings:read',
     'payments:read',
+    'payouts:manage',
     'metrics:read',
   ]),
   'super-admin': new Set([
@@ -38,6 +40,7 @@ const rolePermissions: Record<AppRole, ReadonlySet<Permission>> = {
     'commission:manage',
     'bookings:read',
     'payments:read',
+    'payouts:manage',
     'metrics:read',
     'universities:manage',
   ]),

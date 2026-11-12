@@ -1,8 +1,14 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  ForbiddenException,
+} from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerPostingService } from '../ledger/ledger-posting.service';
 import { transitionPayoutRequest } from './payout-request.machine';
+import { hasPermission } from '../auth/permissions';
 
 @Injectable()
 export class PayoutService {
@@ -128,5 +134,404 @@ export class PayoutService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
+  }
+
+  // Payout account management
+  async createPayoutAccount(
+    userId: string,
+    data: {
+      provider: string;
+      reference: string; // IBAN or card number
+      accountHolderName: string;
+    },
+  ) {
+    return this.prisma.payoutAccount.create({
+      data: {
+        userId,
+        provider: data.provider,
+        reference: data.reference,
+        status: 'pending_verification',
+      },
+    });
+  }
+
+  async getPayoutAccounts(userId: string) {
+    return this.prisma.payoutAccount.findMany({
+      where: { userId },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async verifyPayoutAccount(
+    accountId: string,
+    actorId: string,
+    roles: readonly string[],
+  ) {
+    const account = await this.prisma.payoutAccount.findUnique({
+      where: { id: accountId },
+    });
+    if (!account) throw new NotFoundException('Payout account not found');
+    if (account.userId !== actorId && !hasPermission(roles, 'payouts:manage')) {
+      throw new ForbiddenException('Not your payout account');
+    }
+    return this.prisma.payoutAccount.update({
+      where: { id: accountId },
+      data: { status: 'active' },
+    });
+  }
+
+  // Finance payout processing
+  async approvePayout(
+    requestId: string,
+    adminId: string,
+    roles: readonly string[],
+  ) {
+    if (!hasPermission(roles, 'payouts:manage')) {
+      throw new ForbiddenException('Finance permission required');
+    }
+
+    return this.prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw`
+        SELECT "id" FROM "PayoutRequest" WHERE "id" = ${requestId}::uuid FOR UPDATE
+      `;
+      const request = await transaction.payoutRequest.findUnique({
+        where: { id: requestId },
+        include: { payoutAccount: true },
+      });
+      if (!request) throw new NotFoundException('Payout request not found');
+      if (request.status !== 'pending') {
+        throw new BadRequestException('Only pending payouts can be approved');
+      }
+
+      const transition = transitionPayoutRequest(
+        'pending',
+        'approve',
+        'finance',
+      );
+
+      const updated = await transaction.payoutRequest.update({
+        where: { id: requestId, status: 'pending' },
+        data: { status: transition.state },
+      });
+
+      return updated;
+    });
+  }
+
+  async rejectPayout(
+    requestId: string,
+    adminId: string,
+    reason: string,
+    roles: readonly string[],
+  ) {
+    if (!hasPermission(roles, 'payouts:manage')) {
+      throw new ForbiddenException('Finance permission required');
+    }
+    if (!reason.trim()) {
+      throw new BadRequestException('Rejection reason is required');
+    }
+
+    return this.prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw`
+        SELECT "id" FROM "PayoutRequest" WHERE "id" = ${requestId}::uuid FOR UPDATE
+      `;
+      const request = await transaction.payoutRequest.findUnique({
+        where: { id: requestId },
+      });
+      if (!request) throw new NotFoundException('Payout request not found');
+      if (request.status !== 'pending') {
+        throw new BadRequestException('Only pending payouts can be rejected');
+      }
+
+      const transition = transitionPayoutRequest(
+        'pending',
+        'reject',
+        'finance',
+      );
+
+      const updated = await transaction.payoutRequest.update({
+        where: { id: requestId, status: 'pending' },
+        data: {
+          status: transition.state,
+          moderationReason: reason.trim(),
+        },
+      });
+
+      // Return reserved balance
+      const withdrawableCode = `tutor_withdrawable:${request.userId}`;
+      await this.ledgerPosting.postInTransaction(transaction, {
+        idempotencyKey: `payout-rejection:${request.id}`,
+        referenceType: 'payout-rejection',
+        referenceId: request.id,
+        actorId: adminId,
+        entries: [
+          {
+            accountCode: `payouts:${request.userId}`,
+            accountType: 'liability',
+            userId: request.userId,
+            debit: request.amount,
+            credit: 0,
+          },
+          {
+            accountCode: withdrawableCode,
+            accountType: 'liability',
+            userId: request.userId,
+            debit: 0,
+            credit: request.amount,
+          },
+        ],
+      });
+
+      return updated;
+    });
+  }
+
+  async startPayoutProcessing(
+    requestId: string,
+    adminId: string,
+    roles: readonly string[],
+  ) {
+    if (!hasPermission(roles, 'payouts:manage')) {
+      throw new ForbiddenException('Finance permission required');
+    }
+
+    return this.prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw`
+        SELECT "id" FROM "PayoutRequest" WHERE "id" = ${requestId}::uuid FOR UPDATE
+      `;
+      const request = await transaction.payoutRequest.findUnique({
+        where: { id: requestId },
+      });
+      if (!request) throw new NotFoundException('Payout request not found');
+      if (request.status !== 'approved') {
+        throw new BadRequestException('Only approved payouts can be started');
+      }
+
+      const transition = transitionPayoutRequest(
+        'approved',
+        'start',
+        'finance',
+      );
+
+      const updated = await transaction.payoutRequest.update({
+        where: { id: requestId, status: 'approved' },
+        data: { status: transition.state },
+      });
+
+      return updated;
+    });
+  }
+
+  async completePayout(
+    requestId: string,
+    adminId: string,
+    providerRef: string,
+    roles: readonly string[],
+  ) {
+    if (!hasPermission(roles, 'payouts:manage')) {
+      throw new ForbiddenException('Finance permission required');
+    }
+    if (!providerRef.trim()) {
+      throw new BadRequestException('Provider reference is required');
+    }
+
+    return this.prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw`
+        SELECT "id" FROM "PayoutRequest" WHERE "id" = ${requestId}::uuid FOR UPDATE
+      `;
+      const request = await transaction.payoutRequest.findUnique({
+        where: { id: requestId },
+      });
+      if (!request) throw new NotFoundException('Payout request not found');
+      if (request.status !== 'processing') {
+        throw new BadRequestException(
+          'Only processing payouts can be completed',
+        );
+      }
+
+      const transition = transitionPayoutRequest(
+        'processing',
+        'pay',
+        'finance',
+      );
+
+      const updated = await transaction.payoutRequest.update({
+        where: { id: requestId, status: 'processing' },
+        data: {
+          status: transition.state,
+          providerRef,
+        },
+      });
+
+      // Move from payouts liability to paid out
+      await this.ledgerPosting.postInTransaction(transaction, {
+        idempotencyKey: `payout-complete:${request.id}`,
+        referenceType: 'payout-complete',
+        referenceId: request.id,
+        actorId: adminId,
+        entries: [
+          {
+            accountCode: `payouts:${request.userId}`,
+            accountType: 'liability',
+            userId: request.userId,
+            debit: request.amount,
+            credit: 0,
+          },
+          {
+            accountCode: `payouts_paid:${request.userId}`,
+            accountType: 'liability',
+            userId: request.userId,
+            debit: 0,
+            credit: request.amount,
+          },
+        ],
+      });
+
+      return updated;
+    });
+  }
+
+  async cancelPayout(
+    requestId: string,
+    actorId: string,
+    roles: readonly string[],
+  ) {
+    const request = await this.prisma.payoutRequest.findUnique({
+      where: { id: requestId },
+    });
+    if (!request) throw new NotFoundException('Payout request not found');
+
+    const isOwner = request.userId === actorId;
+    const isFinance = hasPermission(roles, 'payouts:manage');
+    if (!isOwner && !isFinance) {
+      throw new ForbiddenException('Not authorized to cancel this payout');
+    }
+    if (!['pending', 'approved'].includes(request.status)) {
+      throw new BadRequestException(
+        'Only pending or approved payouts can be cancelled',
+      );
+    }
+
+    return this.prisma.$transaction(async (transaction) => {
+      const transition = transitionPayoutRequest(
+        request.status as any,
+        'cancel',
+        isFinance ? 'finance' : 'tutor',
+      );
+
+      const updated = await transaction.payoutRequest.update({
+        where: { id: requestId, status: request.status },
+        data: { status: transition.state },
+      });
+
+      // Return reserved balance
+      const withdrawableCode = `tutor_withdrawable:${request.userId}`;
+      await this.ledgerPosting.postInTransaction(transaction, {
+        idempotencyKey: `payout-cancel:${request.id}`,
+        referenceType: 'payout-cancel',
+        referenceId: request.id,
+        actorId,
+        entries: [
+          {
+            accountCode: `payouts:${request.userId}`,
+            accountType: 'liability',
+            userId: request.userId,
+            debit: request.amount,
+            credit: 0,
+          },
+          {
+            accountCode: withdrawableCode,
+            accountType: 'liability',
+            userId: request.userId,
+            debit: 0,
+            credit: request.amount,
+          },
+        ],
+      });
+
+      return updated;
+    });
+  }
+
+  // Reconciliation
+  async getReconciliationReport(date: Date) {
+    const startOfDay = new Date(date);
+    startOfDay.setHours(0, 0, 0, 0);
+    const endOfDay = new Date(date);
+    endOfDay.setHours(23, 59, 59, 999);
+
+    const [payments, payouts, refunds, ledgerEntries] = await Promise.all([
+      this.prisma.payment.findMany({
+        where: { createdAt: { gte: startOfDay, lte: endOfDay } },
+        include: { booking: true },
+      }),
+      this.prisma.payoutRequest.findMany({
+        where: { createdAt: { gte: startOfDay, lte: endOfDay } },
+        include: { payoutAccount: true },
+      }),
+      this.prisma.payment.findMany({
+        where: {
+          status: 'refunded',
+          updatedAt: { gte: startOfDay, lte: endOfDay },
+        },
+      }),
+      this.prisma.ledgerPosting.findMany({
+        where: { createdAt: { gte: startOfDay, lte: endOfDay } },
+        include: { transaction: true, account: true },
+      }),
+    ]);
+
+    const gross = payments
+      .filter((p) => p.status === 'held' || p.status === 'released')
+      .reduce((sum, p) => sum + p.amount, 0);
+    const commissions = payments
+      .filter((p) => p.status === 'held' || p.status === 'released')
+      .reduce((sum, p) => sum + p.commission, 0);
+    const tutorShares = payments
+      .filter((p) => p.status === 'held' || p.status === 'released')
+      .reduce((sum, p) => sum + p.tutorShare, 0);
+    const providerFees = payments
+      .filter((p) => p.status === 'held' || p.status === 'released')
+      .reduce((sum, p) => sum + (p.gatewayFee ?? 0), 0);
+    const refundsTotal = refunds.reduce((sum, r) => sum + r.amount, 0);
+    const payoutsTotal = payouts
+      .filter((p) => p.status === 'paid')
+      .reduce((sum, p) => sum + p.amount, 0);
+
+    return {
+      date,
+      gross,
+      commissions,
+      tutorShares,
+      providerFees,
+      refunds: refundsTotal,
+      payouts: payoutsTotal,
+      net: gross - commissions - providerFees - refundsTotal,
+      paymentCount: payments.length,
+      payoutCount: payouts.length,
+      refundCount: refunds.length,
+      details: { payments, payouts, refunds },
+    };
+  }
+
+  // Balance queries
+  async getTutorBalances(userId: string) {
+    const codes = [
+      `tutor_pending:${userId}`,
+      `tutor_withdrawable:${userId}`,
+      `payouts:${userId}`,
+      `payouts_paid:${userId}`,
+    ];
+
+    const balances = await Promise.all(
+      codes.map((code) => this.ledgerPosting.getBalance(code)),
+    );
+
+    return {
+      pending: balances[0]?.net ?? 0,
+      withdrawable: balances[1]?.net ?? 0,
+      reservedForPayout: balances[2]?.net ?? 0,
+      paidOut: balances[3]?.net ?? 0,
+    };
   }
 }

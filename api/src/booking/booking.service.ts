@@ -302,6 +302,16 @@ export default class BookingService {
         if (booking.status !== 'counter_proposed') {
           throw new BadRequestException('No active counter-proposal to accept');
         }
+        if (
+          !booking.counterStartTime ||
+          !booking.counterEndTime ||
+          booking.counterPrice === null
+        ) {
+          throw new BadRequestException('Counter-proposal details are missing');
+        }
+        const counterStart = booking.counterStartTime;
+        const counterEnd = booking.counterEndTime;
+        const counterPrice = booking.counterPrice;
 
         // Check tutor availability for counter time
         const conflict = await transaction.booking.findFirst({
@@ -309,8 +319,8 @@ export default class BookingService {
             id: { not: booking.id },
             tutorId: booking.tutorId,
             status: { in: ['confirmed', 'completed', 'disputed'] },
-            startTime: { lt: booking.counterEndTime },
-            endTime: { gt: booking.counterStartTime },
+            startTime: { lt: counterEnd },
+            endTime: { gt: counterStart },
           },
         });
         if (conflict) {
@@ -330,11 +340,11 @@ export default class BookingService {
           where: { id: bookingId, status: 'counter_proposed' },
           data: {
             status: bookingStatusFromState(transition.state),
-            startTime: booking.counterStartTime,
-            endTime: booking.counterEndTime,
-            priceTotal: booking.counterPrice,
-            commission: Math.round(booking.counterPrice * 0.12),
-            tutorShare: booking.counterPrice - Math.round(booking.counterPrice * 0.12),
+            startTime: counterStart,
+            endTime: counterEnd,
+            priceTotal: counterPrice,
+            commission: Math.round(counterPrice * 0.12),
+            tutorShare: counterPrice - Math.round(counterPrice * 0.12),
             counterStartTime: null,
             counterEndTime: null,
             counterPrice: null,
