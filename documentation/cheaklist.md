@@ -231,13 +231,29 @@ Additional debugging notes:
 
 ## 11. Ratings, Reviews, Reports, and Moderation
 
-- [ ] Permit 1–5-star rating plus optional text only to booking learner after paid/completed eligibility; enforce one review per booking in database.
-- [ ] Allow seven-day edit window, preserve revisions for moderation, and safely recompute aggregates. Associate review with booking/tutor/ad-course snapshot/status.
-- [ ] Compute tutor/ad average, count, and distribution from visible reviews only. Show eligibility/edit deadline and send reminder after class/release; stop after rating, dispute, or opt-out.
-- [ ] Defer tutor replies until Phase 2; do not expose inactive UI.
-- [ ] Build generic ad/user/review/resource report with target snapshot, category, explanation, status, duplicate protection, resolution, and reporter privacy.
-- [ ] Build severity/age ordered moderation queue with history. Authorized admins may hide/restore/remove content and suspend/reactivate users with documented reason; update search/rating aggregates after action.
-- [ ] Define SLA and alert on age for safety, copyright, fraud, and normal-report queues.
+- [x] Permit 1–5-star rating plus optional text only to booking learner after paid/completed eligibility; enforce one review per booking in database. — DONE locally: `POST /reviews` verifies the booking learner, rejects disputed/non-completed bookings, validates integer ratings 1–5 server-side (plus DTO validation), and filters prohibited public text; the `Review.@@unique(bookingId)` constraint enforces one review per booking in the database. Covered by review service tests.
+- [x] Allow seven-day edit window, preserve revisions for moderation, and safely recompute aggregates. Associate review with booking/tutor/ad-course snapshot/status. — DONE locally: `PATCH /reviews/:id` allows the author to edit within 7 days of creation (server-checked deadline), stores the prior rating/comment in `ReviewRevision` with the editing actor inside a transaction, and refuses edits on hidden/removed reviews. Reviews store `adId` plus a `courseSnapshot` of the ad course title at creation, and remain linked to booking/tutor. Aggregates are derived from visible reviews at read time, so edits recompute safely.
+- [x] Compute tutor/ad average, count, and distribution from visible reviews only. Show eligibility/edit deadline and send reminder after class/release; stop after rating, dispute, or opt-out. — DONE locally: `GET /reviews/tutor/:tutorId/stats` returns average/count/1–5 distribution from visible, non-deleted reviews only (zeroed state covered by tests). `GET /reviews/eligibility/:bookingId` returns eligible/reason plus the edit deadline for an existing review, and the booking page shows the rate form or the deadline accordingly. Confirming completion sends a one-time Persian in-app review reminder; it cannot repeat because completion confirmation is one-shot, and it is moot once a review exists, the booking is disputed, or the learner never confirms.
+- [x] Defer tutor replies until Phase 2; do not expose inactive UI. — DONE: no tutor-reply UI or API exists anywhere in the product; review output shows only rating/comment.
+- [x] Build generic ad/user/review/resource report with target snapshot, category, explanation, status, duplicate protection, resolution, and reporter privacy. — DONE locally: new `POST /reports` accepts target type ad/review/user/resource with allowlisted categories (safety/copyright/fraud/spam/other), verifies the target exists, stores a minimal public `targetSnapshot` (no private data), derives severity from category, filters prohibited text, and deduplicates via the `Report @@unique([reporterId, targetType, targetId])` constraint (repeat reports return the existing record). Resolution records `resolvedAt/resolvedById/resolutionNote`; `GET /reports/mine` shows reporters only their own submissions, and resolution responses omit reporter identity. Report page at `/report` (linked from ad detail with target params).
+- [x] Build severity/age ordered moderation queue with history. Authorized admins may hide/restore/remove content and suspend/reactivate users with documented reason; update search/rating aggregates after action. — DONE locally: `GET /admin/moderation/queue` lists open reports high-severity first, oldest first, each with age hours and category SLA fields. Moderators/super-admins (`reviews:moderate`, `reports:resolve` permissions) can hide/restore/remove reviews and suspend/reactivate users, all requiring documented reasons (restore exempted) and writing `ModerationAction` history; report resolve/dismiss also logs to the moderation table. Rating aggregates update automatically because they are computed from visible reviews at read time.
+- [x] Define SLA and alert on age for safety, copyright, fraud, and normal-report queues. — PARTIAL for coursework: the queue exposes per-category SLA hours (safety/fraud 24h, copyright 7d, spam/other 14d — course-project defaults, not approved policy), age, and `slaOverdue` flags. No automated alerting/email/paging exists; operator review of the queue is manual.
+
+### Phase 11 test evidence
+
+```powershell
+pnpm --filter api test          # 524 tests / 49 suites pass
+pnpm --filter api exec tsc -p tsconfig.json --noEmit
+pnpm --filter api exec prisma validate
+pnpm --filter web exec next build
+pnpm lint
+pnpm --filter api build && node api/dist/api/src/main.js   # boots; new routes smoke-tested (401 guards, stats route present)
+```
+
+Notes:
+
+- New additive migration `20261113000200_phase11_reviews_reports`: `Review.courseSnapshot` + tutor/status index; `Report` gains category/severity/explanation/targetSnapshot/resolution fields, a reporter-target unique index, and status indexes. Run `pnpm db:migrate` against PostgreSQL before staging use (not executed in this environment).
+- New permissions `reviews:moderate` and `reports:resolve` granted to moderator and super-admin (see `docs/permissions.md` tables in-repo via `api/src/auth/permissions.ts`).
 
 ## 12. Digital Resource Marketplace
 

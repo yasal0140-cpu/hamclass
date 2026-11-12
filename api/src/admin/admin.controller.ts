@@ -70,6 +70,94 @@ export default class AdminController {
     return this.adminService.getReports(request.user.roles);
   }
 
+  @Get('moderation/queue')
+  @RequirePermissions('reports:read')
+  async getModerationQueue(@Request() request: any) {
+    return this.adminService.getModerationQueue(request.user.roles);
+  }
+
+  @Post('reports/:id/resolve')
+  @RequirePermissions('reports:resolve')
+  async resolveReport(
+    @Param('id') reportId: string,
+    @Body() body: { resolutionNote?: string } = {},
+    @Request() request: any,
+  ) {
+    return this.adminService.resolveReport(
+      reportId,
+      request.user.id,
+      request.user.roles,
+      body.resolutionNote,
+    );
+  }
+
+  @Post('reports/:id/dismiss')
+  @RequirePermissions('reports:resolve')
+  async dismissReport(
+    @Param('id') reportId: string,
+    @Body() body: { resolutionNote?: string } = {},
+    @Request() request: any,
+  ) {
+    return this.adminService.dismissReport(
+      reportId,
+      request.user.id,
+      request.user.roles,
+      body.resolutionNote,
+    );
+  }
+
+  @Get('reports/:id/history')
+  @RequirePermissions('reports:read')
+  async getReportHistory(
+    @Param('id') reportId: string,
+    @Request() request: any,
+  ) {
+    return this.adminService.getReportHistory(reportId, request.user.roles);
+  }
+
+  @Post('reviews/:id/hide')
+  @RequirePermissions('reviews:moderate')
+  async hideReview(
+    @Param('id') reviewId: string,
+    @Body() body: { reason?: string } = {},
+    @Request() request: any,
+  ) {
+    return this.adminService.setReviewStatus(
+      reviewId,
+      'hide',
+      request.user.id,
+      request.user.roles,
+      body.reason,
+    );
+  }
+
+  @Post('reviews/:id/remove')
+  @RequirePermissions('reviews:moderate')
+  async removeReview(
+    @Param('id') reviewId: string,
+    @Body() body: { reason?: string } = {},
+    @Request() request: any,
+  ) {
+    return this.adminService.setReviewStatus(
+      reviewId,
+      'remove',
+      request.user.id,
+      request.user.roles,
+      body.reason,
+    );
+  }
+
+  @Post('reviews/:id/restore')
+  @RequirePermissions('reviews:moderate')
+  async restoreReview(@Param('id') reviewId: string, @Request() request: any) {
+    return this.adminService.setReviewStatus(
+      reviewId,
+      'restore',
+      request.user.id,
+      request.user.roles,
+    );
+  }
+
   @Get('bookings')
   @RequirePermissions('bookings:read')
   async getAllBookings(@Request() request: any) {

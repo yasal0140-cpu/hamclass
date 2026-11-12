@@ -1,14 +1,22 @@
 import AdminService from './admin.service';
-import { ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 
 const mockPrismaService = {
   ad: { count: jest.fn() },
   payment: { count: jest.fn() },
   $transaction: jest.fn(),
+  moderationAction: { create: jest.fn() },
+};
+const mockReportService = {
+  getModerationQueue: jest.fn(),
+  resolve: jest.fn(),
+  dismiss: jest.fn(),
+  getHistory: jest.fn(),
 };
 const transaction = {
   user: { findUnique: jest.fn(), update: jest.fn() },
   ad: { findUnique: jest.fn(), update: jest.fn() },
+  review: { findUnique: jest.fn(), update: jest.fn() },
   moderationAction: { create: jest.fn() },
   session: { updateMany: jest.fn() },
 };
@@ -25,7 +33,10 @@ describe('AdminService pilot metrics', () => {
     transaction.user.findUnique.mockResolvedValue({ id: 'target-user' });
     transaction.user.update.mockResolvedValue({ id: 'target-user' });
     transaction.moderationAction.create.mockResolvedValue({ id: 'action-1' });
-    service = new AdminService(mockPrismaService as any);
+    service = new AdminService(
+      mockPrismaService as any,
+      mockReportService as any,
+    );
   });
 
   it('returns only aggregate counts for the current UTC month', async () => {
@@ -133,6 +144,92 @@ describe('AdminService pilot metrics', () => {
     await expect(
       service.setCommissionRate(1500, ['moderator']),
     ).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.setReviewStatus('review-1', 'hide', 'actor-user', ['user'], 'x'),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(
+      service.resolveReport('report-1', 'actor-user', ['user']),
+    ).rejects.toThrow(ForbiddenException);
+    await expect(service.getModerationQueue(['user'])).rejects.toThrow(
+      ForbiddenException,
+    );
+  });
+
+  it('hides a review with a documented reason and records moderation evidence', async () => {
+    const review = {
+      id: 'review-1',
+      status: 'visible',
+      deletedAt: null,
+    };
+    mockPrismaService.$transaction.mockImplementation(
+      async (callback: (tx: typeof transaction) => Promise<unknown>) =>
+        callback({
+          ...transaction,
+          review: {
+            findUnique: jest.fn().mockResolvedValue(review),
+            update: jest.fn().mockResolvedValue({
+              ...review,
+              status: 'hidden',
+            }),
+          },
+        }),
+    );
+
+    const result = await service.setReviewStatus(
+      'review-1',
+      'hide',
+      'moderator-1',
+      ['moderator'],
+      'Off-platform contact attempt',
+    );
+
+    expect(result).toMatchObject({ status: 'hidden' });
+    expect(transaction.moderationAction.create).toHaveBeenCalledWith({
+      data: {
+        targetType: 'review',
+        targetId: 'review-1',
+        action: 'hide',
+        reason: 'Off-platform contact attempt',
+        actorId: 'moderator-1',
+      },
+    });
+  });
+
+  it('requires a reason to hide or remove a review', async () => {
+    await expect(
+      service.setReviewStatus('review-1', 'hide', 'moderator-1', ['moderator']),
+    ).rejects.toThrow(BadRequestException);
+  });
+
+  it('resolves a report and records the decision in the moderation log', async () => {
+    mockReportService.resolve.mockResolvedValue({ id: 'report-1' });
+    mockPrismaService.moderationAction.create.mockResolvedValue({
+      id: 'action-2',
+    });
+
+    const result = await service.resolveReport(
+      'report-1',
+      'moderator-1',
+      ['moderator'],
+      'Content confirmed violating policy',
+    );
+
+    expect(result).toMatchObject({ id: 'report-1' });
+    expect(mockReportService.resolve).toHaveBeenCalledWith(
+      'report-1',
+      'moderator-1',
+      ['moderator'],
+      'Content confirmed violating policy',
+    );
+    expect(mockPrismaService.moderationAction.create).toHaveBeenCalledWith({
+      data: {
+        targetType: 'report',
+        targetId: 'report-1',
+        action: 'resolved',
+        reason: 'Content confirmed violating policy',
+        actorId: 'moderator-1',
+      },
+    });
   });
 
   it('changes account status and appends moderation evidence transactionally', async () => {

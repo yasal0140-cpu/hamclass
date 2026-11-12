@@ -1,14 +1,19 @@
 import {
   Injectable,
   NotFoundException,
+  BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { calculateRate } from '../../../packages/shared/src/analytics-metrics';
 import { assertPermission } from '../auth/permissions';
+import ReportService from '../report/report.service';
 
 @Injectable()
 export default class AdminService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private reportService: ReportService,
+  ) {}
 
   async suspendUser(
     userId: string,
@@ -46,11 +51,7 @@ export default class AdminService {
     });
   }
 
-  async activateUser(
-    userId: string,
-    actorId: string,
-    actorRoles: string[],
-  ) {
+  async activateUser(userId: string, actorId: string, actorRoles: string[]) {
     assertPermission(actorRoles, 'users:activate');
     return this.prisma.$transaction(async (transaction) => {
       const user = await transaction.user.findUnique({
@@ -137,6 +138,140 @@ export default class AdminService {
     });
   }
 
+  /** Moderation queue: open reports ordered by severity then age. */
+  async getModerationQueue(actorRoles: string[]) {
+    assertPermission(actorRoles, 'reports:read');
+    return this.reportService.getModerationQueue(actorRoles);
+  }
+
+  async resolveReport(
+    reportId: string,
+    actorId: string,
+    actorRoles: string[],
+    resolutionNote?: string,
+  ) {
+    assertPermission(actorRoles, 'reports:resolve');
+    const updated = await this.reportService.resolve(
+      reportId,
+      actorId,
+      actorRoles,
+      resolutionNote,
+    );
+    await this.prisma.moderationAction.create({
+      data: {
+        targetType: 'report',
+        targetId: reportId,
+        action: 'resolved',
+        reason: resolutionNote,
+        actorId,
+      },
+    });
+    return updated;
+  }
+
+  async dismissReport(
+    reportId: string,
+    actorId: string,
+    actorRoles: string[],
+    resolutionNote?: string,
+  ) {
+    assertPermission(actorRoles, 'reports:resolve');
+    const updated = await this.reportService.dismiss(
+      reportId,
+      actorId,
+      actorRoles,
+      resolutionNote,
+    );
+    await this.prisma.moderationAction.create({
+      data: {
+        targetType: 'report',
+        targetId: reportId,
+        action: 'dismissed',
+        reason: resolutionNote,
+        actorId,
+      },
+    });
+    return updated;
+  }
+
+  async getReportHistory(reportId: string, actorRoles: string[]) {
+    assertPermission(actorRoles, 'reports:read');
+    return this.reportService.getHistory(reportId, actorRoles);
+  }
+
+  /**
+   * Moderation over reviews. Hiding/removing a review immediately changes the
+   * tutor/ad rating aggregates because they are computed from visible reviews
+   * at read time.
+   */
+  async setReviewStatus(
+    reviewId: string,
+    action: 'hide' | 'restore' | 'remove',
+    actorId: string,
+    actorRoles: string[],
+    reason?: string,
+  ) {
+    assertPermission(actorRoles, 'reviews:moderate');
+    const moderationReason = reason?.trim();
+    if (!moderationReason && action !== 'restore') {
+      throw new BadRequestException('A moderation reason is required');
+    }
+    return this.prisma.$transaction(async (transaction) => {
+      const review = await transaction.review.findUnique({
+        where: { id: reviewId },
+      });
+      if (!review) {
+        throw new NotFoundException('Review not found');
+      }
+      let data: {
+        status: string;
+        deletedAt?: Date | null;
+        moderationReason?: string | null;
+      };
+      if (action === 'hide') {
+        if (review.status === 'hidden') {
+          throw new BadRequestException('Review is already hidden');
+        }
+        if (review.deletedAt) {
+          throw new BadRequestException('Removed reviews cannot be hidden');
+        }
+        data = { status: 'hidden', moderationReason };
+      } else if (action === 'remove') {
+        if (review.deletedAt) {
+          throw new BadRequestException('Review is already removed');
+        }
+        data = {
+          status: 'removed',
+          deletedAt: new Date(),
+          moderationReason,
+        };
+      } else {
+        if (!review.deletedAt && review.status === 'visible') {
+          throw new BadRequestException('Review is already visible');
+        }
+        data = {
+          status: 'visible',
+          deletedAt: null,
+          moderationReason: null,
+        };
+      }
+      const updated = await transaction.review.update({
+        where: { id: reviewId },
+        data,
+      });
+      await transaction.moderationAction.create({
+        data: {
+          targetType: 'review',
+          targetId: reviewId,
+          action,
+          reason: moderationReason,
+          actorId,
+        },
+      });
+      return updated;
+    });
+  }
+
   async getAllBookings(actorRoles: string[]) {
     assertPermission(actorRoles, 'bookings:read');
     return this.prisma.booking.findMany({
@@ -214,8 +349,7 @@ export default class AdminService {
       metrics: {
         activeTutoringAds: {
           value: activeAds,
-          definition:
-            'Current count of ads whose status is published.',
+          definition: 'Current count of ads whose status is published.',
         },
         paidClassesRated: {
           numerator: ratedPaidClassPayments,

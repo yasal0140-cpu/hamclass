@@ -29,6 +29,8 @@
 | Bookings | 7 |
 | Payments | 8 |
 | Payouts | 12 |
+| Reviews | 7 |
+| Reports | 2 |
 | Reviews | 3 |
 | Resources | 7 |
 | Notifications | 4 |
@@ -146,6 +148,34 @@ Controller: `payments` → `api/v1/payments`
 | POST | `/payments/:id/release` | Release tutor share | Verified user | — |
 | POST | `/payments/:id/refund` | Refund payment | Verified user | refundAmount |
 | POST | `/payments/webhook` | Payment provider webhook | Public | provider, providerRef, status, gatewayFee?, idempotencyKey? |
+
+---
+
+## 7c. Reviews
+
+Controller: `reviews` → `api/v1/reviews`
+
+| Method | Path | Description | Access | Main body fields |
+|--------|------|-------------|--------|------------------|
+| POST | `/reviews` | Create booking review | Verified user | bookingId, tutorId, rating (1–5), comment? |
+| PATCH | `/reviews/:id` | Edit review within 7 days | Review author | rating, comment? |
+| GET | `/reviews/eligibility/:bookingId` | Review eligibility + edit deadline | Learner | — |
+| GET | `/reviews/tutor/:tutorId` | Visible reviews for tutor | Public | — |
+| GET | `/reviews/tutor/:tutorId/stats` | Average/count/distribution | Public | — |
+| GET | `/reviews/booking/:bookingId` | Booking review | Participants/admins | — |
+
+---
+
+## 7d. Reports
+
+Controller: `reports` → `api/v1/reports`
+
+| Method | Path | Description | Access | Main body fields |
+|--------|------|-------------|--------|------------------|
+| POST | `/reports` | Report ad/review/user/resource | Verified user | targetType, targetId, category, explanation? |
+| GET | `/reports/mine` | My submitted reports | Authenticated | — |
+
+Admin moderation endpoints (guarded by permission roles): `GET /admin/moderation/queue`, `POST /admin/reports/:id/resolve`, `POST /admin/reports/:id/dismiss`, `GET /admin/reports/:id/history`, `POST /admin/reviews/:id/hide`, `POST /admin/reviews/:id/remove`, `POST /admin/reviews/:id/restore`.
 
 ---
 

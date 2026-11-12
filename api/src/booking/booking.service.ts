@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import AdService from '../ad/ad.service';
+import NotificationService from '../notification/notification.service';
 import { hasPermission } from '../auth/permissions';
 import { calculateClassAmounts } from 'shared';
 import {
@@ -22,6 +23,7 @@ export default class BookingService {
   constructor(
     private prisma: PrismaService,
     private adService: AdService,
+    private notificationService: NotificationService,
   ) {}
 
   async createBooking(
@@ -33,10 +35,7 @@ export default class BookingService {
   ) {
     const startTime = new Date(startTimeInput);
     const endTime = new Date(endTimeInput);
-    if (
-      Number.isNaN(startTime.getTime()) ||
-      Number.isNaN(endTime.getTime())
-    ) {
+    if (Number.isNaN(startTime.getTime()) || Number.isNaN(endTime.getTime())) {
       throw new BadRequestException('A valid start and end time are required');
     }
     if (endTime.getTime() <= startTime.getTime()) {
@@ -49,7 +48,9 @@ export default class BookingService {
     // Only published ads can receive new booking requests
     const ad = await this.adService.findById(adId);
     if (!ad || ad.status !== 'published') {
-      throw new BadRequestException('Ad not found or not available for booking');
+      throw new BadRequestException(
+        'Ad not found or not available for booking',
+      );
     }
 
     // Block own-ad requests
@@ -131,10 +132,7 @@ export default class BookingService {
   ) {
     const startTime = new Date(startTimeInput);
     const endTime = new Date(endTimeInput);
-    if (
-      Number.isNaN(startTime.getTime()) ||
-      Number.isNaN(endTime.getTime())
-    ) {
+    if (Number.isNaN(startTime.getTime()) || Number.isNaN(endTime.getTime())) {
       throw new BadRequestException('A valid start and end time are required');
     }
     if (endTime.getTime() <= startTime.getTime()) {
@@ -143,7 +141,9 @@ export default class BookingService {
 
     const ad = await this.adService.findById(adId);
     if (!ad || ad.status !== 'published') {
-      throw new BadRequestException('Ad not found or not available for booking');
+      throw new BadRequestException(
+        'Ad not found or not available for booking',
+      );
     }
 
     const hours = (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60);
@@ -297,7 +297,9 @@ export default class BookingService {
         if (!booking) throw new NotFoundException('Booking not found');
 
         if (booking.learnerId !== learnerId) {
-          throw new ForbiddenException('Only the learner can accept the counter-proposal');
+          throw new ForbiddenException(
+            'Only the learner can accept the counter-proposal',
+          );
         }
         if (booking.status !== 'counter_proposed') {
           throw new BadRequestException('No active counter-proposal to accept');
@@ -369,10 +371,14 @@ export default class BookingService {
 
         const actor = this.bookingActor(booking, actorId);
         if (actor !== 'learner' && actor !== 'tutor') {
-          throw new ForbiddenException('Only participants can decline the counter-proposal');
+          throw new ForbiddenException(
+            'Only participants can decline the counter-proposal',
+          );
         }
         if (booking.status !== 'counter_proposed') {
-          throw new BadRequestException('No active counter-proposal to decline');
+          throw new BadRequestException(
+            'No active counter-proposal to decline',
+          );
         }
 
         const transition = this.transitionBooking(
@@ -417,10 +423,14 @@ export default class BookingService {
 
     // Only for online/hybrid paid bookings
     if (!['online', 'both'].includes(booking.ad.deliveryMode)) {
-      throw new BadRequestException('Session link only allowed for online or hybrid bookings');
+      throw new BadRequestException(
+        'Session link only allowed for online or hybrid bookings',
+      );
     }
     if (booking.status !== 'paid') {
-      throw new BadRequestException('Session link can only be set for paid bookings');
+      throw new BadRequestException(
+        'Session link can only be set for paid bookings',
+      );
     }
 
     // Validate HTTPS URL
@@ -450,7 +460,9 @@ export default class BookingService {
     }
 
     if (booking.status !== 'completed') {
-      throw new BadRequestException('Booking must be completed before confirming');
+      throw new BadRequestException(
+        'Booking must be completed before confirming',
+      );
     }
 
     if (booking.learnerConfirmedAt) {
@@ -460,13 +472,26 @@ export default class BookingService {
     // Can only confirm after scheduled end time
     const now = new Date();
     if (now < booking.endTime) {
-      throw new BadRequestException('Can only confirm completion after the scheduled end time');
+      throw new BadRequestException(
+        'Can only confirm completion after the scheduled end time',
+      );
     }
 
-    return this.prisma.booking.update({
+    const confirmed = await this.prisma.booking.update({
       where: { id: bookingId },
       data: { learnerConfirmedAt: new Date() },
     });
+
+    // One-time reminder to rate the class (stopped automatically once a
+    // review exists, the booking is disputed, or the learner already rated).
+    await this.notificationService.create(
+      learnerId,
+      'review',
+      'زمان ثبت نظر فرا رسید',
+      'می‌توانید از صفحه کلاس خود به این کلاس امتیاز بدهید.',
+    );
+
+    return confirmed;
   }
 
   async completeBooking(bookingId: string, actorId?: string) {
@@ -625,7 +650,15 @@ export default class BookingService {
     return this.prisma.booking.findMany({
       where: {
         tutorId,
-        status: { in: ['pending', 'counter_proposed', 'confirmed', 'payment_pending', 'paid'] },
+        status: {
+          in: [
+            'pending',
+            'counter_proposed',
+            'confirmed',
+            'payment_pending',
+            'paid',
+          ],
+        },
       },
       include: {
         learner: { select: { id: true, name: true, username: true } },

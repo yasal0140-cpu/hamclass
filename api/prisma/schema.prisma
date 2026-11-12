@@ -226,6 +226,7 @@ model Review {
   tutorId   String   @db.Uuid
   rating    Int // 1 to 5
   comment   String?
+  courseSnapshot String? // ad course title snapshot at review creation
   status    String   @default("visible")
   deletedAt DateTime? @db.Timestamptz(6)
   moderationReason String?
@@ -233,6 +234,7 @@ model Review {
   revisions ReviewRevision[]
 
   @@unique(bookingId)
+  @@index([tutorId, status])
 }
 
 model Resource {
@@ -318,9 +320,21 @@ model Report {
   reporterId String   @db.Uuid
   targetType String // "ad" | "review" | "user" | "resource"
   targetId   String   @db.Uuid
-  reason     String
+  category   String   @default("other") // "safety" | "copyright" | "fraud" | "spam" | "other"
+  severity   String   @default("normal") // "high" | "normal"
+  reason     String // free-form reason summary (legacy field)
+  explanation String?
+  targetSnapshot Json? // minimal public snapshot of the reported content
   status     String   @default("open") // "open" | "resolved" | "dismissed"
+  resolvedAt DateTime? @db.Timestamptz(6)
+  resolvedById String? @db.Uuid
+  resolutionNote String?
   createdAt  DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @db.Timestamptz(6)
+
+  @@unique([reporterId, targetType, targetId])
+  @@index([status, severity, createdAt])
+  @@index([targetType, targetId])
 }
 
 model ResourceOrder {

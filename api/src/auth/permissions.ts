@@ -7,7 +7,9 @@ export type Permission =
   | 'users:activate'
   | 'users:read'
   | 'ads:moderate'
+  | 'reviews:moderate'
   | 'reports:read'
+  | 'reports:resolve'
   | 'commission:manage'
   | 'bookings:read'
   | 'payments:read'
@@ -22,7 +24,9 @@ const rolePermissions: Record<AppRole, ReadonlySet<Permission>> = {
     'users:activate',
     'users:read',
     'ads:moderate',
+    'reviews:moderate',
     'reports:read',
+    'reports:resolve',
   ]),
   'finance-admin': new Set([
     'commission:manage',
@@ -36,7 +40,9 @@ const rolePermissions: Record<AppRole, ReadonlySet<Permission>> = {
     'users:activate',
     'users:read',
     'ads:moderate',
+    'reviews:moderate',
     'reports:read',
+    'reports:resolve',
     'commission:manage',
     'bookings:read',
     'payments:read',

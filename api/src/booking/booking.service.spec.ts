@@ -27,6 +27,10 @@ const mockAdService = {
   findById: jest.fn(),
 };
 
+const mockNotificationService = {
+  create: jest.fn().mockResolvedValue({ id: 'notification-1' }),
+};
+
 describe('BookingService', () => {
   let service: BookingService;
 
@@ -41,6 +45,7 @@ describe('BookingService', () => {
     service = new BookingService(
       mockPrismaService as any,
       mockAdService as any,
+      mockNotificationService as any,
     );
   });
 
@@ -343,12 +348,7 @@ describe('BookingService', () => {
       const pastEndDate = new Date(pastDate.getTime() + 2 * 60 * 60 * 1000);
 
       await expect(
-        service.createBooking(
-          'learner_1',
-          'ad_1',
-          pastDate,
-          pastEndDate,
-        ),
+        service.createBooking('learner_1', 'ad_1', pastDate, pastEndDate),
       ).rejects.toThrow('Start time must be in the future');
     });
   });

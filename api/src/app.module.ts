@@ -20,6 +20,7 @@ import { RequestLoggingMiddleware } from './logging/request-logging.middleware';
 import { PayoutModule } from './payout/payout.module';
 import { OriginValidationMiddleware } from './auth/origin-validation.middleware';
 import AvatarModule from './avatar/avatar.module';
+import ReportModule from './report/report.module';
 
 @Module({
   imports: [
@@ -42,6 +43,7 @@ import AvatarModule from './avatar/avatar.module';
     PayoutModule,
     HealthModule,
     AvatarModule,
+    ReportModule,
   ],
 })
 export class AppModule implements NestModule {
