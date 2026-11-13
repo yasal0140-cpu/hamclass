@@ -2,23 +2,51 @@
 @tailwind components;
 @tailwind utilities;
 
+@import "@fontsource/vazirmatn/400.css";
+@import "@fontsource/vazirmatn/600.css";
+@import "@fontsource/vazirmatn/800.css";
+
 :root {
-  --color-background: 0 0% 100%;
-  --color-foreground: 222 47% 11%;
-  --color-border: 214 32% 82%;
-  --color-input: 214 32% 82%;
-  --color-focus: 222 84% 35%;
-  --color-primary: 222 65% 30%;
+  /* Page + surfaces */
+  --color-background: 43 67% 95%; /* paper #FBF6EA */
+  --color-surface: 0 0% 100%; /* #FFFFFF */
+  --color-foreground: 222 50% 16%; /* ink #14213D */
+  --color-ink: 222 50% 16%; /* ink #14213D */
+
+  /* Brand */
+  --color-indigo: 238 54% 49%; /* #3A3FBF */
+  --color-primary: 238 54% 49%;
   --color-primary-foreground: 0 0% 100%;
-  --color-secondary: 210 40% 94%;
-  --color-secondary-foreground: 222 47% 11%;
-  --color-danger: 0 68% 35%;
-  --color-danger-foreground: 0 0% 100%;
-  --color-muted: 210 30% 95%;
-  --color-muted-foreground: 215 18% 32%;
-  --color-accent: 210 40% 94%;
-  --color-accent-foreground: 222 47% 11%;
-  --radius-card: 0.75rem;
+  --color-gold: 40 89% 60%; /* #F4B63F */
+  --color-accent: 40 89% 60%;
+  --color-accent-foreground: 222 50% 16%;
+  --color-coral: 10 86% 63%; /* #F26B4F */
+  --color-teal: 172 83% 34%; /* #0F9D8A */
+  --color-violet: 258 90% 66%; /* #8B5CF6 */
+
+  /* Borders / inputs / focus */
+  --color-border: 45 34% 84%; /* hairline #E4DDC8 */
+  --color-input: 228 15% 61%; /* input border #8B91AA */
+  --color-focus: 238 54% 49%; /* indigo focus ring */
+
+  /* Secondary / muted / destructive */
+  --color-secondary: 45 16% 93%; /* neutral chip #F1EFE6 */
+  --color-secondary-foreground: 222 50% 16%;
+  --color-muted: 0 0% 100%;
+  --color-muted-foreground: 223 17% 41%; /* muted text #56607A */
+  --color-danger: 10 86% 63%; /* coral used for errors */
+  --color-danger-foreground: 222 50% 16%;
+
+  /* Status tints */
+  --color-indigo-tint: 238 44% 96%; /* #E8E9FB */
+  --color-gold-tint: 43 92% 90%; /* #FFF0CC */
+  --color-neutral-chip: 45 16% 93%; /* #F1EFE6 */
+  --color-teal-tint: 172 67% 91%; /* #DDF4EF */
+  --color-muted-text: 223 17% 41%; /* #56607A */
+  --color-hairline: 45 34% 84%; /* #E4DDC8 */
+
+  --radius-card: 18px;
+  --radius-control: 12px;
   --space-page: clamp(1rem, 3vw, 2rem);
   --space-section: 1.5rem;
   --font-body: 'Vazirmatn', system-ui, sans-serif;
@@ -26,18 +54,24 @@
   --line-height-body: 1.7;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   margin: 0;
-  background: hsl(var(--color-background));
-  color: hsl(var(--color-foreground));
+  background: hsl(var(--color-paper, var(--color-background)));
+  color: hsl(var(--color-ink));
   font-family: var(--font-body);
   font-size: var(--font-size-body);
   line-height: var(--line-height-body);
+  background-image: radial-gradient(hsl(var(--color-hairline) / 0.35) 1px, transparent 1px);
+  background-size: 18px 18px;
 }
 
 :focus-visible {
-  outline: 3px solid hsl(var(--color-focus));
-  outline-offset: 3px;
+  outline: 2px solid hsl(var(--color-focus));
+  outline-offset: 2px;
 }
 
 button,
@@ -50,12 +84,14 @@ textarea {
 button,
 [role='button'],
 a {
-  min-block-size: 2.75rem;
+  min-block-size: 2.75rem; /* 44px */
 }
 
 input,
+select,
 textarea {
   text-align: start;
+  min-block-size: 3rem; /* 48px */
 }
 
 input[type='email'],
