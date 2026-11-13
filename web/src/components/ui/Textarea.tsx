@@ -16,7 +16,7 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
         {label && (
           <label
             htmlFor={textareaId}
-            className="block text-sm font-medium text-foreground"
+            className="block text-sm font-semibold text-ink"
           >
             {label}
           </label>
@@ -24,18 +24,18 @@ const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
         <textarea
           id={textareaId}
           ref={ref}
-          className={`min-h-[9rem] flex w-full rounded-card border border-input bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${error ? 'border-destructive' : ''} ${className || ''}`}
+          className={`min-h-[9rem] flex w-full rounded-control border border-input bg-surface px-3 py-2 text-sm placeholder:text-muted-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${error ? 'border-coral' : ''} ${className || ''}`}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? `${textareaId}-error` : helper ? `${textareaId}-helper` : undefined}
           {...props}
         />
         {error && (
-          <p id={`${textareaId}-error`} className="text-xs text-destructive" role="alert">
+          <p id={`${textareaId}-error`} className="text-xs text-coral-dark" role="alert">
             {error}
           </p>
         )}
         {helper && !error && (
-          <p id={`${textareaId}-helper`} className="text-xs text-muted-foreground">
+          <p id={`${textareaId}-helper`} className="text-xs text-muted-text">
             {helper}
           </p>
         )}

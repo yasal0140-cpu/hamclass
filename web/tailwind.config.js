@@ -46,6 +46,10 @@ module.exports = {
         'gold-tint': 'hsl(var(--color-gold-tint))',
         'neutral-chip': 'hsl(var(--color-neutral-chip))',
         'teal-tint': 'hsl(var(--color-teal-tint))',
+        'gold-ink': 'hsl(var(--color-gold-ink))',
+        'teal-dark': 'hsl(var(--color-teal-dark))',
+        'indigo-dark': 'hsl(var(--color-indigo-dark))',
+        'coral-dark': 'hsl(var(--color-coral))',
       },
       borderRadius: {
         card: 'var(--radius-card)',

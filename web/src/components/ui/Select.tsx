@@ -16,7 +16,7 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         {label && (
           <label
             htmlFor={selectId}
-            className="block text-sm font-medium text-foreground"
+            className="block text-sm font-semibold text-ink"
           >
             {label}
           </label>
@@ -24,19 +24,19 @@ const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
         <select
           id={selectId}
           ref={ref}
-          className={`flex h-10 w-full rounded-card border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${error ? 'border-destructive' : ''} ${className || ''}`}
+          className={`flex h-12 w-full rounded-control border border-input bg-surface px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${error ? 'border-coral' : ''} min-h-48 ${className || ''}`}
           aria-invalid={error ? true : undefined}
           {...props}
         >
           {children}
         </select>
         {error && (
-          <p id={`${selectId}-error`} className="text-xs text-destructive" role="alert">
+          <p id={`${selectId}-error`} className="text-xs text-coral-dark" role="alert">
             {error}
           </p>
         )}
         {helper && !error && (
-          <p id={`${selectId}-helper`} className="text-xs text-muted-foreground">
+          <p id={`${selectId}-helper`} className="text-xs text-muted-text">
             {helper}
           </p>
         )}

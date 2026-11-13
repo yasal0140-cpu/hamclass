@@ -1,6 +1,7 @@
 'use client';
 
 import * as React from 'react';
+import fa from '@/locales/fa';
 
 type PaginationProps = {
   page: number;
@@ -20,24 +21,33 @@ export function Pagination({
 
   return (
     <nav
-      className="flex items-center justify-center gap-2"
-      aria-label={faPagination}
+      className="flex items-center justify-center gap-1"
+      aria-label={fa.paginationAria ?? 'بندهایش'}
     >
       <button
         onClick={() => onPageChange(Math.max(1, page - 1))}
         disabled={page <= 1}
-        className={`rounded-card px-3 py-1.5 text-sm ${page <= 1 ? 'opacity-50 cursor-not-allowed' : 'hover:bg-accent'}`}
-        aria-label={faPrev}
+        aria-label={fa.paginationPrev ?? 'صفحه قبل'}
+        className={`rounded-control border border-hairline bg-surface text-ink px-3 py-1.5 text-sm font-medium transition-colors ${
+          page <= 1 ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo hover:text-indigo'
+        }`}
       >
         ‹
       </button>
       {[...Array(totalPages)].map((_, i) => {
         const p = i + 1;
+        const isActive = page === p;
         return (
           <button
             key={p}
             onClick={() => onPageChange(p)}
-            className={`rounded-card px-3 py-1.5 text-sm font-medium ${page === p ? 'bg-primary text-primary-foreground' : 'hover:bg-accent'}`}
+            aria-current={isActive ? 'page' : undefined}
+            aria-label={`صفحه ${p}`}
+            className={`rounded-control border min-w-[2.75rem] text-center px-3 py-1.5 text-sm font-medium transition-colors ${
+              isActive
+                ? 'border-indigo bg-indigo text-white shadow-[0_3px_0_hsl(var(--color-ink))]'
+                : 'border-hairline bg-surface text-ink hover:border-indigo hover:text-indigo'
+            }`}
           >
             {p}
           </button>
@@ -46,15 +56,13 @@ export function Pagination({
       <button
         onClick={() => onPageChange(Math.min(totalPages, page + 1))}
         disabled={page >= totalPages}
-        className={`rounded-card px-3 py-1.5 text-sm ${page >= totalPages ? 'opacity-50 cursor-not-allowed' : 'hover:bg-accent'}`}
-        aria-label={faNext}
+        aria-label={fa.paginationNext ?? 'صفحه بعد'}
+        className={`rounded-control border border-hairline bg-surface text-ink px-3 py-1.5 text-sm font-medium transition-colors ${
+          page >= totalPages ? 'opacity-50 cursor-not-allowed' : 'hover:border-indigo hover:text-indigo'
+        }`}
       >
         ›
       </button>
     </nav>
   );
 }
-
-const faPagination = 'بندهایش';
-const faPrev = 'صفحه قبل';
-const faNext = 'صفحه بعد';

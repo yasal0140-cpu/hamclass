@@ -144,6 +144,10 @@ const en = {
     suspended: 'Temporarily suspended',
     deleted: 'Deleted',
   },
+  paginationAria: 'Pagination',
+  paginationPrev: 'Previous page',
+  paginationNext: 'Next page',
+  breadcrumb: 'Breadcrumb',
 } as const;
 
 export default en;

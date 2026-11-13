@@ -42,6 +42,10 @@
   --color-gold-tint: 43 92% 90%; /* #FFF0CC */
   --color-neutral-chip: 45 16% 93%; /* #F1EFE6 */
   --color-teal-tint: 172 67% 91%; /* #DDF4EF */
+  /* Status text colours */
+  --color-gold-ink: 37 100% 24%; /* #7A4B00 */
+  --color-teal-dark: 171 79% 20%; /* #0B5C50 */
+  --color-indigo-dark: 235 55% 38%; /* #2B2F96 */
   --color-muted-text: 223 17% 41%; /* #56607A */
   --color-hairline: 45 34% 84%; /* #E4DDC8 */
 
@@ -162,6 +166,19 @@ input[autocomplete='username'] {
 @keyframes shimmer {
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
+}
+
+.shimmer-skeleton {
+  position: relative;
+  overflow: hidden;
+}
+.shimmer-skeleton::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, hsl(var(--color-hairline) / 0.4), transparent);
+  animation: shimmer 1.5s infinite;
 }
 
 .persian-digit::before { content: none; }

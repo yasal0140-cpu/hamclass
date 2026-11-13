@@ -7,6 +7,7 @@ type AvatarProps = React.ImgHTMLAttributes<HTMLImageElement> & {
   alt?: string;
   size?: 'sm' | 'md' | 'lg';
   fallback?: React.ReactNode;
+  className?: string;
 };
 
 export function Avatar({
@@ -23,13 +24,20 @@ export function Avatar({
     lg: 'w-16 h-16',
   };
 
-  const initials = alt ? alt.split(' ').map((n) => n[0]).join('').toUpperCase() : '?';
+  const initials = alt
+    ? alt
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .toUpperCase()
+    : '؟';
 
   if (!src) {
     return (
       <div
-        className={`rounded-full bg-muted flex items-center justify-center text-muted-foreground font-medium ${sizes[size]} ${className || ''}`}
+        className={`rounded-full bg-ink text-white font-semibold flex items-center justify-center ${sizes[size]} ${className || ''}`}
         {...props}
+        aria-label={alt || 'صورة رمزية'}
       >
         {fallback || initials}
       </div>
@@ -39,7 +47,7 @@ export function Avatar({
   return (
     <img
       src={src}
-      alt={alt || 'Avatar'}
+      alt={alt || 'صورة رمزية'}
       className={`rounded-full object-cover ${sizes[size]} ${className || ''}`}
       {...props}
     />

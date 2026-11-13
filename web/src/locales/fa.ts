@@ -280,6 +280,10 @@ const fa = {
   policies: 'سیاست‌ها',
   paymentSample: 'پرداخت نمونه',
   becomeTutor: 'مدرس شوید',
+  paginationAria: 'بندهایش',
+  paginationPrev: 'صفحه قبل',
+  paginationNext: 'صفحه بعد',
+  breadcrumb: 'مسیر',
 } as const;
 
 export default fa;

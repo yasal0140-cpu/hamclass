@@ -1,7 +1,14 @@
+import * as React from 'react';
 import fa from '../locales/fa';
 
 type StateKind =
-  'loading' | 'empty' | 'error' | 'deleted' | 'suspended' | 'no-permission';
+  | 'loading'
+  | 'empty'
+  | 'error'
+  | 'deleted'
+  | 'suspended'
+  | 'no-permission'
+  | 'coming-soon';
 
 type StatusStatesProps = {
   kind: StateKind;
@@ -17,6 +24,7 @@ const defaults: Record<StateKind, string> = {
   deleted: fa.deleted,
   suspended: fa.suspended,
   'no-permission': fa.noPermission,
+  'coming-soon': fa.comingSoon ?? 'به‌زودی',
 };
 
 export function StatusStates({
@@ -27,7 +35,7 @@ export function StatusStates({
 }: StatusStatesProps) {
   return (
     <section
-      className="status-panel"
+      className="rounded-card border border-hairline bg-surface text-ink p-6 text-center shadow-sm"
       role={
         kind === 'loading' ? 'status' : kind === 'error' ? 'alert' : 'region'
       }
@@ -35,7 +43,7 @@ export function StatusStates({
       aria-label={title || defaults[kind]}
     >
       <h2 className="text-lg font-semibold">{title || defaults[kind]}</h2>
-      {description && <p>{description}</p>}
+      {description && <p className="text-muted-text mt-2">{description}</p>}
       {action}
     </section>
   );
@@ -58,6 +66,9 @@ export const SuspendedState = (props: Omit<StatusStatesProps, 'kind'>) => (
 );
 export const NoPermissionState = (props: Omit<StatusStatesProps, 'kind'>) => (
   <StatusStates kind="no-permission" {...props} />
+);
+export const ComingSoonState = (props: Omit<StatusStatesProps, 'kind'>) => (
+  <StatusStates kind="coming-soon" {...props} />
 );
 
 export const statusLabels = fa.stateStatus;

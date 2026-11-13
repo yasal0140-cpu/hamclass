@@ -3,7 +3,7 @@
 import * as React from 'react';
 
 type ButtonProps = React.ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'danger';
+  variant?: 'primary' | 'outline' | 'gold';
   size?: 'sm' | 'md' | 'lg';
   isLoading?: boolean;
   asChild?: boolean;
@@ -24,21 +24,22 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
     ref,
   ) => {
     const variants: Record<string, string> = {
-      primary: 'bg-primary text-primary-foreground hover:bg-primary/90',
-      secondary: 'bg-secondary text-secondary-foreground hover:bg-secondary/80',
-      outline: 'border border-input bg-background hover:bg-accent',
-      ghost: 'hover:bg-accent hover:text-accent-foreground',
-      danger: 'bg-destructive text-destructive-foreground hover:bg-destructive/90',
+      primary:
+        'bg-indigo text-white shadow-[0_3px_0_hsl(var(--color-ink))] hover:bg-indigo/90 active:shadow-[0_0_0_hsl(var(--color-ink))] active:translate-y-[3px] transition-all',
+      outline:
+        'border border-hairline bg-surface text-ink hover:bg-neutral-chip hover:text-ink',
+      gold:
+        'bg-gold text-ink shadow-[0_3px_0_hsl(var(--color-ink))] hover:bg-gold/90 active:shadow-[0_0_0_hsl(var(--color-ink))] active:translate-y-[3px] transition-all',
     };
 
     const sizes: Record<string, string> = {
-      sm: 'px-3 py-1.5 text-sm',
-      md: 'px-4 py-2 text-base',
-      lg: 'px-6 py-3 text-lg',
+      sm: 'px-3 py-1.5 text-xs',
+      md: 'px-4 py-2 text-sm',
+      lg: 'px-6 py-3 text-base',
     };
 
     const baseClassName =
-      'inline-flex items-center justify-center gap-2 rounded-card border font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50';
+      'inline-flex items-center justify-center gap-2 rounded-control border min-h-44 font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50';
 
     if (asChild && React.isValidElement(children)) {
       const child = children as React.ReactElement<{ className?: string }>;

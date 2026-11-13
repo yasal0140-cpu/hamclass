@@ -9,7 +9,7 @@ type SkeletonProps = React.HTMLAttributes<HTMLDivElement> & {
 export function Skeleton({ className }: SkeletonProps) {
   return (
     <div
-      className={`skeleton rounded-card h-full w-full animate-pulse ${className || ''}`}
+      className={`rounded-card bg-neutral-chip shimmer-skeleton ${className || ''}`}
     />
   );
 }
