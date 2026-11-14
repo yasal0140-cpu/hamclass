@@ -1,104 +1,457 @@
 import {
-  Injectable,
   BadRequestException,
   ForbiddenException,
+  Injectable,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { ResourceFileService } from './resource-file.service';
 import { transitionResourceOrder } from './resource-order.machine';
+import {
+  transitionResourceListing,
+  ResourceListingActor,
+} from './resource-listing.machine';
+import { hasPermission } from '../auth/permissions';
 import { v4 as uuidv4 } from 'uuid';
-import { containsProhibitedPublicText } from 'shared';
+import { containsResourceProhibitedText } from 'shared';
+
+export const RESOURCE_RIGHTS_POLICY_VERSION = 'resource-rights-v1';
+const MIN_PRICE = 1000; // 100 toman
+const MAX_PRICE = 10_000_000; // 1,000,000 toman
+const DEFAULT_COMMISSION_PERCENT = 12;
+
+export type ListingType = 'notes' | 'summary' | 'slides' | 'other';
+
+const LISTING_TYPES: ListingType[] = ['notes', 'summary', 'slides', 'other'];
+
+function listingActor(roles: readonly string[]): ResourceListingActor {
+  if (hasPermission(roles, 'users:suspend')) {
+    // moderators and super-admins share the suspension permission; super-admin
+    // also has universities:manage, but either role acts as 'moderator' here.
+    return 'moderator';
+  }
+  return 'owner';
+}
+
+function listingTransition(
+  state: Parameters<typeof transitionResourceListing>[0],
+  event: Parameters<typeof transitionResourceListing>[1],
+  actor: ResourceListingActor,
+) {
+  try {
+    return transitionResourceListing(state, event, actor);
+  } catch (error) {
+    throw new BadRequestException((error as Error).message);
+  }
+}
 
 @Injectable()
 export default class ResourceService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    private fileService: ResourceFileService,
+  ) {}
 
-  async createSeller(data: {
-    sellerId: string;
-    title: string;
-    course: string;
-    type: 'book' | 'notes' | 'summary';
-    condition: 'new' | 'good' | 'fair';
-    price: number;
-    isDigital?: boolean;
+  /** Resource commission percent from the existing platform setting. */
+  private async resourceCommissionPercent(): Promise<number> {
+    const setting = await this.prisma.settings.findUnique({
+      where: { key: 'commission_rate' },
+    });
+    const parsed = setting ? Number(setting.value) : DEFAULT_COMMISSION_PERCENT;
+    if (
+      !Number.isFinite(parsed) ||
+      parsed < 0 ||
+      parsed > 100
+    ) {
+      return DEFAULT_COMMISSION_PERCENT;
+    }
+    return Math.round(parsed);
+  }
+
+  private async assertValidListingText(input: {
+    title?: string;
+    course?: string;
     description?: string;
   }) {
+    for (const value of [input.title, input.course, input.description]) {
+      if (typeof value === 'string' && containsResourceProhibitedText(value)) {
+        throw new BadRequestException(
+          'عنوان یا توضیحات منبع حاوی محتوای غیرمجاز است (contact details, pirated/scanned material, leaked exams, or personal data are not allowed)',
+        );
+      }
+    }
+    if (input.title !== undefined) {
+      const title = input.title.trim();
+      if (title.length < 5 || title.length > 150) {
+        throw new BadRequestException('Title must be between 5 and 150 characters');
+      }
+    }
+    if (input.course !== undefined) {
+      const course = input.course.trim();
+      if (course.length < 2 || course.length > 120) {
+        throw new BadRequestException('Course must be between 2 and 120 characters');
+      }
+    }
+    if (input.description !== undefined && input.description.length > 3000) {
+      throw new BadRequestException('Description must be at most 3000 characters');
+    }
+  }
+
+  private assertValidPrice(price: number) {
     if (
-      [data.title, data.course, data.description].some(
-        (value) => value && containsProhibitedPublicText(value),
-      )
+      !Number.isSafeInteger(price) ||
+      price < MIN_PRICE ||
+      price > MAX_PRICE
     ) {
       throw new BadRequestException(
-        'Contact details and off-platform payment prompts are not allowed',
+        `Price must be an integer between ${MIN_PRICE} and ${MAX_PRICE} IRR`,
       );
     }
+  }
 
-    const resource = await this.prisma.resource.create({
-      data: {
-        id: uuidv4(),
-        sellerId: data.sellerId,
-        title: data.title,
-        course: data.course,
-        type: data.type,
-        price: data.price,
-        stock: 1,
-        description: data.description,
-      },
-    });
+  /**
+   * Creates a draft listing. Requires a rights attestation (stored with the
+   * policy version, user id, and timestamp) and an optional approved active
+   * university. Files are uploaded separately; publication requires at least
+   * one scanned-clean file.
+   */
+  async createListing(
+    sellerId: string,
+    data: {
+      title: string;
+      course: string;
+      type: ListingType;
+      price: number;
+      description?: string;
+      universityId?: string;
+      stock?: number;
+      rightsAttested: boolean;
+    },
+  ) {
+    if (!data.rightsAttested) {
+      throw new BadRequestException(
+        'حق نشر محتوا باید تأیید شود (the rights attestation checkbox is required)',
+      );
+    }
+    await this.assertValidListingText(data);
+    this.assertValidPrice(data.price);
+    if (!LISTING_TYPES.includes(data.type)) {
+      throw new BadRequestException('Unknown listing type');
+    }
+    let stock: number | null = null; // unlimited by default
+    if (data.stock !== undefined && data.stock !== null) {
+      if (!Number.isSafeInteger(data.stock) || data.stock < 0) {
+        throw new BadRequestException('Stock must be a non-negative integer');
+      }
+      stock = data.stock;
+    }
+
+    let universityId: string | undefined;
+    if (data.universityId) {
+      const university = await this.prisma.university.findUnique({
+        where: { id: data.universityId },
+        select: { id: true, isActive: true },
+      });
+      if (!university || !university.isActive) {
+        throw new BadRequestException('University must be an approved active university');
+      }
+      universityId = university.id;
+    }
+
+    const commission = await this.resourceCommissionPercent();
+    const now = new Date();
+
+    const [resource] = await this.prisma.$transaction([
+      this.prisma.resource.create({
+        data: {
+          id: uuidv4(),
+          sellerId,
+          title: data.title.trim(),
+          course: data.course.trim(),
+          type: data.type,
+          price: data.price,
+          stock,
+          description: data.description?.trim(),
+          universityId,
+          status: 'draft',
+          commissionSnapshot: commission,
+          rightsAttestedAt: now,
+          rightsPolicyVersion: RESOURCE_RIGHTS_POLICY_VERSION,
+        },
+      }),
+      this.prisma.consent.upsert({
+        where: {
+          userId_policy_version: {
+            userId: sellerId,
+            policy: 'resource-rights',
+            version: RESOURCE_RIGHTS_POLICY_VERSION,
+          },
+        },
+        update: {},
+        create: {
+          userId: sellerId,
+          policy: 'resource-rights',
+          version: RESOURCE_RIGHTS_POLICY_VERSION,
+          acceptedAt: now,
+        },
+      }),
+      this.prisma.auditLog.create({
+        data: {
+          userId: sellerId,
+          action: 'resource.listing.created',
+          targetType: 'resource',
+          details: `rightsPolicyVersion=${RESOURCE_RIGHTS_POLICY_VERSION}`,
+        },
+      }),
+    ]);
 
     return resource;
   }
 
-  async findById(resourceId: string) {
-    return this.prisma.resource.findUnique({
-      where: { id: resourceId, deletedAt: null },
+  async updateListing(
+    resourceId: string,
+    actorId: string,
+    data: {
+      title?: string;
+      course?: string;
+      type?: ListingType;
+      price?: number;
+      description?: string;
+      universityId?: string | null;
+      stock?: number | null;
+    },
+  ) {
+    await this.assertValidListingText(data);
+    if (data.price !== undefined) {
+      this.assertValidPrice(data.price);
+    }
+    if (data.type !== undefined && !LISTING_TYPES.includes(data.type)) {
+      throw new BadRequestException('Unknown listing type');
+    }
+    let stock = data.stock;
+    if (stock !== undefined && stock !== null) {
+      if (!Number.isSafeInteger(stock) || stock < 0) {
+        throw new BadRequestException('Stock must be a non-negative integer');
+      }
+    }
+
+    const resource = await this.prisma.resource.findUnique({
+      where: { id: resourceId },
+      select: {
+        sellerId: true,
+        status: true,
+        deletedAt: true,
+        stock: true,
+        universityId: true,
+      },
+    });
+    if (!resource || resource.deletedAt) {
+      throw new NotFoundException('Resource not found');
+    }
+    if (resource.sellerId !== actorId) {
+      throw new ForbiddenException('Only the seller can update this listing');
+    }
+    if (!['draft', 'published', 'rejected'].includes(resource.status)) {
+      throw new BadRequestException('Listing cannot be edited in its current state');
+    }
+
+    let universityId: string | null | undefined;
+    if (data.universityId !== undefined) {
+      if (data.universityId === null) {
+        universityId = null;
+      } else {
+        const university = await this.prisma.university.findUnique({
+          where: { id: data.universityId },
+          select: { id: true, isActive: true },
+        });
+        if (!university || !university.isActive) {
+          throw new BadRequestException('University must be an approved active university');
+        }
+        universityId = university.id;
+      }
+    }
+
+    const updated = await this.prisma.resource.update({
+      where: { id: resourceId, sellerId: actorId },
+      data: {
+        ...(data.title !== undefined ? { title: data.title.trim() } : {}),
+        ...(data.course !== undefined ? { course: data.course.trim() } : {}),
+        ...(data.type !== undefined ? { type: data.type } : {}),
+        ...(data.price !== undefined ? { price: data.price } : {}),
+        ...(data.description !== undefined
+          ? { description: data.description.trim() }
+          : {}),
+        ...(universityId !== undefined ? { universityId } : {}),
+        ...(stock !== undefined ? { stock } : {}),
+      },
+    });
+    await this.fileService.refreshPreviewMeta(resourceId);
+    return updated;
+  }
+
+  async publishListing(resourceId: string, actorId: string) {
+    const resource = await this.prisma.resource.findUnique({
+      where: { id: resourceId },
+      include: {
+        files: { where: { status: { not: 'rejected' } } },
+      },
+    });
+    if (!resource || resource.deletedAt) {
+      throw new NotFoundException('Resource not found');
+    }
+    if (resource.sellerId !== actorId) {
+      throw new ForbiddenException('Only the seller can publish this listing');
+    }
+
+    const transition = listingTransition(
+      resource.status as Parameters<typeof transitionResourceListing>[0],
+      'publish',
+      'owner',
+    );
+
+    const cleanFiles = resource.files.filter((file) => file.status === 'clean');
+    if (resource.files.length === 0 || cleanFiles.length === 0) {
+      throw new BadRequestException(
+        'At least one scanned-clean file is required before publication',
+      );
+    }
+    if (cleanFiles.length !== resource.files.length) {
+      throw new BadRequestException(
+        'All files must be clean before publication',
+      );
+    }
+
+    const updated = await this.prisma.resource.update({
+      where: { id: resourceId },
+      data: {
+        status: transition.state,
+        publishedAt: new Date(),
+        moderationReason: null,
+      },
+    });
+    await this.fileService.refreshPreviewMeta(resourceId);
+    return updated;
+  }
+
+  async unpublishListing(resourceId: string, actorId: string) {
+    const resource = await this.prisma.resource.findUnique({
+      where: { id: resourceId },
+      select: { sellerId: true, status: true, deletedAt: true },
+    });
+    if (!resource || resource.deletedAt) {
+      throw new NotFoundException('Resource not found');
+    }
+    if (resource.sellerId !== actorId) {
+      throw new ForbiddenException('Only the seller can unpublish this listing');
+    }
+    listingTransition(
+      resource.status as Parameters<typeof transitionResourceListing>[0],
+      'unpublish',
+      'owner',
+    );
+    return this.prisma.resource.update({
+      where: { id: resourceId },
+      data: { status: 'draft' },
     });
   }
 
-  async findByCourse(course: string) {
-    return this.prisma.resource.findMany({
-      where: { course, deletedAt: null },
+  /** Soft delete only; order/finance history is preserved. */
+  async deleteListing(resourceId: string, actorId: string, roles: readonly string[] = []) {
+    const resource = await this.prisma.resource.findUnique({
+      where: { id: resourceId },
+      select: { sellerId: true, status: true, deletedAt: true },
+    });
+    if (!resource || resource.deletedAt) {
+      throw new NotFoundException('Resource not found');
+    }
+    const isOwner = resource.sellerId === actorId;
+    if (!isOwner) {
+      throw new ForbiddenException('Only the seller can delete this listing');
+    }
+    listingTransition(
+      resource.status as Parameters<typeof transitionResourceListing>[0],
+      'delete',
+      isOwner ? 'owner' : listingActor(roles),
+    );
+    return this.prisma.resource.update({
+      where: { id: resourceId, sellerId: actorId },
+      data: { status: 'deleted', deletedAt: new Date() },
+    });
+  }
+
+  /** Seller dashboard: own listings with status and file/order counts. */
+  async getSellerListings(sellerId: string) {
+    const listings = await this.prisma.resource.findMany({
+      where: { sellerId, deletedAt: null },
       orderBy: { createdAt: 'desc' },
+      include: {
+        files: { select: { id: true, status: true, fileName: true, sizeBytes: true } },
+        _count: { select: { resourceOrders: true } },
+      },
     });
+    return listings.map((listing) => ({
+      id: listing.id,
+      title: listing.title,
+      course: listing.course,
+      type: listing.type,
+      price: listing.price,
+      stock: listing.stock,
+      status: listing.status,
+      moderationReason: listing.moderationReason,
+      commissionSnapshot: listing.commissionSnapshot,
+      createdAt: listing.createdAt,
+      fileCount: listing.files.length,
+      files: listing.files,
+      orderCount: listing._count.resourceOrders,
+    }));
   }
 
-  async findAllPublic(params: {
+  /** Public browse/search: no login required, only published listings. */
+  async searchListings(params: {
+    q?: string;
     course?: string;
     universityId?: string;
     minPrice?: number;
     maxPrice?: number;
     type?: string;
-    condition?: string;
     availability?: 'in_stock' | 'all';
     sort?: 'newest' | 'cheapest' | 'price-desc';
     page?: number;
     limit?: number;
   } = {}) {
     const {
+      q,
       course,
       universityId,
       minPrice,
       maxPrice,
       type,
-      condition,
-      availability = 'in_stock',
+      availability = 'all',
       sort = 'newest',
       page = 1,
       limit = 12,
     } = params;
 
     const where: any = {
-      deletedAt: null,
       status: 'published',
+      deletedAt: null,
+      ...(q
+        ? {
+            OR: [
+              { title: { contains: q, mode: 'insensitive' } },
+              { course: { contains: q, mode: 'insensitive' } },
+              { description: { contains: q, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
       ...(course
         ? { course: { contains: course, mode: 'insensitive' } }
         : {}),
-      ...(universityId
-        ? { seller: { universityId } }
-        : {}),
+      ...(universityId ? { universityId } : {}),
       ...(type ? { type } : {}),
-      ...(condition ? { condition } : {}),
-      ...(availability === 'in_stock' ? { stock: { gt: 0 } } : {}),
+      ...(availability === 'in_stock'
+        ? { OR: [{ stock: { gt: 0 } }, { stock: null }] }
+        : {}),
       ...(minPrice !== undefined || maxPrice !== undefined
         ? {
             price: {
@@ -110,27 +463,18 @@ export default class ResourceService {
     };
 
     let orderBy: any = { createdAt: 'desc' };
-    switch (sort) {
-      case 'cheapest':
-        orderBy = { price: 'asc' };
-        break;
-      case 'price-desc':
-        orderBy = { price: 'desc' };
-        break;
-      case 'newest':
-      default:
-        orderBy = { createdAt: 'desc' };
-        break;
-    }
+    if (sort === 'cheapest') orderBy = { price: 'asc' };
+    if (sort === 'price-desc') orderBy = { price: 'desc' };
 
-    const skip = (page - 1) * limit;
-    const take = Math.min(limit, 50);
+    const take = Math.min(Math.max(limit, 1), 50);
+    const skip = (Math.max(page, 1) - 1) * take;
 
-    const [resources, total] = await Promise.all([
+    const [listings, total] = await Promise.all([
       this.prisma.resource.findMany({
         where,
         include: {
-          seller: { select: { id: true, name: true, university: true } },
+          seller: { select: { id: true, name: true, username: true } },
+          universityRel: { select: { id: true, name: true } },
         },
         orderBy,
         skip,
@@ -140,7 +484,7 @@ export default class ResourceService {
     ]);
 
     return {
-      data: resources,
+      data: listings.map((listing) => this.toPublicListing(listing)),
       total,
       page,
       limit: take,
@@ -148,12 +492,67 @@ export default class ResourceService {
     };
   }
 
-  async findAll() {
-    return this.prisma.resource.findMany({
-      where: { deletedAt: null },
-      orderBy: { createdAt: 'desc' },
+  /**
+   * Public detail: published listings are visible to everyone; non-published
+   * listings only to their owner or a moderator.
+   */
+  async getPublicListing(
+    resourceId: string,
+    viewer?: { id: string; roles: readonly string[] },
+  ) {
+    const listing = await this.prisma.resource.findUnique({
+      where: { id: resourceId },
+      include: {
+        seller: { select: { id: true, name: true, username: true } },
+        universityRel: { select: { id: true, name: true } },
+      },
     });
+    if (!listing || listing.deletedAt) {
+      throw new NotFoundException('Resource not found');
+    }
+    const isOwner = viewer?.id === listing.sellerId;
+    const isModerator = hasPermission(viewer?.roles ?? [], 'users:suspend');
+    const publiclyVisible = ['published', 'sold_out'].includes(listing.status);
+    if (!publiclyVisible && !isOwner && !isModerator) {
+      throw new NotFoundException('Resource not found');
+    }
+    return this.toPublicListing(listing, isOwner || isModerator);
   }
+
+  /** Safe public shape: preview metadata only, no commission or file keys. */
+  private toPublicListing(
+    listing: any,
+    includeModerationFields = false,
+  ) {
+    const stock: number | null = listing.stock ?? null;
+    const base = {
+      id: listing.id,
+      title: listing.title,
+      course: listing.course,
+      type: listing.type,
+      price: listing.price,
+      description: listing.description,
+      status: listing.status,
+      stock,
+      previewMeta: listing.previewMeta ?? null,
+      createdAt: listing.createdAt,
+      seller: listing.seller,
+      university: listing.universityRel,
+    };
+    if (!includeModerationFields) {
+      return base;
+    }
+    return {
+      ...base,
+      moderationReason: listing.moderationReason,
+      commissionSnapshot: listing.commissionSnapshot,
+    };
+  }
+
+  // -------------------------------------------------------------------------
+  // Checkout (phase 12 item 5): the order is created pending; stock is
+  // decremented atomically at verified payment time.
+  // -------------------------------------------------------------------------
 
   async createOrder(
     buyerId: string,
@@ -180,29 +579,37 @@ export default class ResourceService {
           }
           return existing;
         }
-        const transition = transitionResourceOrder('new', 'create', 'buyer');
 
-        const reserved = await transaction.resource.updateMany({
-          where: { id: resourceId, deletedAt: null, stock: { gt: 0 } },
-          data: { stock: { decrement: 1 } },
-        });
-        if (reserved.count !== 1) {
-          throw new BadRequestException('Resource is out of stock');
-        }
-
+        // Re-check the listing immediately before checkout.
         const resource = await transaction.resource.findUnique({
           where: { id: resourceId },
           include: {
             seller: { select: { id: true, name: true, username: true } },
           },
         });
+        if (!resource || resource.deletedAt) {
+          throw new NotFoundException('Resource not found');
+        }
+        if (resource.sellerId === buyerId) {
+          throw new ForbiddenException('Buying your own listing is not allowed');
+        }
+        if (resource.status !== 'published') {
+          throw new BadRequestException('Listing is not available for purchase');
+        }
+        if (resource.stock !== null && resource.stock <= 0) {
+          throw new BadRequestException('Listing is sold out');
+        }
+
         const buyer = await transaction.user.findUnique({
           where: { id: buyerId },
           select: { id: true, name: true, username: true },
         });
-        if (!resource || !buyer) {
-          throw new BadRequestException('Resource or buyer not found');
+        if (!buyer) {
+          throw new BadRequestException('Buyer not found');
         }
+
+        const commission = Math.round(resource.price * (resource.commissionSnapshot / 100));
+        const transition = transitionResourceOrder('new', 'create', 'buyer');
 
         return transaction.resourceOrder.create({
           data: {
@@ -210,12 +617,14 @@ export default class ResourceService {
             resourceId,
             status: transition.state,
             price: resource.price,
+            commission,
+            sellerShare: resource.price - commission,
             idempotencyKey,
             createdById: buyerId,
             priceSnapshot: { currency: 'IRR', amount: resource.price },
             commissionPolicySnapshot: {
               version: 'resource-v1',
-              rateBps: 0,
+              ratePercent: resource.commissionSnapshot,
               currency: 'IRR',
             },
             buyerSnapshot: buyer,
@@ -229,65 +638,7 @@ export default class ResourceService {
           },
         });
       },
-      { isolationLevel: 'Serializable' },
+      { isolationLevel: 'Serializable' as const },
     );
-  }
-
-  async update(
-    resourceId: string,
-    actorId: string,
-    data: {
-      title?: string;
-      course?: string;
-      type?: 'book' | 'notes' | 'summary';
-      condition?: 'new' | 'good' | 'fair';
-      price?: number;
-      stock?: number;
-      description?: string;
-      isDigital?: boolean;
-    },
-  ) {
-    if (
-      [data.title, data.course, data.description].some(
-        (value) =>
-          typeof value === 'string' && containsProhibitedPublicText(value),
-      )
-    ) {
-      throw new BadRequestException(
-        'Contact details and off-platform payment prompts are not allowed',
-      );
-    }
-
-    const resource = await this.prisma.resource.findUnique({
-      where: { id: resourceId },
-      select: { sellerId: true, deletedAt: true },
-    });
-    if (!resource || resource.deletedAt) {
-      throw new NotFoundException('Resource not found');
-    }
-    if (resource.sellerId !== actorId) {
-      throw new ForbiddenException('Only the seller can update this resource');
-    }
-    return this.prisma.resource.update({
-      where: { id: resourceId, sellerId: actorId },
-      data,
-    });
-  }
-
-  async delete(resourceId: string, actorId: string) {
-    const resource = await this.prisma.resource.findUnique({
-      where: { id: resourceId },
-      select: { sellerId: true, deletedAt: true },
-    });
-    if (!resource || resource.deletedAt) {
-      throw new NotFoundException('Resource not found');
-    }
-    if (resource.sellerId !== actorId) {
-      throw new ForbiddenException('Only the seller can delete this resource');
-    }
-    return this.prisma.resource.update({
-      where: { id: resourceId, sellerId: actorId },
-      data: { deletedAt: new Date(), status: 'archived' },
-    });
   }
 }
