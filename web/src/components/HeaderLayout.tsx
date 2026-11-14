@@ -80,13 +80,17 @@ export default function HeaderLayout({ children }: LayoutProps) {
 
             <div className="flex items-center gap-3">
               {authed ? (
-                <div
-                  className="relative inline-flex items-center gap-2"
-                  onClick={() => setUserMenuOpen(!userMenuOpen)}
-                  aria-label={fa.profileSettings}
-                >
-                  <Avatar alt="کاربر" className="w-8 h-8" />
-                  <ChevronDown className="h-4 w-4 text-muted-text" />
+                <div className="relative inline-flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setUserMenuOpen(!userMenuOpen)}
+                    aria-label={fa.profileSettings}
+                    aria-expanded={userMenuOpen}
+                    className="flex items-center gap-1 rounded-control focus:outline-none focus:ring-2 focus:ring-indigo"
+                  >
+                    <Avatar alt="کاربر" className="w-8 h-8" />
+                    <ChevronDown className="h-4 w-4 text-muted-text" />
+                  </button>
                   <div
                     className={`absolute right-0 mt-2 w-48 rounded-card border border-hairline bg-surface text-ink shadow-lg ${
                       userMenuOpen ? 'block' : 'hidden'
@@ -124,6 +128,18 @@ export default function HeaderLayout({ children }: LayoutProps) {
               )}
             </div>
           </nav>
+
+          {/* Mobile menu button */}
+          <button
+            className="md:hidden p-2 rounded-control border border-hairline bg-surface text-ink hover:bg-neutral-chip"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label={fa.mobileMenu}
+            aria-expanded={mobileMenuOpen}
+          >
+            <Menu className="h-5 w-5" />
+          </button>
+        </div>
+      </header>
       {/* Mobile menu */}
       {mobileMenuOpen && (
         <div className="md:hidden fixed inset-0 z-40 bg-surface border-b-[3px] border-gold p-4 flex flex-col gap-2">
@@ -224,15 +240,3 @@ export default function HeaderLayout({ children }: LayoutProps) {
   );
 }
 
-
-          {/* Mobile menu button */}
-          <button
-            className="md:hidden p-2 rounded-control border border-hairline bg-surface text-ink hover:bg-neutral-chip"
-            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            aria-label={fa.mobileMenu}
-            aria-expanded={mobileMenuOpen}
-          >
-            <Menu className="h-5 w-5" />
-          </button>
-        </div>
-      </header>
