@@ -284,6 +284,7 @@ const fa = {
   paginationPrev: 'صفحه قبل',
   paginationNext: 'صفحه بعد',
   breadcrumb: 'مسیر',
+  registerFree: 'ثبت‌نام رایگان',
 } as const;
 
 export default fa;

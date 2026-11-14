@@ -148,6 +148,7 @@ const en = {
   paginationPrev: 'Previous page',
   paginationNext: 'Next page',
   breadcrumb: 'Breadcrumb',
+  registerFree: 'Free registration',
 } as const;
 
 export default en;
