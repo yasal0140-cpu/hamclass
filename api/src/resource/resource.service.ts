@@ -40,10 +40,8 @@ export default class ResourceService {
         title: data.title,
         course: data.course,
         type: data.type,
-        condition: data.condition,
         price: data.price,
         stock: 1,
-        isDigital: data.isDigital ?? true, // Phase 1: digital only
         description: data.description,
       },
     });

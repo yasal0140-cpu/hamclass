@@ -1,5 +1,8 @@
 ﻿import { PrismaClient } from '@prisma/client';
 import * as bcrypt from 'bcrypt';
+import * as crypto from 'crypto';
+import * as fs from 'fs';
+import * as path from 'path';
 import { normalizeUniversityName } from '../../src/university/university-normalization';
 
 const prisma = new PrismaClient();
@@ -517,6 +520,205 @@ async function main() {
         status: adData.status,
       },
     });
+  }
+
+  // ---------------------------------------------------------------------------
+  // Phase 12: demo digital resource listings (original/rights-cleared content).
+  // The sample files are generated here and written to the local private
+  // storage directory used when S3 is disabled.
+  // ---------------------------------------------------------------------------
+  const RESOURCE_STORAGE_DIR = path.join(process.cwd(), 'private-storage', 'resources');
+
+  /** Builds a small but structurally valid multi-page PDF buffer. */
+  function makeDemoPdf(pages: number): Buffer {
+    const objects = [
+      '<</Type/Catalog/Pages 2 0 R>>',
+      `<</Type/Pages/Kids[${Array.from({ length: pages }, (_, i) => `${i + 3} 0 R`).join(' ')}]/Count ${pages}>>`,
+      ...Array.from(
+        { length: pages },
+        (_, i) =>
+          `<</Type/Page/Parent 2 0 R/MediaBox[0 0 612 792]/Contents ${pages + 3 + i} 0 R/Resources<<>>>>`,
+      ),
+      ...Array.from(
+        { length: pages },
+        (_, i) =>
+          `<< /Length 44 >>\nstream\nBT /F1 12 Tf 72 720 Td (Demo page ${i + 1}) Tj ET\nendstream`,
+      ),
+    ];
+    let pdf = '%PDF-1.4\n';
+    const offsets: number[] = [];
+    objects.forEach((body, index) => {
+      offsets.push(pdf.length);
+      pdf += `${index + 1} 0 obj\n${body}\nendobj\n`;
+    });
+    const xrefOffset = pdf.length;
+    pdf += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+    for (const offset of offsets) {
+      pdf += `${String(offset).padStart(10, '0')} 00000 n \n`;
+    }
+    pdf += `trailer\n<</Size ${objects.length + 1}/Root 1 0 R>>\nstartxref\n${xrefOffset}\n%%EOF`;
+    return Buffer.from(pdf, 'latin1');
+  }
+
+  /** Cheap PDF page count from the raw bytes (safe preview metadata only). */
+  function countPdfPages(buffer: Buffer): number | null {
+    const text = buffer.toString('latin1');
+    const matches = text.match(/\/Type\s*\/Page[^s]/g);
+    if (!matches || matches.length === 0) return null;
+    return matches.length;
+  }
+
+  async function seedDemoFile(data: {
+    resourceId: string;
+    storageKey: string;
+    fileName: string;
+    mimeType: string;
+    buffer: Buffer;
+    pageCount: number | null;
+  }) {
+    const filePath = path.join(RESOURCE_STORAGE_DIR, data.storageKey.replace(/^resources\//, ''));
+    await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
+    await fs.promises.writeFile(filePath, data.buffer);
+
+    await prisma.resourceFile.upsert({
+      where: { storageKey: data.storageKey },
+      update: {
+        fileName: data.fileName,
+        mimeType: data.mimeType,
+        sizeBytes: data.buffer.length,
+        pageCount: data.pageCount,
+        status: 'clean',
+        scanVendor: 'local',
+      },
+      create: {
+        resourceId: data.resourceId,
+        uploaderId: tutorUser.id,
+        storageKey: data.storageKey,
+        fileName: data.fileName,
+        mimeType: data.mimeType,
+        sizeBytes: data.buffer.length,
+        pageCount: data.pageCount,
+        checksumSha256: crypto
+          .createHash('sha256')
+          .update(data.buffer)
+          .digest('hex'),
+        status: 'clean',
+        scanVendor: 'local',
+      },
+    });
+  }
+
+  const demoListings: {
+    id: string;
+    title: string;
+    course: string;
+    type: string;
+    price: number;
+    description: string;
+    status: string;
+    stock: number | null;
+    file: {
+      storageKey: string;
+      fileName: string;
+      mimeType: string;
+      buffer: Buffer;
+      pageCount: number | null;
+    };
+  }[] = [
+    {
+      id: '00000000-0000-4000-8000-000000000201',
+      title: 'جزوه دست‌نویس حسابان ۲ (متن اصل خودم)',
+      course: 'Calculus II',
+      type: 'notes',
+      price: 150000, // 15,000 toman
+      description:
+        'خلاصه‌نویسی دست‌نویس شخصی من از درس حسابان ۲. فقط متن اصل خودم و جزوه‌های دارای اجازه انتشار.',
+      status: 'published',
+      stock: null, // unlimited
+      file: {
+        storageKey: 'resources/demo/calculus2-notes.pdf',
+        fileName: 'calculus2-notes.pdf',
+        mimeType: 'application/pdf',
+        buffer: makeDemoPdf(2),
+        pageCount: 2,
+      },
+    },
+    {
+      id: '00000000-0000-4000-8000-000000000202',
+      title: 'نمودارهای مکانیک کلاسیک (ساخته خودم)',
+      course: 'Classical Mechanics',
+      type: 'slides',
+      price: 80000, // 8,000 toman
+      description:
+        'نمودارهای ترسیم‌شده توسط خودم برای درس مکانیک کلاسیک. هیچ محتوای اسکن‌شده یا آزمون لو رفته‌ای در آن نیست.',
+      status: 'published',
+      stock: 3,
+      file: {
+        storageKey: 'resources/demo/mechanics-diagram.png',
+        fileName: 'mechanics-diagram.png',
+        mimeType: 'image/png',
+        buffer: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+          'base64',
+        ),
+        pageCount: null,
+      },
+    },
+  ];
+
+  const rightsAttestedAt = new Date();
+  for (const listing of demoListings) {
+    const previewFiles = [
+      {
+        fileName: listing.file.fileName,
+        mimeType: listing.file.mimeType,
+        sizeBytes: listing.file.buffer.length,
+      },
+    ];
+    const resource = await prisma.resource.upsert({
+      where: { id: listing.id },
+      update: {
+        title: listing.title,
+        course: listing.course,
+        type: listing.type,
+        price: listing.price,
+        stock: listing.stock,
+        description: listing.description,
+        status: listing.status,
+        universityId: university.id,
+        commissionSnapshot: 12,
+        rightsAttestedAt,
+        rightsPolicyVersion: 'resource-rights-v1',
+        previewMeta: {
+          title: listing.title,
+          pageCount: listing.file.pageCount,
+          files: previewFiles,
+        },
+        publishedAt: listing.status === 'published' ? rightsAttestedAt : null,
+      },
+      create: {
+        id: listing.id,
+        sellerId: tutorUser.id,
+        title: listing.title,
+        course: listing.course,
+        type: listing.type,
+        price: listing.price,
+        stock: listing.stock,
+        description: listing.description,
+        status: listing.status,
+        universityId: university.id,
+        commissionSnapshot: 12,
+        rightsAttestedAt,
+        rightsPolicyVersion: 'resource-rights-v1',
+        previewMeta: {
+          title: listing.title,
+          pageCount: listing.file.pageCount,
+          files: previewFiles,
+        },
+        publishedAt: listing.status === 'published' ? rightsAttestedAt : null,
+      },
+    });
+    await seedDemoFile({ resourceId: resource.id, ...listing.file });
   }
 
   console.log('✅ Database seeded successfully');

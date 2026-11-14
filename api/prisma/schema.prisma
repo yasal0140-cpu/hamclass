@@ -113,6 +113,7 @@ model University {
   ads                 Ad[]
   aliases             UniversityAlias[]
   approvedSuggestions UniversitySuggestion[] @relation("SuggestionApprovedUniversity")
+  resources           Resource[]
 }
 
 model EmailVerification {
@@ -243,19 +244,28 @@ model Resource {
   sellerId       String          @db.Uuid
   title          String
   course         String
-  type           String // "book" | "notes" | "summary"
-  condition      String // "new" | "good" | "fair"
-  price          Int // price in minor units
-  stock          Int // number of copies available
+  type           String // "notes" | "summary" | "slides" | "other" (digital only)
+  price          Int // price in minor units (IRR)
+  stock          Int? // null = unlimited downloads; otherwise >= 0 (atomic decrement)
   description    String?
-  status         String          @default("pending")
+  status         String          @default("draft") // "draft" | "published" | "hidden" | "rejected" | "sold_out" | "deleted"
   deletedAt      DateTime?       @db.Timestamptz(6)
   moderationReason String?
-  isDigital      Boolean         @default(true) // Phase 1: digital only
+  universityId   String?         @db.Uuid
+  universityRel  University?     @relation(fields: [universityId], references: [id])
+  commissionSnapshot Int         @default(12) // resource commission percent snapshot at creation
+  rightsAttestedAt   DateTime?   @db.Timestamptz(6) // rights attestation checkbox acceptance
+  rightsPolicyVersion String? // policy version accepted with the attestation
+  previewMeta    Json? // safe preview metadata only (never the original file)
+  publishedAt    DateTime?       @db.Timestamptz(6)
   createdAt      DateTime        @default(now()) @db.Timestamptz(6)
   updatedAt      DateTime        @updatedAt @db.Timestamptz(6)
   resourceOrders ResourceOrder[]
   files          ResourceFile[]
+
+  @@index([sellerId, status])
+  @@index([status, createdAt])
+  @@index([universityId, status])
 }
 
 model Payment {
@@ -343,8 +353,11 @@ model ResourceOrder {
   buyerId    String   @db.Uuid
   resource   Resource @relation(fields: [resourceId], references: [id])
   resourceId String   @db.Uuid
-  status     String   @default("pending") // "pending" | "completed" | "cancelled"
+  status     String   @default("pending") // "new" | "pending" | "paid" | "completed" | "cancelled"
   price      Int // amount in minor units
+  commission Int      @default(0) // platform commission snapshot in minor units
+  sellerShare Int     @default(0) // seller earnings snapshot in minor units
+  paidAt     DateTime? @db.Timestamptz(6)
   idempotencyKey String @unique
   priceSnapshot Json
   commissionPolicySnapshot Json
@@ -359,6 +372,7 @@ model ResourceOrder {
   creator User? @relation("ResourceOrderCreator", fields: [createdById], references: [id], onDelete: SetNull)
 
   @@index([resourceId, status])
+  @@index([buyerId, status, createdAt])
 }
 
 model Session {
@@ -580,7 +594,14 @@ model ResourceFile {
   resourceId String   @db.Uuid
   uploaderId String?  @db.Uuid
   storageKey String   @unique
-  status     String   @default("pending")
+  fileName   String // original file name, sanitized
+  mimeType   String
+  sizeBytes  Int
+  status     String   @default("quarantined") // "quarantined" | "clean" | "rejected"
+  scanVendor String? // malware scanner that produced the verdict
+  scanReason String? // rejection reason from content rules or scanner
+  pageCount  Int? // cheap PDF page count for the safe preview
+  checksumSha256 String?
   createdAt  DateTime @default(now()) @db.Timestamptz(6)
   resource   Resource @relation(fields: [resourceId], references: [id], onDelete: Restrict)
   uploader  User?    @relation("ResourceFileUploader", fields: [uploaderId], references: [id], onDelete: SetNull)
@@ -592,11 +613,14 @@ model Entitlement {
   id             String        @id @default(uuid()) @db.Uuid
   orderId        String        @db.Uuid
   buyerId        String        @db.Uuid
-  status         String        @default("active")
+  status         String        @default("active") // "active" | "revoked"
+  revokedAt      DateTime?     @db.Timestamptz(6)
+  revokedReason  String?
   idempotencyKey String        @unique
   createdAt      DateTime      @default(now()) @db.Timestamptz(6)
   order          ResourceOrder @relation(fields: [orderId], references: [id], onDelete: Restrict)
   buyer          User          @relation(fields: [buyerId], references: [id], onDelete: Restrict)
 
+  @@unique([orderId])
   @@index([buyerId, status])
 }
