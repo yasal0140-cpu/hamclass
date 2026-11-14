@@ -20,4 +20,5 @@ export {
   tehranDateTimeToUtc,
 } from './money-time';
 export { normalizeUniversityName, universitySlug } from './normalization';
+export { containsResourceProhibitedText } from './resource-text';
 export { permissionNames, type PermissionName } from './permissions';

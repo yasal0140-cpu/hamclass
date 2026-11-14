@@ -1,6 +1,6 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.permissionNames = exports.universitySlug = exports.normalizeUniversityName = exports.tehranDateTimeToUtc = exports.rialsToToman = exports.parseUtcInstant = exports.jalaliDateToGregorian = exports.formatTehranTime = exports.formatToman = exports.formatJalaliDate = exports.containsProhibitedPublicText = exports.calculateClassAmounts = exports.calculateRate = exports.analyticsMetrics = exports.parseAnalyticsEvent = exports.analyticsEventSchema = void 0;
+exports.permissionNames = exports.containsResourceProhibitedText = exports.universitySlug = exports.normalizeUniversityName = exports.tehranDateTimeToUtc = exports.rialsToToman = exports.parseUtcInstant = exports.jalaliDateToGregorian = exports.formatTehranTime = exports.formatToman = exports.formatJalaliDate = exports.containsProhibitedPublicText = exports.calculateClassAmounts = exports.calculateRate = exports.analyticsMetrics = exports.parseAnalyticsEvent = exports.analyticsEventSchema = void 0;
 var analytics_events_1 = require("./analytics-events");
 Object.defineProperty(exports, "analyticsEventSchema", { enumerable: true, get: function () { return analytics_events_1.analyticsEventSchema; } });
 Object.defineProperty(exports, "parseAnalyticsEvent", { enumerable: true, get: function () { return analytics_events_1.parseAnalyticsEvent; } });
@@ -20,5 +20,7 @@ Object.defineProperty(exports, "tehranDateTimeToUtc", { enumerable: true, get: f
 var normalization_1 = require("./normalization");
 Object.defineProperty(exports, "normalizeUniversityName", { enumerable: true, get: function () { return normalization_1.normalizeUniversityName; } });
 Object.defineProperty(exports, "universitySlug", { enumerable: true, get: function () { return normalization_1.universitySlug; } });
+var resource_text_1 = require("./resource-text");
+Object.defineProperty(exports, "containsResourceProhibitedText", { enumerable: true, get: function () { return resource_text_1.containsResourceProhibitedText; } });
 var permissions_1 = require("./permissions");
 Object.defineProperty(exports, "permissionNames", { enumerable: true, get: function () { return permissions_1.permissionNames; } });
