@@ -64,6 +64,9 @@ export default function Home() {
             <Button variant="outline" asChild size="lg" className="w-full sm:w-auto">
               <Link href="/ad/create">{fa.postAd}</Link>
             </Button>
+            <Button variant="gold" asChild size="lg" className="w-full sm:w-auto">
+              <Link href="/resource">{fa.resourceMarket}</Link>
+            </Button>
           </div>
         </div>
       </section>
