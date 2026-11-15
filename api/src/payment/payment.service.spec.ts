@@ -30,6 +30,20 @@ describe('PaymentService fake payment flows', () => {
       status: 'payment_pending',
     },
   };
+  const resourcePayment = {
+    id: 'payment-r1',
+    bookingId: null,
+    resourceOrderId: 'order-r1',
+    type: 'resource',
+    amount: 2000,
+    commission: 240,
+    tutorShare: 1760,
+    status: 'pending',
+    provider: 'fake',
+    providerRef: null as string | null,
+    createdById: 'buyer-1',
+    booking: null,
+  };
   const prisma = {
     payment: {
       create: jest.fn(),
@@ -45,6 +59,18 @@ describe('PaymentService fake payment flows', () => {
     },
     resourceOrder: {
       findUnique: jest.fn(),
+      updateMany: jest.fn(),
+    },
+    resource: {
+      findUnique: jest.fn(),
+      updateMany: jest.fn(),
+    },
+    entitlement: {
+      upsert: jest.fn(),
+      updateMany: jest.fn(),
+    },
+    auditLog: {
+      create: jest.fn(),
     },
     booking: {
       findUnique: jest.fn(),
@@ -80,12 +106,19 @@ describe('PaymentService fake payment flows', () => {
       provider: 'fake',
       providerRef: null,
     });
+    Object.assign(resourcePayment, {
+      status: 'pending',
+      provider: 'fake',
+      providerRef: null,
+    });
 
     prisma.payment.findUnique.mockImplementation(
       async ({ where }: { where: { id?: string; idempotencyKey?: string } }) =>
         where.idempotencyKey
           ? (paymentRequests.get(where.idempotencyKey) ?? null)
-          : { ...payment, booking: { ...booking } },
+          : where.id === resourcePayment.id
+            ? { ...resourcePayment, booking: null }
+            : { ...payment, booking: { ...booking } },
     );
     prisma.payment.create.mockImplementation(
       async ({ data }: { data: Record<string, unknown> }) => {
@@ -105,10 +138,11 @@ describe('PaymentService fake payment flows', () => {
       return { ...payment };
     });
     prisma.payment.updateMany.mockImplementation(async ({ where, data }) => {
-      if (payment.status !== where.status) {
+      const target = where.id === resourcePayment.id ? resourcePayment : payment;
+      if (target.status !== where.status) {
         return { count: 0 };
       }
-      Object.assign(payment, data);
+      Object.assign(target, data);
       return { count: 1 };
     });
     Object.assign(booking, { status: 'payment_pending' });
@@ -260,12 +294,31 @@ describe('PaymentService fake payment flows', () => {
   });
 
   it('resolves resource amounts server-side from a pending order', async () => {
-    prisma.resourceOrder.findUnique.mockResolvedValue({
+    const pendingOrder = {
       id: 'order-1',
       buyerId: 'learner-1',
+      resourceId: 'resource-1',
       status: 'pending',
       price: 2000,
+      commission: 0,
+      sellerShare: 0,
+    };
+    prisma.resourceOrder.findUnique.mockResolvedValue(pendingOrder);
+    prisma.resource.findUnique.mockResolvedValue({
+      id: 'resource-1',
+      sellerId: 'seller-1',
+      status: 'published',
+      price: 2000,
+      stock: null,
+      deletedAt: null,
     });
+    prisma.resourceOrder.updateMany.mockImplementation(
+      async ({ where, data }) => {
+        if (pendingOrder.status !== where.status) return { count: 0 };
+        Object.assign(pendingOrder, data);
+        return { count: 1 };
+      },
+    );
     await expect(
       service.createPayment({
         resourceOrderId: 'order-1',
@@ -279,12 +332,6 @@ describe('PaymentService fake payment flows', () => {
       tutorShare: 1760,
     });
 
-    prisma.resourceOrder.findUnique.mockResolvedValue({
-      id: 'order-1',
-      buyerId: 'learner-1',
-      status: 'pending',
-      price: 2000,
-    });
     await expect(
       service.createPayment({
         resourceOrderId: 'order-1',
@@ -295,10 +342,8 @@ describe('PaymentService fake payment flows', () => {
     ).rejects.toThrow(BadRequestException);
 
     prisma.resourceOrder.findUnique.mockResolvedValue({
-      id: 'order-1',
-      buyerId: 'learner-1',
+      ...pendingOrder,
       status: 'completed',
-      price: 2000,
     });
     await expect(
       service.createPayment({
@@ -308,6 +353,234 @@ describe('PaymentService fake payment flows', () => {
         actorId: 'learner-1',
       }),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  describe('resource checkout (phase 12)', () => {
+    const order = {
+      id: 'order-r1',
+      buyerId: 'buyer-1',
+      resourceId: 'resource-1',
+      status: 'pending',
+      price: 2000,
+      commission: 240,
+      sellerShare: 1760,
+    };
+    const listing = {
+      id: 'resource-1',
+      sellerId: 'seller-1',
+      status: 'published',
+      price: 2000,
+      stock: 2 as number | null,
+      deletedAt: null,
+    };
+
+    beforeEach(() => {
+      Object.assign(resourcePayment, { status: 'pending' });
+      Object.assign(order, { status: 'pending' });
+      Object.assign(listing, { status: 'published', stock: 2 });
+      prisma.resourceOrder.findUnique.mockResolvedValue(order);
+      prisma.resource.findUnique.mockResolvedValue(listing);
+      prisma.resource.updateMany.mockImplementation(
+        async ({ where, data }) => {
+          if (
+            where.stock?.gt !== undefined &&
+            (listing.stock ?? 0) <= where.stock.gt
+          ) {
+            return { count: 0 };
+          }
+          if (data.stock?.decrement) {
+            listing.stock = (listing.stock as number) - data.stock.decrement;
+          } else if (data.stock?.increment) {
+            listing.stock = listing.stock + data.stock.increment;
+          } else if (typeof data.stock === 'number') {
+            listing.stock = data.stock;
+          }
+          if (data.status) listing.status = data.status;
+          return { count: 1 };
+        },
+      );
+      prisma.resourceOrder.updateMany.mockImplementation(
+        async ({ where, data }) => {
+          if (order.status !== where.status) return { count: 0 };
+          Object.assign(order, data);
+          return { count: 1 };
+        },
+      );
+      prisma.entitlement.upsert.mockResolvedValue({ id: 'ent-1' });
+      prisma.entitlement.updateMany.mockResolvedValue({ count: 1 });
+    });
+
+    it('confirms atomically: stock decrement, ledger, entitlement, audit', async () => {
+      await service.confirmPayment('payment-r1', 'fake_ref_r1');
+
+      expect(listing.stock).toBe(1);
+      expect(order.status).toBe('paid');
+      expect(resourcePayment.status).toBe('held');
+      expect(prisma.entitlement.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { orderId: 'order-r1' },
+          create: expect.objectContaining({
+            buyerId: 'buyer-1',
+            status: 'active',
+            idempotencyKey: 'entitlement:order-r1',
+          }),
+        }),
+      );
+      expect(ledgerPosting.postInTransaction).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          idempotencyKey: 'payment-confirm:payment-r1',
+          referenceType: 'payment-confirm',
+          entries: expect.arrayContaining([
+            expect.objectContaining({
+              accountCode: 'seller_pending:seller-1',
+              credit: 1760,
+            }),
+            expect.objectContaining({
+              accountCode: 'platform_commission',
+              credit: 240,
+            }),
+          ]),
+        }),
+      );
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'resource.entitlement.created',
+          }),
+        }),
+      );
+    });
+
+    it('a repeated provider callback stays idempotent', async () => {
+      await service.confirmPayment('payment-r1', 'fake_ref_r1');
+      const ledgerCallsAfterFirst =
+        ledgerPosting.postInTransaction.mock.calls.length;
+      await service.confirmPayment('payment-r1', 'fake_ref_r1');
+      expect(ledgerPosting.postInTransaction.mock.calls.length).toBe(
+        ledgerCallsAfterFirst,
+      );
+      expect(order.status).toBe('paid');
+      expect(listing.stock).toBe(1);
+    });
+
+    it('only one buyer can take the last unit', async () => {
+      listing.stock = 0;
+      await expect(
+        service.confirmPayment('payment-r1', 'fake_ref_r1'),
+      ).rejects.toThrow('Listing is sold out');
+      expect(order.status).toBe('pending');
+    });
+
+    it('rejects when the listing changed before payment', async () => {
+      prisma.resource.findUnique.mockResolvedValue({
+        ...listing,
+        price: 999,
+      });
+      await expect(
+        service.confirmPayment('payment-r1', 'fake_ref_r1'),
+      ).rejects.toThrow('price changed before payment');
+
+      prisma.resource.findUnique.mockResolvedValue({
+        ...listing,
+        status: 'hidden',
+      });
+      await expect(
+        service.confirmPayment('payment-r1', 'fake_ref_r1'),
+      ).rejects.toThrow('Listing changed before payment');
+
+      prisma.resource.findUnique.mockResolvedValue({
+        ...listing,
+        sellerId: 'buyer-1',
+      });
+      await expect(
+        service.confirmPayment('payment-r1', 'fake_ref_r1'),
+      ).rejects.toThrow('Invalid order');
+      expect(order.status).toBe('pending');
+    });
+
+    it('moves sold-out listings out of published when the last unit sells', async () => {
+      listing.stock = 1;
+      await service.confirmPayment('payment-r1', 'fake_ref_r1');
+      expect(listing.stock).toBe(0);
+      expect(listing.status).toBe('sold_out');
+    });
+
+    it('release moves seller_pending to seller_withdrawable once', async () => {
+      await service.confirmPayment('payment-r1', 'fake_ref_r1');
+      resourcePayment.tutorShare = 1760;
+      await service.releasePayment('payment-r1', 'buyer-1');
+      expect(ledgerPosting.postInTransaction).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          idempotencyKey: 'payment-release:payment-r1',
+          entries: expect.arrayContaining([
+            expect.objectContaining({
+              accountCode: 'seller_withdrawable:seller-1',
+              credit: 1760,
+            }),
+          ]),
+        }),
+      );
+      expect(resourcePayment.status).toBe('released');
+    });
+
+    it('release is forbidden for non-participants', async () => {
+      await service.confirmPayment('payment-r1', 'fake_ref_r1');
+      await expect(
+        service.releasePayment('payment-r1', 'stranger-1'),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('refund posts reversal entries, revokes the entitlement, and restores stock', async () => {
+      await service.confirmPayment('payment-r1', 'fake_ref_r1');
+      listing.stock = 0;
+      listing.status = 'sold_out';
+      await service.refundPayment('payment-r1', 2000, 'buyer-1', []);
+
+      expect(resourcePayment.status).toBe('refunded');
+      expect(order.status).toBe('cancelled');
+      expect(prisma.entitlement.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { orderId: 'order-r1', status: 'active' },
+          data: expect.objectContaining({
+            status: 'revoked',
+            revokedReason: 'refund',
+          }),
+        }),
+      );
+      expect(listing.stock).toBe(1);
+      expect(listing.status).toBe('published');
+      expect(ledgerPosting.postInTransaction).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          idempotencyKey: 'payment-refund:payment-r1',
+          entries: expect.arrayContaining([
+            expect.objectContaining({
+              accountCode: 'provider_clearing',
+              credit: 2000,
+            }),
+          ]),
+        }),
+      );
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'resource.entitlement.revoked',
+          }),
+        }),
+      );
+    });
+
+    it('refund is allowed for the buyer or a finance admin, nobody else', async () => {
+      await service.confirmPayment('payment-r1', 'fake_ref_r1');
+      await expect(
+        service.refundPayment('payment-r1', 2000, 'stranger-1', []),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        service.refundPayment('payment-r1', 2000, 'finance-1', ['finance-admin']),
+      ).resolves.toMatchObject({ status: 'refunded' });
+    });
   });
 
   it('returns an existing payment only for a matching idempotency request', async () => {

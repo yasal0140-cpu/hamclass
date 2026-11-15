@@ -2,7 +2,7 @@ export type PaymentAttemptState =
   'new' | 'pending' | 'held' | 'released' | 'refunded' | 'failed' | 'cancelled';
 
 export type PaymentAttemptActor =
-  'buyer' | 'provider' | 'tutor' | 'finance' | 'system';
+  'buyer' | 'provider' | 'tutor' | 'seller' | 'finance' | 'system';
 export type PaymentAttemptEvent =
   'start' | 'pay' | 'fail' | 'cancel' | 'release' | 'refund';
 
@@ -46,7 +46,7 @@ const rules: Rule[] = [
   {
     from: 'held',
     event: 'release',
-    actors: ['tutor', 'finance', 'system'],
+    actors: ['tutor', 'seller', 'finance', 'system'],
     to: 'released',
     effects: ['move_tutor_balance_to_withdrawable'],
   },

@@ -10,6 +10,7 @@ import {
   Delete,
   Request,
   Query,
+  Res,
   UploadedFile,
   BadRequestException,
   ParseUUIDPipe,
@@ -22,6 +23,7 @@ import { ResourceFileService } from './resource-file.service';
 import CreateListingDto from './dto/create-listing.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { VerifiedUserGuard } from '../auth/verified-user.guard';
+import { assertPermission } from '../auth/permissions';
 import {
   MAX_FILE_SIZE_BYTES,
 } from './resource-file-validation';
@@ -116,6 +118,122 @@ export default class ResourceController {
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async mySellerListings(@Request() req: any) {
     return this.resourceService.getSellerListings(req.user.id);
+  }
+
+  // ------------------------------------------------------------------ orders
+
+  @Get('purchases')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async myPurchases(@Request() req: any) {
+    return this.resourceService.getPurchases(req.user.id);
+  }
+
+  @Get('listings/orders/mine')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async mySellerOrders(@Request() req: any) {
+    return this.resourceService.getSellerOrders(req.user.id);
+  }
+
+  @Post('orders/:orderId/download-url')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async issueDownloadUrl(
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body() body: { ttlMinutes?: number; fileId?: string },
+    @Request() req: any,
+  ) {
+    return this.resourceService.issueDownloadUrl(
+      orderId,
+      req.user.id,
+      body.ttlMinutes,
+      body.fileId,
+    );
+  }
+
+  // The signed token itself authenticates the buyer; the route is public so a
+  // freshly minted link works even if the session cookie has expired.
+  @Get('downloads/:token')
+  async downloadByToken(
+    @Param('token') token: string,
+    @Request() req: any,
+    @Res() res: any,
+  ) {
+    const download = await this.resourceService.downloadByToken(
+      token,
+      req.user?.id,
+    );
+    const safeName = download.fileName.replace(/[\r\n"\\]/g, '_');
+    res.set({
+      'Content-Disposition': `attachment; filename="${encodeURIComponent(safeName)}"; filename*=UTF-8''${encodeURIComponent(safeName)}`,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+      'Content-Type': download.mimeType || 'application/octet-stream',
+    });
+    return res.send(download.buffer);
+  }
+
+  // -------------------------------------------------------------- moderation
+
+  @Get('moderation')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async moderationQueue(
+    @Query('status') status?: string,
+    @Request() req?: any,
+  ) {
+    assertPermission(req.user.roles ?? [], 'resources:moderate');
+    return this.resourceService.listForModeration(
+      status ? status.split(',').filter(Boolean) : undefined,
+    );
+  }
+
+  @Post('listings/:id/hide')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  @HttpCode(200)
+  async hideListing(
+    @Param('id', ParseUUIDPipe) resourceId: string,
+    @Body() body: { reason?: string },
+    @Request() req: any,
+  ) {
+    return this.resourceService.moderateListing(
+      resourceId,
+      'hide',
+      req.user.id,
+      req.user.roles ?? [],
+      body.reason,
+    );
+  }
+
+  @Post('listings/:id/reject')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  @HttpCode(200)
+  async rejectListing(
+    @Param('id', ParseUUIDPipe) resourceId: string,
+    @Body() body: { reason?: string },
+    @Request() req: any,
+  ) {
+    return this.resourceService.moderateListing(
+      resourceId,
+      'reject',
+      req.user.id,
+      req.user.roles ?? [],
+      body.reason,
+    );
+  }
+
+  @Post('listings/:id/restore')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  @HttpCode(200)
+  async restoreListing(
+    @Param('id', ParseUUIDPipe) resourceId: string,
+    @Body() body: { reason?: string },
+    @Request() req: any,
+  ) {
+    return this.resourceService.moderateListing(
+      resourceId,
+      'restore',
+      req.user.id,
+      req.user.roles ?? [],
+      body.reason,
+    );
   }
 
   // ------------------------------------------------------------------ public

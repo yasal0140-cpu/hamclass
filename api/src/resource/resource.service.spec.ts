@@ -382,3 +382,341 @@ describe('ResourceService listings', () => {
     });
   });
 });
+
+describe('ResourceService downloads and moderation (phase 12 items 5-7)', () => {
+  const prisma = {
+    resourceOrder: {
+      findUnique: jest.fn(),
+      findMany: jest.fn(),
+    },
+    resource: {
+      findUnique: jest.fn(),
+      findMany: jest.fn(),
+      update: jest.fn(),
+    },
+    entitlement: { updateMany: jest.fn() },
+    moderationAction: { create: jest.fn() },
+    auditLog: { create: jest.fn() },
+  };
+  const fileService = {
+    getCleanFiles: jest.fn(),
+    getPrivateFile: jest.fn(),
+    refreshPreviewMeta: jest.fn(),
+  };
+  const paidOrder = () => ({
+    id: 'order-1',
+    buyerId: 'buyer-1',
+    resourceId: 'resource-1',
+    status: 'paid',
+    price: 150000,
+    sellerShare: 132000,
+    commission: 18000,
+    createdAt: new Date(),
+    paidAt: new Date(),
+    entitlements: [
+      {
+        id: 'ent-1',
+        status: 'active',
+        revokedAt: null,
+        revokedReason: null,
+      },
+    ],
+    resource: { id: 'resource-1', title: 'جزوه حسابان', status: 'published', deletedAt: null },
+  });
+  const cleanFile = () => ({
+    id: 'file-1',
+    resourceId: 'resource-1',
+    storageKey: 'resources/resource-1/file-1.pdf',
+    fileName: 'jazve.pdf',
+    mimeType: 'application/pdf',
+    sizeBytes: 10,
+    status: 'clean',
+    checksumSha256: null as string | null,
+  });
+  let order: ReturnType<typeof paidOrder>;
+  let service: ResourceService;
+
+  beforeAll(() => {
+    process.env.RESOURCE_DOWNLOAD_SECRET = 'test-download-secret-0123456789';
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    order = paidOrder();
+    service = new ResourceService(prisma as any, fileService as any);
+    prisma.resourceOrder.findUnique.mockImplementation(async ({ where }) =>
+      where.id === 'order-1' ? order : null,
+    );
+    prisma.resourceOrder.findMany.mockResolvedValue([]);
+    prisma.entitlement.updateMany.mockResolvedValue({ count: 1 });
+    prisma.resource.update.mockImplementation(async ({ data }: any) => ({
+      id: 'resource-1',
+      ...data,
+    }));
+    prisma.moderationAction.create.mockResolvedValue({});
+    prisma.auditLog.create.mockResolvedValue({});
+    fileService.getCleanFiles.mockResolvedValue([cleanFile()]);
+    fileService.getPrivateFile.mockResolvedValue(Buffer.from('%PDF-1.4 test'));
+  });
+
+  describe('getPurchases / getSellerOrders', () => {
+    it('maps purchases with their entitlement', async () => {
+      prisma.resourceOrder.findMany.mockResolvedValue([order]);
+      const purchases = await service.getPurchases('buyer-1');
+      expect(purchases[0]).toMatchObject({
+        id: 'order-1',
+        entitlement: { status: 'active' },
+        resource: { title: 'جزوه حسابان' },
+      });
+    });
+
+    it('summarises seller earnings from settled orders only', async () => {
+      prisma.resourceOrder.findMany.mockResolvedValue([
+        order,
+        { ...order, id: 'order-2', status: 'pending', sellerShare: 88000 },
+      ]);
+      const result = await service.getSellerOrders('seller-1');
+      expect(result.orders).toHaveLength(2);
+      expect(result.earnings).toEqual({ pending: 132000, orderCount: 1 });
+    });
+  });
+
+  describe('issueDownloadUrl', () => {
+    it('mints a short-lived buyer-only URL and audits it', async () => {
+      const result = await service.issueDownloadUrl('order-1', 'buyer-1', 5);
+      expect(result.downloadUrl).toMatch(/^\/api\/v1\/resources\/downloads\//);
+      expect(result.fileName).toBe('jazve.pdf');
+      expect(result.expiresAt.getTime()).toBeGreaterThan(Date.now());
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'resource.download.url_issued',
+            userId: 'buyer-1',
+          }),
+        }),
+      );
+    });
+
+    it('rejects other users, unpaid orders, and revoked entitlements', async () => {
+      await expect(
+        service.issueDownloadUrl('order-1', 'stranger-1'),
+      ).rejects.toThrow(ForbiddenException);
+
+      order.status = 'pending';
+      await expect(service.issueDownloadUrl('order-1', 'buyer-1')).rejects.toThrow(
+        'has not been paid',
+      );
+
+      order.status = 'paid';
+      order.entitlements[0].status = 'revoked';
+      await expect(service.issueDownloadUrl('order-1', 'buyer-1')).rejects.toThrow(
+        'no longer active',
+      );
+    });
+
+    it('requires a fileId when the listing has multiple clean files', async () => {
+      fileService.getCleanFiles.mockResolvedValue([cleanFile(), cleanFile()]);
+      await expect(service.issueDownloadUrl('order-1', 'buyer-1')).rejects.toThrow(
+        'one by one',
+      );
+      const result = await service.issueDownloadUrl('order-1', 'buyer-1', 10, 'file-1');
+      expect(result.fileName).toBe('jazve.pdf');
+    });
+  });
+
+  describe('downloadByToken', () => {
+    const mint = async () =>
+      (await service.issueDownloadUrl('order-1', 'buyer-1', 10)).downloadUrl.split(
+        '/downloads/',
+      )[1];
+
+    it('streams the clean file to the buyer and audits the outcome', async () => {
+      const token = await mint();
+      const result = await service.downloadByToken(token, 'buyer-1');
+      expect(result.buffer.toString()).toContain('%PDF');
+      expect(result.mimeType).toBe('application/pdf');
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'resource.download.success',
+          }),
+        }),
+      );
+    });
+
+    it('rejects expired links and audits the outcome', async () => {
+      jest.useFakeTimers();
+      const token = await mint();
+      jest.setSystemTime(Date.now() + 11 * 60 * 1000);
+      await expect(service.downloadByToken(token, 'buyer-1')).rejects.toThrow(
+        'expired',
+      );
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ action: 'resource.download.expired' }),
+        }),
+      );
+      jest.useRealTimers();
+    });
+
+    it('rejects another user presenting the buyer link', async () => {
+      const token = await mint();
+      await expect(service.downloadByToken(token, 'stranger-1')).rejects.toThrow(
+        ForbiddenException,
+      );
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'resource.download.unauthorized',
+          }),
+        }),
+      );
+    });
+
+    it('rejects refunded/taken-down purchases even with a valid link', async () => {
+      const token = await mint();
+      order.entitlements[0].status = 'revoked';
+      await expect(service.downloadByToken(token, 'buyer-1')).rejects.toThrow(
+        'no longer active',
+      );
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ action: 'resource.download.revoked' }),
+        }),
+      );
+
+      order.entitlements[0].status = 'active';
+      order.status = 'cancelled';
+      await expect(service.downloadByToken(token, 'buyer-1')).rejects.toThrow(
+        ForbiddenException,
+      );
+    });
+
+    it('verifies file integrity against the stored checksum', async () => {
+      const file = cleanFile();
+      file.checksumSha256 = 'deadbeef';
+      fileService.getCleanFiles.mockResolvedValue([file]);
+      const token = await mint();
+      await expect(service.downloadByToken(token, 'buyer-1')).rejects.toThrow(
+        'integrity check',
+      );
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'resource.download.failed',
+          }),
+        }),
+      );
+    });
+  });
+
+  describe('moderation', () => {
+    const hiddenListing = () => ({
+      id: 'resource-1',
+      status: 'published',
+      deletedAt: null,
+      title: 'جزوه حسابان',
+    });
+
+    it('allows only moderators with resources:moderate', async () => {
+      prisma.resource.findUnique.mockResolvedValue(hiddenListing());
+      await expect(
+        service.moderateListing('resource-1', 'hide', 'mod-1', [], 'copyright'),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        service.moderateListing('resource-1', 'hide', 'mod-1', ['moderator'], 'copyright'),
+      ).resolves.toMatchObject({ status: 'hidden' });
+    });
+
+    it('requires a reason for hide/reject and records ModerationAction + audit', async () => {
+      prisma.resource.findUnique.mockResolvedValue(hiddenListing());
+      await expect(
+        service.moderateListing('resource-1', 'hide', 'mod-1', ['moderator'], '  '),
+      ).rejects.toThrow('reason is required');
+
+      await service.moderateListing(
+        'resource-1',
+        'hide',
+        'mod-1',
+        ['moderator'],
+        'copyright complaint',
+      );
+      expect(prisma.resource.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: 'hidden',
+            moderationReason: 'copyright complaint',
+          }),
+        }),
+      );
+      expect(prisma.moderationAction.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            targetType: 'resource',
+            action: 'hide',
+            reason: 'copyright complaint',
+            actorId: 'mod-1',
+          }),
+        }),
+      );
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'resource.listing.moderated',
+          }),
+        }),
+      );
+    });
+
+    it('rejecting a listing revokes future downloads but keeps evidence', async () => {
+      prisma.resource.findUnique.mockResolvedValue(hiddenListing());
+      prisma.resourceOrder.findMany.mockResolvedValue([
+        { id: 'order-1', buyerId: 'buyer-1' },
+      ]);
+      await service.moderateListing(
+        'resource-1',
+        'reject',
+        'mod-1',
+        ['moderator'],
+        'infringing content',
+      );
+      expect(prisma.entitlement.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { orderId: { in: ['order-1'] }, status: 'active' },
+          data: expect.objectContaining({
+            status: 'revoked',
+            revokedReason: 'takedown',
+          }),
+        }),
+      );
+      expect(prisma.auditLog.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            action: 'resource.entitlement.revoked',
+          }),
+        }),
+      );
+    });
+
+    it('restore clears the moderation reason and allows re-editing', async () => {
+      prisma.resource.findUnique.mockResolvedValue({
+        ...hiddenListing(),
+        status: 'hidden',
+      });
+      await service.moderateListing(
+        'resource-1',
+        'restore',
+        'mod-1',
+        ['moderator'],
+      );
+      expect(prisma.resource.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            status: 'published',
+            moderationReason: null,
+          }),
+        }),
+      );
+    });
+  });
+});

@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import {
   BadRequestException,
   ForbiddenException,
@@ -11,7 +12,12 @@ import {
   transitionResourceListing,
   ResourceListingActor,
 } from './resource-listing.machine';
-import { hasPermission } from '../auth/permissions';
+import {
+  isTokenExpired,
+  mintDownloadToken,
+  verifyDownloadToken,
+} from './download-token.service';
+import { assertPermission, hasPermission } from '../auth/permissions';
 import { v4 as uuidv4 } from 'uuid';
 import { containsResourceProhibitedText } from 'shared';
 
@@ -640,5 +646,356 @@ export default class ResourceService {
       },
       { isolationLevel: 'Serializable' as const },
     );
+  }
+
+  // -------------------------------------------------------------------------
+  // Downloads (phase 12 items 5-6): short-lived buyer-only signed links whose
+  // validity is re-checked against the database at download time, so refunds,
+  // takedowns, and revocations invalidate previously minted links.
+  // -------------------------------------------------------------------------
+
+  /** Buyer dashboard: every order with its entitlement and file list. */
+  async getPurchases(buyerId: string) {
+    const orders = await this.prisma.resourceOrder.findMany({
+      where: { buyerId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        resource: {
+          select: {
+            id: true,
+            title: true,
+            course: true,
+            type: true,
+            previewMeta: true,
+            status: true,
+          },
+        },
+        entitlements: {
+          select: { id: true, status: true, revokedAt: true, revokedReason: true },
+        },
+      },
+    });
+    return orders.map((order) => ({
+      id: order.id,
+      status: order.status,
+      price: order.price,
+      createdAt: order.createdAt,
+      paidAt: order.paidAt,
+      resource: order.resource,
+      entitlement: order.entitlements[0]
+        ? {
+            id: order.entitlements[0].id,
+            status: order.entitlements[0].status,
+            revokedAt: order.entitlements[0].revokedAt,
+            revokedReason: order.entitlements[0].revokedReason,
+          }
+        : null,
+    }));
+  }
+
+  /** Seller dashboard: orders for own listings plus an earnings summary. */
+  async getSellerOrders(sellerId: string) {
+    const orders = await this.prisma.resourceOrder.findMany({
+      where: { resource: { sellerId } },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        resource: { select: { id: true, title: true, course: true } },
+      },
+    });
+    const settled = orders.filter((order) =>
+      ['paid', 'completed'].includes(order.status),
+    );
+    return {
+      orders: orders.map((order) => ({
+        id: order.id,
+        status: order.status,
+        price: order.price,
+        sellerShare: order.sellerShare,
+        commission: order.commission,
+        createdAt: order.createdAt,
+        paidAt: order.paidAt,
+        resource: order.resource,
+      })),
+      earnings: {
+        pending: settled.reduce((sum, order) => sum + order.sellerShare, 0),
+        orderCount: settled.length,
+      },
+    };
+  }
+
+  private async assertDownloadableOrder(orderId: string, buyerId: string) {
+    const order = await this.prisma.resourceOrder.findUnique({
+      where: { id: orderId },
+      include: {
+        entitlements: true,
+        resource: { select: { id: true, title: true, status: true, deletedAt: true } },
+      },
+    });
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+    if (order.buyerId !== buyerId) {
+      throw new ForbiddenException('Only the buyer can download this order');
+    }
+    if (!['paid', 'completed'].includes(order.status)) {
+      throw new BadRequestException('This order has not been paid yet');
+    }
+    const entitlement = order.entitlements.find(
+      (candidate) => candidate.status === 'active',
+    );
+    if (!entitlement) {
+      throw new ForbiddenException(
+        'This purchase is no longer active (revoked or refunded)',
+      );
+    }
+    return { order, entitlement };
+  }
+
+  private async resolveDownloadFile(
+    resourceId: string,
+    fileId?: string,
+  ) {
+    const clean = await this.fileService.getCleanFiles(resourceId);
+    if (clean.length === 0) {
+      throw new BadRequestException('No downloadable files are available');
+    }
+    if (fileId) {
+      const file = clean.find((candidate) => candidate.id === fileId);
+      if (!file) {
+        throw new BadRequestException('Requested file is not available');
+      }
+      return file;
+    }
+    if (clean.length > 1) {
+      throw new BadRequestException(
+        'This listing has multiple files; request them one by one',
+      );
+    }
+    return clean[0];
+  }
+
+  /** Mints a short-lived, buyer-only signed download URL and audits it. */
+  async issueDownloadUrl(
+    orderId: string,
+    buyerId: string,
+    ttlMinutes?: number,
+    fileId?: string,
+  ) {
+    const { order, entitlement } = await this.assertDownloadableOrder(
+      orderId,
+      buyerId,
+    );
+    const file = await this.resolveDownloadFile(order.resource.id, fileId);
+    const { token, expiresAt } = mintDownloadToken(
+      { entitlementId: entitlement.id, orderId: order.id, fileId: file.id },
+      ttlMinutes,
+    );
+    await this.prisma.auditLog.create({
+      data: {
+        userId: buyerId,
+        action: 'resource.download.url_issued',
+        targetType: 'resource',
+        targetId: order.resource.id,
+        details: `orderId=${order.id} fileId=${file.id} ttlMinutes=${ttlMinutes ?? 10}`,
+      },
+    });
+    return {
+      downloadUrl: `/api/v1/resources/downloads/${token}`,
+      expiresAt,
+      fileName: file.fileName,
+      mimeType: file.mimeType,
+      sizeBytes: file.sizeBytes,
+    };
+  }
+
+  /** Streams one clean file after re-checking entitlement/order in the DB. */
+  async downloadByToken(token: string, viewerId?: string) {
+    let payload;
+    try {
+      payload = verifyDownloadToken(token);
+    } catch {
+      throw new BadRequestException('Invalid download token');
+    }
+    const order = await this.prisma.resourceOrder.findUnique({
+      where: { id: payload.orderId },
+      include: {
+        entitlements: true,
+        resource: { select: { id: true, title: true, status: true, deletedAt: true } },
+      },
+    });
+    if (!order) {
+      throw new NotFoundException('Order not found');
+    }
+    const audit = async (action: string, details: string) => {
+      await this.prisma.auditLog.create({
+        data: {
+          userId: order.buyerId,
+          action,
+          targetType: 'resource',
+          targetId: order.resource.id,
+          details: `orderId=${order.id} ${details}`,
+        },
+      });
+    };
+
+    if (isTokenExpired(payload)) {
+      await audit('resource.download.expired', 'outcome=expired');
+      throw new BadRequestException('Download link has expired');
+    }
+    if (viewerId && viewerId !== order.buyerId) {
+      await audit('resource.download.unauthorized', `outcome=unauthorized viewer=${viewerId}`);
+      throw new ForbiddenException('This download link belongs to another buyer');
+    }
+    if (!['paid', 'completed'].includes(order.status)) {
+      await audit('resource.download.unauthorized', 'outcome=order_not_paid');
+      throw new ForbiddenException('This order is no longer valid');
+    }
+    const entitlement = order.entitlements.find(
+      (candidate) => candidate.id === payload.entitlementId,
+    );
+    if (!entitlement || entitlement.status !== 'active') {
+      await audit('resource.download.revoked', 'outcome=entitlement_revoked');
+      throw new ForbiddenException('This purchase is no longer active');
+    }
+    const file = await this.resolveDownloadFile(order.resource.id, payload.fileId);
+    const buffer = await this.fileService.getPrivateFile(file.storageKey);
+    if (!buffer) {
+      await audit('resource.download.failed', 'outcome=file_missing');
+      throw new NotFoundException('File is missing from storage');
+    }
+    if (
+      file.checksumSha256 &&
+      createHash('sha256').update(buffer).digest('hex') !== file.checksumSha256
+    ) {
+      await audit('resource.download.failed', `outcome=checksum_mismatch fileId=${file.id}`);
+      throw new BadRequestException('File failed its integrity check');
+    }
+    await audit('resource.download.success', `outcome=success fileId=${file.id}`);
+    return {
+      buffer,
+      fileName: file.fileName,
+      mimeType: file.mimeType,
+      order: { id: order.id, resource: { id: order.resource.id, title: order.resource.title } },
+    };
+  }
+
+  /** Revokes every active entitlement for a listing's paid orders (takedown). */
+  async revokeListingEntitlements(
+    resourceId: string,
+    reason: string,
+    actorId?: string,
+  ) {
+    const orders = await this.prisma.resourceOrder.findMany({
+      where: { resourceId, status: { in: ['paid', 'completed'] } },
+      select: { id: true, buyerId: true },
+    });
+    if (orders.length === 0) {
+      return { revoked: 0 };
+    }
+    const revoked = await this.prisma.entitlement.updateMany({
+      where: { orderId: { in: orders.map((order) => order.id) }, status: 'active' },
+      data: {
+        status: 'revoked',
+        revokedAt: new Date(),
+        revokedReason: reason,
+      },
+    });
+    if (revoked.count > 0) {
+      await this.prisma.auditLog.create({
+        data: {
+          userId: actorId ?? orders[0].buyerId,
+          action: 'resource.entitlement.revoked',
+          targetType: 'resource',
+          targetId: resourceId,
+          details: `reason=${reason} count=${revoked.count}`,
+        },
+      });
+    }
+    return { revoked: revoked.count };
+  }
+
+  // -------------------------------------------------------------------------
+  // Moderation (phase 12 item 7): hide/reject/restore with reason and an
+  // immutable ModerationAction + audit record.
+  // -------------------------------------------------------------------------
+
+  private moderatorActor(roles: readonly string[]): ResourceListingActor {
+    return hasPermission(roles, 'universities:manage') ? 'super_admin' : 'moderator';
+  }
+
+  /** Moderator queue: non-deleted listings in need of attention, plus all. */
+  async listForModeration(status?: string[]) {
+    const where: any = { deletedAt: null };
+    if (status && status.length > 0) {
+      where.status = { in: status };
+    }
+    return this.prisma.resource.findMany({
+      where,
+      orderBy: { updatedAt: 'desc' },
+      take: 100,
+      include: {
+        seller: { select: { id: true, name: true, username: true } },
+        files: { select: { id: true, status: true, fileName: true, scanReason: true } },
+        _count: { select: { resourceOrders: true } },
+      },
+    });
+  }
+
+  async moderateListing(
+    resourceId: string,
+    action: 'hide' | 'reject' | 'restore',
+    moderatorId: string,
+    roles: readonly string[],
+    reason?: string,
+  ) {
+    assertPermission(roles, 'resources:moderate');
+    const resource = await this.prisma.resource.findUnique({
+      where: { id: resourceId },
+      select: { id: true, status: true, deletedAt: true, title: true },
+    });
+    if (!resource || resource.deletedAt) {
+      throw new NotFoundException('Resource not found');
+    }
+    if (action !== 'restore' && !reason?.trim()) {
+      throw new BadRequestException('A moderation reason is required');
+    }
+    const transition = listingTransition(
+      resource.status as Parameters<typeof transitionResourceListing>[0],
+      action,
+      this.moderatorActor(roles),
+    );
+
+    const updated = await this.prisma.resource.update({
+      where: { id: resourceId },
+      data: {
+        status: transition.state,
+        moderationReason: action === 'restore' ? null : reason!.trim(),
+      },
+    });
+    await this.prisma.moderationAction.create({
+      data: {
+        targetType: 'resource',
+        targetId: resourceId,
+        action,
+        reason: action === 'restore' ? reason?.trim() ?? null : reason!.trim(),
+        actorId: moderatorId,
+      },
+    });
+    await this.prisma.auditLog.create({
+      data: {
+        userId: moderatorId,
+        action: 'resource.listing.moderated',
+        targetType: 'resource',
+        targetId: resourceId,
+        details: `action=${action} from=${resource.status} to=${transition.state} reason=${reason ?? ''}`,
+      },
+    });
+
+    // A rejection takes the content down: paid buyers lose future downloads
+    // (refunds are handled separately by finance via the payment refund flow).
+    if (action === 'reject') {
+      await this.revokeListingEntitlements(resourceId, 'takedown', moderatorId);
+    }
+    return updated;
   }
 }

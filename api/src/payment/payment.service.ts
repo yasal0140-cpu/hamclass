@@ -17,6 +17,7 @@ import {
   bookingStatusFromState,
   transitionBooking,
 } from '../booking/booking.machine';
+import { transitionResourceOrder } from '../resource/resource-order.machine';
 
 export type FakePaymentScenario =
   | 'success'
@@ -102,9 +103,26 @@ export default class PaymentService {
           if (data.actorId && data.actorId !== order.buyerId) {
             throw new BadRequestException('Only the buyer can start payment');
           }
+          // Re-check listing status/owner/stock/price immediately before payment.
+          const listing = await transaction.resource.findUnique({
+            where: { id: order.resourceId },
+            select: { price: true, status: true, stock: true, deletedAt: true, sellerId: true },
+          });
+          if (!listing || listing.deletedAt) {
+            throw new BadRequestException('Listing is no longer available');
+          }
+          if (listing.status !== 'published') {
+            throw new BadRequestException('Listing changed before payment');
+          }
+          if (listing.price !== order.price) {
+            throw new BadRequestException('Listing price changed before payment');
+          }
+          if (listing.stock !== null && listing.stock <= 0) {
+            throw new BadRequestException('Listing is sold out');
+          }
           amount = order.price;
-          commission = Math.round(amount * 0.12);
-          tutorShare = amount - commission;
+          commission = order.commission || Math.round(amount * 0.12);
+          tutorShare = order.sellerShare || amount - commission;
         } else {
           throw new BadRequestException('Unknown payment type');
         }
@@ -310,7 +328,7 @@ export default class PaymentService {
       ) {
         throw new ForbiddenException('Only the payment owner can confirm it');
       }
-      if (!payment.booking) {
+      if (!payment.booking && !payment.resourceOrderId) {
         throw new BadRequestException(
           'Payment is not associated with a class booking',
         );
@@ -351,8 +369,21 @@ export default class PaymentService {
         await this.markCallbackProcessed(transaction, callback);
         return payment;
       }
+      if (payment.resourceOrderId) {
+        return this.confirmResourceOrderInTransaction(
+          transaction,
+          payment,
+          providerRef,
+          callback,
+        );
+      }
       if (payment.status !== 'pending') {
         throw new BadRequestException('Payment already processed');
+      }
+      if (!payment.booking) {
+        throw new BadRequestException(
+          'Payment is not associated with a class booking',
+        );
       }
       const transition = transitionPaymentAttempt(
         'pending',
@@ -473,6 +504,13 @@ export default class PaymentService {
       if (!payment) {
         throw new NotFoundException('Payment not found');
       }
+      if (payment.resourceOrderId) {
+        return this.releaseResourcePaymentInTransaction(
+          transaction,
+          payment,
+          actorId,
+        );
+      }
       if (!payment.booking) {
         throw new BadRequestException(
           'Payment is not associated with a class booking',
@@ -563,6 +601,7 @@ export default class PaymentService {
     paymentId: string,
     refundAmount: number,
     actorId?: string,
+    roles: readonly string[] = [],
   ) {
     return this.withLockedPayment(paymentId, async (transaction) => {
       const payment = await transaction.payment.findUnique({
@@ -571,6 +610,15 @@ export default class PaymentService {
       });
       if (!payment) {
         throw new NotFoundException('Payment not found');
+      }
+      if (payment.resourceOrderId) {
+        return this.refundResourcePaymentInTransaction(
+          transaction,
+          payment,
+          refundAmount,
+          actorId,
+          roles,
+        );
       }
       if (!payment.booking) {
         throw new BadRequestException(
@@ -868,6 +916,401 @@ export default class PaymentService {
     }
 
     throw new BadRequestException(`Unknown payment status: ${status}`);
+  }
+
+  /**
+   * Resource checkout (phase 12 item 5): on verified payment, in ONE database
+   * transaction — re-check the listing, atomically decrement stock, transition
+   * the order to paid, post the double-entry ledger entries, create the
+   * entitlement, and record the audit event.
+   */
+  private async confirmResourceOrderInTransaction(
+    transaction: Prisma.TransactionClient,
+    payment: {
+      id: string;
+      resourceOrderId: string | null;
+      amount: number;
+      commission: number;
+      tutorShare: number;
+    },
+    providerRef: string,
+    callback?: PaymentCallbackInput,
+  ) {
+    await transaction.$queryRaw`
+      SELECT "id" FROM "ResourceOrder" WHERE "id" = ${payment.resourceOrderId!}::uuid FOR UPDATE
+    `;
+    const order = await transaction.resourceOrder.findUnique({
+      where: { id: payment.resourceOrderId! },
+    });
+    if (!order) {
+      throw new NotFoundException('Resource order not found');
+    }
+    if (order.status !== 'pending') {
+      throw new BadRequestException('Resource order is not payable');
+    }
+
+    // Re-check listing status/owner/stock/price immediately before payment.
+    const listing = await transaction.resource.findUnique({
+      where: { id: order.resourceId },
+      select: {
+        price: true,
+        status: true,
+        stock: true,
+        deletedAt: true,
+        sellerId: true,
+      },
+    });
+    if (!listing || listing.deletedAt) {
+      throw new BadRequestException('Listing is no longer available');
+    }
+    if (listing.status !== 'published') {
+      throw new BadRequestException('Listing changed before payment');
+    }
+    if (order.buyerId === listing.sellerId) {
+      throw new BadRequestException('Invalid order');
+    }
+    if (listing.price !== order.price) {
+      throw new BadRequestException('Listing price changed before payment');
+    }
+
+    // Atomic stock decrement: only one buyer can take the last unit.
+    if (listing.stock !== null) {
+      const reserved = await transaction.resource.updateMany({
+        where: { id: order.resourceId, stock: { gt: 0 } },
+        data: { stock: { decrement: 1 } },
+      });
+      if (reserved.count !== 1) {
+        throw new BadRequestException('Listing is sold out');
+      }
+      const after = await transaction.resource.findUnique({
+        where: { id: order.resourceId },
+        select: { stock: true, status: true },
+      });
+      if ((after?.stock ?? 0) === 0 && after?.status === 'published') {
+        await transaction.resource.updateMany({
+          where: { id: order.resourceId, status: 'published' },
+          data: { status: 'sold_out' },
+        });
+      }
+    }
+
+    const orderTransition = transitionResourceOrder(
+      'pending',
+      'pay',
+      callback ? 'provider' : 'system',
+    );
+    const orderChanged = await transaction.resourceOrder.updateMany({
+      where: { id: order.id, status: 'pending' },
+      data: {
+        status: orderTransition.state,
+        paidAt: new Date(),
+        paymentId: payment.id,
+      },
+    });
+    if (orderChanged.count !== 1) {
+      throw new BadRequestException('Resource order changed during payment');
+    }
+
+    const changed = await transaction.payment.updateMany({
+      where: { id: payment.id, status: 'pending' },
+      data: {
+        status: 'held',
+        providerRef,
+        payloadHash: callback?.payloadHash,
+        updatedAt: new Date(),
+      },
+    });
+    if (changed.count !== 1) {
+      throw new BadRequestException('Payment is no longer pending');
+    }
+
+    // Double-entry, append-only ledger via the existing posting service.
+    await this.ledgerPosting.postInTransaction(transaction, {
+      idempotencyKey: `payment-confirm:${payment.id}`,
+      referenceType: 'payment-confirm',
+      referenceId: payment.id,
+      entries: [
+        {
+          accountCode: 'provider_clearing',
+          accountType: 'asset',
+          debit: payment.amount,
+          credit: 0,
+        },
+        {
+          accountCode: `seller_pending:${listing.sellerId}`,
+          accountType: 'liability',
+          userId: listing.sellerId,
+          debit: 0,
+          credit: order.sellerShare,
+        },
+        {
+          accountCode: 'platform_commission',
+          accountType: 'revenue',
+          debit: 0,
+          credit: payment.commission,
+        },
+      ].filter((entry) => entry.debit > 0 || entry.credit > 0),
+    });
+
+    const entitlement = await transaction.entitlement.upsert({
+      where: { orderId: order.id },
+      update: {},
+      create: {
+        orderId: order.id,
+        buyerId: order.buyerId,
+        status: 'active',
+        idempotencyKey: `entitlement:${order.id}`,
+      },
+    });
+    await transaction.auditLog.create({
+      data: {
+        userId: order.buyerId,
+        action: 'resource.entitlement.created',
+        targetType: 'entitlement',
+        targetId: entitlement.id,
+        details: `orderId=${order.id} resource=${order.resourceId}`,
+      },
+    });
+
+    await this.markCallbackProcessed(transaction, callback);
+    return transaction.payment.findUnique({ where: { id: payment.id } });
+  }
+
+  /**
+   * Releases the seller's pending share for a digital resource order.
+   * Participants (buyer or seller) or the system may release; the ledger move
+   * happens exactly once.
+   */
+  private async releaseResourcePaymentInTransaction(
+    transaction: Prisma.TransactionClient,
+    payment: { id: string; resourceOrderId: string | null; status: string; tutorShare: number },
+    actorId?: string,
+  ) {
+    const order = await transaction.resourceOrder.findUnique({
+      where: { id: payment.resourceOrderId! },
+    });
+    if (!order) {
+      throw new NotFoundException('Resource order not found');
+    }
+    if (!['paid', 'completed'].includes(order.status)) {
+      throw new BadRequestException('Resource order is not releasable');
+    }
+    const listing = await transaction.resource.findUnique({
+      where: { id: order.resourceId },
+      select: { sellerId: true },
+    });
+    if (!listing) {
+      throw new NotFoundException('Resource not found');
+    }
+    const isParticipant =
+      actorId === order.buyerId || actorId === listing.sellerId;
+    if (actorId !== undefined && !isParticipant) {
+      throw new ForbiddenException(
+        'Only a participant can release this resource payment',
+      );
+    }
+    if (payment.status === 'released') {
+      transitionPaymentAttempt(
+        'released',
+        'release',
+        isParticipant ? 'seller' : 'system',
+      );
+      return payment;
+    }
+    if (payment.status !== 'held') {
+      throw new BadRequestException('Payment is not in held status');
+    }
+    const transition = transitionPaymentAttempt(
+      'held',
+      'release',
+      isParticipant ? 'seller' : 'system',
+    );
+    const changed = await transaction.payment.updateMany({
+      where: { id: payment.id, status: 'held' },
+      data: { status: transition.state, updatedAt: new Date() },
+    });
+    if (changed.count !== 1) {
+      throw new BadRequestException('Payment is no longer held');
+    }
+    await this.ledgerPosting.postInTransaction(transaction, {
+      idempotencyKey: `payment-release:${payment.id}`,
+      referenceType: 'payment-release',
+      referenceId: payment.id,
+      entries: [
+        {
+          accountCode: `seller_pending:${listing.sellerId}`,
+          accountType: 'liability',
+          userId: listing.sellerId,
+          debit: payment.tutorShare,
+          credit: 0,
+        },
+        {
+          accountCode: `seller_withdrawable:${listing.sellerId}`,
+          accountType: 'liability',
+          userId: listing.sellerId,
+          debit: 0,
+          credit: payment.tutorShare,
+        },
+      ],
+    });
+    return transaction.payment.findUnique({ where: { id: payment.id } });
+  }
+
+  /**
+   * Refunds a digital resource order: reversal entries (never edits), the
+   * order is cancelled, the entitlement is revoked, and limited stock is
+   * restored. Evidence (order, ledger, payments) is retained.
+   */
+  private async refundResourcePaymentInTransaction(
+    transaction: Prisma.TransactionClient,
+    payment: {
+      id: string;
+      resourceOrderId: string | null;
+      status: string;
+      amount: number;
+      commission: number;
+      tutorShare: number;
+    },
+    refundAmount: number,
+    actorId?: string,
+    roles: readonly string[] = [],
+  ) {
+    const order = await transaction.resourceOrder.findUnique({
+      where: { id: payment.resourceOrderId! },
+    });
+    if (!order) {
+      throw new NotFoundException('Resource order not found');
+    }
+    const listing = await transaction.resource.findUnique({
+      where: { id: order.resourceId },
+      select: { sellerId: true, stock: true, status: true },
+    });
+    if (!listing) {
+      throw new NotFoundException('Resource not found');
+    }
+    const isBuyer = actorId === order.buyerId;
+    const isFinanceAdmin = hasPermission(roles, 'payouts:manage');
+    if (actorId !== undefined && !isBuyer && !isFinanceAdmin) {
+      throw new ForbiddenException(
+        'Only the buyer or a finance admin can refund this order',
+      );
+    }
+    if (payment.status === 'refunded') {
+      transitionPaymentAttempt(
+        'refunded',
+        'refund',
+        isFinanceAdmin ? 'finance' : 'buyer',
+      );
+      return payment;
+    }
+    if (payment.status !== 'held') {
+      throw new BadRequestException('Only held payments can be refunded');
+    }
+    if (
+      !Number.isSafeInteger(refundAmount) ||
+      refundAmount <= 0 ||
+      refundAmount > payment.amount
+    ) {
+      throw new BadRequestException(
+        'Refund amount is outside the payment amount',
+      );
+    }
+    if (!['paid', 'completed'].includes(order.status)) {
+      throw new BadRequestException('Only paid resource orders can be refunded');
+    }
+    const transition = transitionPaymentAttempt(
+      'held',
+      'refund',
+      isFinanceAdmin ? 'finance' : 'buyer',
+    );
+    const changed = await transaction.payment.updateMany({
+      where: { id: payment.id, status: 'held' },
+      data: { status: transition.state, updatedAt: new Date() },
+    });
+    if (changed.count !== 1) {
+      throw new BadRequestException('Payment is no longer held');
+    }
+
+    // Reversal entries: append-only, proportional to the refunded amount.
+    const sellerDebit = Math.floor(
+      (refundAmount * order.sellerShare) / payment.amount,
+    );
+    const commissionDebit = refundAmount - sellerDebit;
+    const reversalEntries = [];
+    if (sellerDebit > 0) {
+      reversalEntries.push({
+        accountCode: `seller_pending:${listing.sellerId}`,
+        accountType: 'liability',
+        userId: listing.sellerId,
+        debit: sellerDebit,
+        credit: 0,
+      });
+    }
+    if (commissionDebit > 0) {
+      reversalEntries.push({
+        accountCode: 'platform_commission',
+        accountType: 'revenue',
+        debit: commissionDebit,
+        credit: 0,
+      });
+    }
+    reversalEntries.push({
+      accountCode: 'provider_clearing',
+      accountType: 'asset',
+      debit: 0,
+      credit: refundAmount,
+    });
+    await this.ledgerPosting.postInTransaction(transaction, {
+      idempotencyKey: `payment-refund:${payment.id}`,
+      referenceType: 'payment-refund',
+      referenceId: payment.id,
+      entries: reversalEntries,
+    });
+
+    const orderTransition = transitionResourceOrder('paid', 'refund', 'system');
+    const orderChanged = await transaction.resourceOrder.updateMany({
+      where: { id: order.id, status: order.status },
+      data: { status: orderTransition.state },
+    });
+    if (orderChanged.count !== 1) {
+      throw new BadRequestException('Resource order changed during refund');
+    }
+
+    const revoked = await transaction.entitlement.updateMany({
+      where: { orderId: order.id, status: 'active' },
+      data: {
+        status: 'revoked',
+        revokedAt: new Date(),
+        revokedReason: 'refund',
+      },
+    });
+    if (revoked.count > 0) {
+      await transaction.auditLog.create({
+        data: {
+          userId: actorId ?? order.buyerId,
+          action: 'resource.entitlement.revoked',
+          targetType: 'entitlement',
+          targetId: order.id,
+          details: `reason=refund refundedAmount=${refundAmount}`,
+        },
+      });
+    }
+
+    // Restore limited stock and bring the listing back from sold out.
+    if (listing.stock !== null) {
+      await transaction.resource.updateMany({
+        where: { id: order.resourceId },
+        data: { stock: { increment: 1 } },
+      });
+      if (listing.status === 'sold_out') {
+        await transaction.resource.updateMany({
+          where: { id: order.resourceId, status: 'sold_out' },
+          data: { status: 'published' },
+        });
+      }
+    }
+
+    return transaction.payment.findUnique({ where: { id: payment.id } });
   }
 
   private withLockedPayment<T>(

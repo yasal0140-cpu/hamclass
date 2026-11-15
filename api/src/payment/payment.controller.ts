@@ -108,6 +108,7 @@ export default class PaymentController {
       paymentId,
       body.refundAmount,
       req.user.id,
+      req.user.roles ?? [],
     );
   }
 
