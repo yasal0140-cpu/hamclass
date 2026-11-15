@@ -679,6 +679,7 @@ export default class ResourceService {
       id: order.id,
       status: order.status,
       price: order.price,
+      paymentId: order.paymentId,
       createdAt: order.createdAt,
       paidAt: order.paidAt,
       resource: order.resource,
@@ -766,11 +767,8 @@ export default class ResourceService {
       }
       return file;
     }
-    if (clean.length > 1) {
-      throw new BadRequestException(
-        'This listing has multiple files; request them one by one',
-      );
-    }
+    // Default: deliver the listing's first clean file; specific files can be
+    // requested by id for per-file download links.
     return clean[0];
   }
 

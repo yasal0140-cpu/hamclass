@@ -411,6 +411,7 @@ describe('ResourceService downloads and moderation (phase 12 items 5-7)', () => 
     price: 150000,
     sellerShare: 132000,
     commission: 18000,
+    paymentId: 'payment-r1',
     createdAt: new Date(),
     paidAt: new Date(),
     entitlements: [
@@ -465,6 +466,7 @@ describe('ResourceService downloads and moderation (phase 12 items 5-7)', () => 
       const purchases = await service.getPurchases('buyer-1');
       expect(purchases[0]).toMatchObject({
         id: 'order-1',
+        paymentId: 'payment-r1',
         entitlement: { status: 'active' },
         resource: { title: 'جزوه حسابان' },
       });
@@ -514,12 +516,9 @@ describe('ResourceService downloads and moderation (phase 12 items 5-7)', () => 
       );
     });
 
-    it('requires a fileId when the listing has multiple clean files', async () => {
+    it('defaults to the first clean file for multi-file listings', async () => {
       fileService.getCleanFiles.mockResolvedValue([cleanFile(), cleanFile()]);
-      await expect(service.issueDownloadUrl('order-1', 'buyer-1')).rejects.toThrow(
-        'one by one',
-      );
-      const result = await service.issueDownloadUrl('order-1', 'buyer-1', 10, 'file-1');
+      const result = await service.issueDownloadUrl('order-1', 'buyer-1');
       expect(result.fileName).toBe('jazve.pdf');
     });
   });

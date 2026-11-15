@@ -29,8 +29,8 @@ const navItems: NavItem[] = [
   { href: '/dashboard/requests-sent', label: fa.requestsSent, icon: <Mail />, real: false },
   { href: '/dashboard/requests-received', label: fa.requestsReceived, icon: <Mail />, real: false },
   { href: '/dashboard/my-classes', label: fa.myClasses, icon: <GraduationCap />, real: false },
-  { href: '/dashboard/my-resources', label: fa.myResources, icon: <BookOpen />, real: false },
-  { href: '/dashboard/purchases', label: fa.purchases, icon: <CreditCard />, real: false },
+  { href: '/dashboard/my-resources', label: fa.myResources, icon: <BookOpen />, real: true },
+  { href: '/dashboard/purchases', label: fa.purchases, icon: <CreditCard />, real: true },
   { href: '/dashboard/transactions', label: fa.transactions, icon: <Film />, real: false },
   { href: '/dashboard/settings', label: fa.settings, icon: <Settings />, real: true },
 ];

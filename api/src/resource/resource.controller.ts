@@ -122,6 +122,22 @@ export default class ResourceController {
 
   // ------------------------------------------------------------------ orders
 
+  @Post('orders')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async createOrder(
+    @Body() body: { resourceId?: string; idempotencyKey?: string },
+    @Request() req: any,
+  ) {
+    if (!body.resourceId || !body.idempotencyKey) {
+      throw new BadRequestException('resourceId and idempotencyKey are required');
+    }
+    return this.resourceService.createOrder(
+      req.user.id,
+      body.resourceId,
+      body.idempotencyKey,
+    );
+  }
+
   @Get('purchases')
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async myPurchases(@Request() req: any) {
