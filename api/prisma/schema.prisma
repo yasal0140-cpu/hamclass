@@ -11,6 +11,9 @@ model UniversityAlias {
   createdAt      DateTime   @default(now()) @db.Timestamptz(6)
 
   @@index([universityId])
+
+  // Trigram search index created by migration 20261102000100 (GIN + gin_trgm_ops)
+  @@index([normalizedName(ops: raw("gin_trgm_ops"))], type: Gin, map: "UniversityAlias_normalizedName_trgm_idx")
 }
 
 model UniversitySuggestion {
@@ -137,6 +140,9 @@ model Course {
   updatedAt    DateTime   @updatedAt @db.Timestamptz(6)
 
   @@unique([universityId, title])
+
+  // Trigram search index created by migration 20261102000100 (GIN + gin_trgm_ops)
+  @@index([title(ops: raw("gin_trgm_ops"))], type: Gin, map: "Course_title_trgm_idx")
 }
 
 model Ad {
@@ -173,6 +179,11 @@ model Ad {
   @@index([pricePerHour])
   @@index([status, createdAt])
   @@index([universityId, status])
+
+  // Trigram search indexes created by migration 20261102000100 (GIN + gin_trgm_ops)
+  @@index([courseTitle(ops: raw("gin_trgm_ops"))], type: Gin, map: "Ad_courseTitle_trgm_idx")
+  @@index([normalizedCourseTitle(ops: raw("gin_trgm_ops"))], type: Gin, map: "Ad_normalizedCourseTitle_trgm_idx")
+  @@index([topics(ops: raw("gin_trgm_ops"))], type: Gin, map: "Ad_topics_trgm_idx")
 }
 
 model Booking {
