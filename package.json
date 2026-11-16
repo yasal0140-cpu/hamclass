@@ -24,6 +24,7 @@
     "db:validate": "pnpm --filter api exec prisma validate --schema prisma/schema.prisma",
     "dev:api": "pnpm --filter api start:dev",
     "dev:web": "pnpm --filter web dev",
+    "smoke:api": "node scripts/smoke-api.mjs",
     "start:api": "pnpm --filter api start",
     "start:web": "pnpm --filter web start"
   },

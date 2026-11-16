@@ -1,6 +1,7 @@
 import {
   Injectable,
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   NotFoundException,
 } from '@nestjs/common';
@@ -17,6 +18,30 @@ import {
   bookingStatusFromState,
   transitionBooking,
 } from './booking.machine';
+
+/**
+ * Booking statuses that reserve the tutor's time, matching the DB exclusion
+ * constraint `Booking_tutor_time_no_overlap` (ACCEPTED, CONFIRMED,
+ * PAYMENT_PENDING, PAID, COMPLETED, DISPUTED in SQL). Availability pre-checks
+ * must use exactly this list; a narrower list lets a conflicting booking
+ * through the pre-check only to crash on the constraint with a 500.
+ */
+const TUTOR_BUSY_STATUSES = [
+  'accepted',
+  'confirmed',
+  'payment_pending',
+  'paid',
+  'completed',
+  'disputed',
+] as const;
+
+/** True when a failed write hit the tutor-overlap exclusion constraint. */
+function isTutorOverlapError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    message.includes('Booking_tutor_time_no_overlap') || message.includes('23P01')
+  );
+}
 
 @Injectable()
 export default class BookingService {
@@ -186,7 +211,7 @@ export default class BookingService {
           where: {
             id: { not: booking.id },
             tutorId: booking.tutorId,
-            status: { in: ['confirmed', 'completed', 'disputed'] },
+            status: { in: [...TUTOR_BUSY_STATUSES] },
             startTime: { lt: booking.endTime },
             endTime: { gt: booking.startTime },
           },
@@ -207,7 +232,16 @@ export default class BookingService {
         return transaction.booking.findUnique({ where: { id: bookingId } });
       },
       { isolationLevel: 'Serializable' },
-    );
+    ).catch((error) => {
+      // Two concurrent accepts can both pass the pre-check above; the DB
+      // exclusion constraint is the final arbiter. Surface it as 409.
+      if (isTutorOverlapError(error)) {
+        throw new ConflictException(
+          'Tutor already has a booking during this time',
+        );
+      }
+      throw error;
+    });
   }
 
   async counterPropose(
@@ -249,7 +283,7 @@ export default class BookingService {
           where: {
             id: { not: booking.id },
             tutorId,
-            status: { in: ['confirmed', 'completed', 'disputed'] },
+            status: { in: [...TUTOR_BUSY_STATUSES] },
             startTime: { lt: endTime },
             endTime: { gt: startTime },
           },
@@ -320,7 +354,7 @@ export default class BookingService {
           where: {
             id: { not: booking.id },
             tutorId: booking.tutorId,
-            status: { in: ['confirmed', 'completed', 'disputed'] },
+            status: { in: [...TUTOR_BUSY_STATUSES] },
             startTime: { lt: counterEnd },
             endTime: { gt: counterStart },
           },
@@ -358,7 +392,14 @@ export default class BookingService {
         return transaction.booking.findUnique({ where: { id: bookingId } });
       },
       { isolationLevel: 'Serializable' },
-    );
+    ).catch((error) => {
+      if (isTutorOverlapError(error)) {
+        throw new ConflictException(
+          'Tutor already has a booking during this time',
+        );
+      }
+      throw error;
+    });
   }
 
   async declineCounterPropose(bookingId: string, actorId: string) {

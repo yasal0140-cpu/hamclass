@@ -7,10 +7,24 @@ import {
   UseGuards,
   Request,
 } from '@nestjs/common';
+import { IsInt, Max, Min } from 'class-validator';
 import AdminService from './admin.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { PermissionGuard } from '../auth/permission.guard';
 import { RequirePermissions } from '../auth/permissions.decorator';
+
+/**
+ * Commission rate (percent) as an integer between 0 and 100. A validated DTO
+ * is required here: an inline `{ rate: number }` type is invisible to the
+ * global ValidationPipe, which let a wrong field name persist the literal
+ * string "undefined" as the platform commission setting.
+ */
+class SetCommissionDto {
+  @IsInt()
+  @Min(0)
+  @Max(100)
+  rate!: number;
+}
 
 @Controller('admin')
 @UseGuards(AuthGuard, PermissionGuard)
@@ -50,7 +64,7 @@ export default class AdminController {
 
   @Post('commission')
   @RequirePermissions('commission:manage')
-  async setCommission(@Body() body: { rate: number }, @Request() request: any) {
+  async setCommission(@Body() body: SetCommissionDto, @Request() request: any) {
     return this.adminService.setCommissionRate(body.rate, request.user.roles);
   }
 

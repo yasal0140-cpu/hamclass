@@ -388,7 +388,12 @@ export default class PaymentService {
       const transition = transitionPaymentAttempt(
         'pending',
         'pay',
-        callback ? 'provider' : actorId ? 'buyer' : 'system',
+        // A buyer-triggered confirm (no provider callback) still executes the
+        // pay transition as `system`: the buyer only relays the provider result
+        // for their own payment (ownership is asserted above). Mapping it to a
+        // `buyer` actor would make every user-driven confirm a 500 because the
+        // state machine only lets provider/system settle a payment.
+        callback ? 'provider' : 'system',
       );
       await transaction.$queryRaw`
         SELECT "id" FROM "Booking" WHERE "id" = ${payment.booking.id}::uuid FOR UPDATE
@@ -398,7 +403,7 @@ export default class PaymentService {
         const pendingTransition = this.transitionBooking(
           bookingState,
           'payment_pending',
-          actorId ? 'learner' : 'system',
+          'system',
         );
         const pendingChanged = await transaction.booking.updateMany({
           where: {
@@ -415,7 +420,10 @@ export default class PaymentService {
       const bookingTransition = this.transitionBooking(
         bookingState,
         'pay',
-        callback ? 'provider' : actorId ? 'learner' : 'system',
+        // Same rationale as the payment machine transition above: a
+        // buyer-relayed confirm lets the system settle the booking; only a
+        // provider callback acts as the provider itself.
+        callback ? 'provider' : 'system',
       );
       const bookingChanged = await transaction.booking.updateMany({
         where: {
