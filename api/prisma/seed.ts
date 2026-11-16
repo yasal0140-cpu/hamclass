@@ -3,7 +3,7 @@ import * as bcrypt from 'bcrypt';
 import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
-import { normalizeUniversityName } from '../../src/university/university-normalization';
+import { normalizeUniversityName } from '../src/university/university-normalization';
 
 const prisma = new PrismaClient();
 
