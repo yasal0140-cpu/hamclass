@@ -1,3 +1,4 @@
+import { apiBase } from '../../lib/api-url';
 'use client';
 
 import Link from 'next/link';
@@ -39,8 +40,7 @@ export default function BookingRequest() {
     const fetchAd = async () => {
       if (!adId) return;
       try {
-        const apiUrl =
-          process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+        const apiUrl = apiBase();
         const response = await fetch(`${apiUrl}/api/v1/ads/${adId}`);
         if (response.ok) {
           const adData = await response.json();
@@ -62,7 +62,7 @@ export default function BookingRequest() {
       setLoading(true);
       setError(null);
 
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = apiBase();
 
       const bookingResponse = await fetch(`${apiUrl}/api/v1/bookings`, {
         method: 'POST',

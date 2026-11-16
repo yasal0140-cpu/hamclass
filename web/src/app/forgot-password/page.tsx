@@ -1,3 +1,4 @@
+import { apiBase } from '../../lib/api-url';
 'use client';
 
 import Link from 'next/link';
@@ -29,7 +30,7 @@ export default function ForgotPasswordPage() {
     setError(null);
     try {
       const validated = forgotSchema.parse(data);
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = apiBase();
       const response = await fetch(`${apiUrl}/api/v1/users/password-reset`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

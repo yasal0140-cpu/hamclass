@@ -1,3 +1,4 @@
+import { apiBase } from '../../../lib/api-url';
 import Link from 'next/link';
 import { formatToman } from 'shared';
 import { ArrowRight, Star, MapPin, Clock } from 'lucide-react';
@@ -41,7 +42,7 @@ type PageProps = {
 };
 
 async function fetchAdDetail(adId: string): Promise<AdDetails | null> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+  const apiUrl = apiBase();
   const response = await fetch(
     `${apiUrl}/api/v1/ads/${encodeURIComponent(adId)}`,
     { cache: 'no-store' },
@@ -54,7 +55,7 @@ async function fetchRelatedAds(
   adId: string,
   courseTitle: string,
 ): Promise<RelatedAd[]> {
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+  const apiUrl = apiBase();
   const response = await fetch(
     `${apiUrl}/api/v1/ads?courseTitle=${encodeURIComponent(courseTitle)}`,
     { cache: 'no-store' },

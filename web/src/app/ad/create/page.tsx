@@ -1,3 +1,4 @@
+import { apiBase } from '../../../lib/api-url';
 'use client';
 
 import Link from 'next/link';
@@ -85,7 +86,7 @@ export default function CreateAdPage() {
     setError(null);
     try {
       const validated = adSchema.parse(data);
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = apiBase();
       const response = await fetch(`${apiUrl}/api/v1/ads`, {
         method: 'POST',
         credentials: 'include',

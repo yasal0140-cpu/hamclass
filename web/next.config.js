@@ -1,6 +1,6 @@
 /** @type {import('next').NextConfig} */
 const apiOrigin = new URL(
-  process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001',
+  process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3001',
 ).origin;
 
 const nextConfig = {
@@ -43,7 +43,7 @@ const nextConfig = {
     return [
       {
         source: '/api/:path*',
-        destination: `${process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001'}/api/:path*`,
+        destination: `${process.env.NEXT_PUBLIC_API_URL || 'http://127.0.0.1:3001'}/api/:path*`,
       },
     ];
   },

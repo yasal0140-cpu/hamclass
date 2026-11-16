@@ -1,3 +1,4 @@
+import { apiBase } from '../../lib/api-url';
 'use client';
 
 import Link from 'next/link';
@@ -42,7 +43,7 @@ export default function LoginPage() {
         new URLSearchParams(window.location.search).get('returnTo'),
         window.location.origin,
       );
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = apiBase();
       const response = await fetch(`${apiUrl}/api/v1/users/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

@@ -1,3 +1,4 @@
+import { apiBase } from '../../../lib/api-url';
 'use client';
 
 import Link from 'next/link';
@@ -44,7 +45,7 @@ export default function ProfileSettingsPage() {
   const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const apiUrl = apiBase();
     const controller = new AbortController();
     fetch(`${apiUrl}/api/v1/profile/me`, {
       credentials: 'include',
@@ -103,7 +104,7 @@ export default function ProfileSettingsPage() {
       ) {
         throw new Error(fa.publicTextBlocked);
       }
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = apiBase();
       const response = await fetch(`${apiUrl}/api/v1/profile/me`, {
         method: 'PUT',
         credentials: 'include',
@@ -145,7 +146,7 @@ export default function ProfileSettingsPage() {
     setUploadingAvatar(true);
     setError(null);
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = apiBase();
       const formData = new FormData();
       formData.append('avatar', file);
       const response = await fetch(`${apiUrl}/api/v1/avatar/upload`, {
@@ -169,7 +170,7 @@ export default function ProfileSettingsPage() {
     setUploadingAvatar(true);
     setError(null);
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = apiBase();
       const response = await fetch(`${apiUrl}/api/v1/avatar/me`, {
         method: 'DELETE',
         credentials: 'include',
@@ -188,7 +189,7 @@ export default function ProfileSettingsPage() {
     setSigningOut(true);
     setError(null);
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = apiBase();
       const response = await fetch(
         `${apiUrl}/api/v1/users/${allDevices ? 'logout-all' : 'logout'}`,
         { method: 'POST', credentials: 'include' },

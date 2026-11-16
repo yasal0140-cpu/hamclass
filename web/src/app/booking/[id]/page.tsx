@@ -1,3 +1,4 @@
+import { apiBase } from '../../../lib/api-url';
 'use client';
 
 import Link from 'next/link';
@@ -45,7 +46,7 @@ export default function BookingDetailsPage({
   const [submittingReview, setSubmittingReview] = useState(false);
 
   useEffect(() => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const apiUrl = apiBase();
     const controller = new AbortController();
     fetch(`${apiUrl}/api/v1/bookings/${encodeURIComponent(params.id)}`, {
       credentials: 'include',
@@ -72,7 +73,7 @@ export default function BookingDetailsPage({
   }, [params.id]);
 
   const loadEligibility = useCallback(() => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const apiUrl = apiBase();
     fetch(
       `${apiUrl}/api/v1/reviews/eligibility/${encodeURIComponent(params.id)}`,
       { credentials: 'include' },
@@ -100,7 +101,7 @@ export default function BookingDetailsPage({
     setReviewMessage(null);
     setReviewError(null);
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = apiBase();
       const isEdit = Boolean(eligibility.reviewId);
       const response = await fetch(
         isEdit

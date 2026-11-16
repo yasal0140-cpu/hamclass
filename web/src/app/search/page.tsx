@@ -1,3 +1,4 @@
+import { apiBase } from '../../lib/api-url';
 'use client';
 
 import { useState, useEffect, useCallback } from 'react';
@@ -18,6 +19,7 @@ import { Select } from '@/components/ui/Select';
 import { Skeleton } from '@/components/ui/Skeleton';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Pagination } from '@/components/ui/Pagination';
+import UniversityPicker from '@/components/UniversityPicker';
 import fa from '@/locales/fa';
 
 type SearchParams = {
@@ -122,7 +124,7 @@ export default function SearchPage() {
     },
   });
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+  const apiUrl = apiBase();
 
   const buildQueryString = useCallback(
     (params: SearchParams): string => {
@@ -267,12 +269,16 @@ export default function SearchPage() {
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-              <Input
-                label={fa.university}
+              <UniversityPicker
                 id="search-university"
-                {...register('university')}
-                helper={fa.universitySearch}
-                placeholder={fa.universityPlaceholder ?? 'نام دانشگاه...'}
+                label={fa.university}
+                value={watch('university')}
+                onChange={(universityId) =>
+                  setValue('university', universityId, {
+                    shouldValidate: false,
+                  })
+                }
+                allOption={fa.allUniversities ?? 'همه دانشگاه‌ها'}
               />
               <Input
                 label={fa.course}

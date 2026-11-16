@@ -1,3 +1,4 @@
+import { apiBase } from '../../../lib/api-url';
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -34,7 +35,7 @@ type SellerOrder = {
   resource: { id: string; title: string; course: string };
 };
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+const apiUrl = apiBase();
 
 export default function MyResourcesPage() {
   const [listings, setListings] = useState<Listing[]>([]);

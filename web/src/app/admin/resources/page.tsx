@@ -1,3 +1,4 @@
+import { apiBase } from '../../../lib/api-url';
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
@@ -23,7 +24,7 @@ type ModerationListing = {
   updatedAt: string;
 };
 
-const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+const apiUrl = apiBase();
 
 const FILTERS: { value: string; label: string }[] = [
   { value: 'published,hidden,rejected,draft,sold_out', label: 'همه' },

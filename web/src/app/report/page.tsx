@@ -1,3 +1,4 @@
+import { apiBase } from '../../lib/api-url';
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -44,7 +45,7 @@ export default function ReportPage() {
     setSuccessMessage(null);
     setErrorMessage(null);
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = apiBase();
       const response = await fetch(`${apiUrl}/api/v1/reports`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

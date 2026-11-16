@@ -92,9 +92,18 @@ export default class AdService {
     } = params;
 
     const universitySearch = university?.trim();
-    const normalizedUniversity = universitySearch
-      ? normalizeUniversityName(universitySearch)
-      : undefined;
+    // A UUID means the client submitted a university selected by id
+    // (select-only picker); free text still goes through name/alias matching.
+    const isUuid =
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    const universityIdFilter =
+      universitySearch && isUuid.test(universitySearch)
+        ? universitySearch
+        : undefined;
+    const normalizedUniversity =
+      universitySearch && !universityIdFilter
+        ? normalizeUniversityName(universitySearch)
+        : undefined;
     const courseSearch = courseTitle?.trim();
     const normalizedCourseSearch = courseSearch
       ? normalizeUniversityName(courseSearch)
@@ -142,7 +151,14 @@ export default class AdService {
             ],
           }
         : {}),
-      ...(universitySearch && normalizedUniversity
+      ...(universityIdFilter
+        ? {
+            universityRel: {
+              is: { id: universityIdFilter, isActive: true },
+            },
+          }
+        : {}),
+      ...(universitySearch && !universityIdFilter && normalizedUniversity
         ? {
             universityRel: {
               is: {

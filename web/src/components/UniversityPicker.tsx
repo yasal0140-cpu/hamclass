@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import fa from '../locales/fa';
+import { apiBase } from '../lib/api-url';
 
 type UniversityOption = {
   id: string;
@@ -17,6 +18,11 @@ type UniversityPickerProps = {
   onChange: (universityId: string) => void;
   required?: boolean;
   selectedName?: string;
+  /**
+   * Optional first option (e.g. "همه دانشگاه‌ها" on tutor search). Its value
+   * is the empty string, i.e. "no university filter".
+   */
+  allOption?: string;
 };
 
 export default function UniversityPicker({
@@ -26,10 +32,12 @@ export default function UniversityPicker({
   onChange,
   required = false,
   selectedName,
+  allOption,
 }: UniversityPickerProps) {
   const [universities, setUniversities] = useState<UniversityOption[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -38,8 +46,7 @@ export default function UniversityPicker({
       setLoading(true);
       setError(null);
       try {
-        const apiUrl =
-          process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+        const apiUrl = apiBase();
         const response = await fetch(`${apiUrl}/api/v1/universities`, {
           signal: controller.signal,
         });
@@ -65,7 +72,7 @@ export default function UniversityPicker({
     fetchUniversities();
 
     return () => controller.abort();
-  }, []);
+  }, [reloadTick]);
 
   const selectedIsListed = universities.some(
     (university) => university.id === value,
@@ -82,9 +89,15 @@ export default function UniversityPicker({
         required={required}
         onChange={(event) => onChange(event.target.value)}
         aria-describedby={`${id}-help ${id}-error`}
+        autoComplete="off"
         className="w-full rounded-lg border border-border bg-background p-2"
       >
-        <option value="">{loading ? fa.loading : fa.selectUniversity}</option>
+        {allOption && (
+          <option value="">{loading ? fa.loading : allOption}</option>
+        )}
+        {!allOption && (
+          <option value="">{loading ? fa.loading : fa.selectUniversity}</option>
+        )}
         {value && !selectedIsListed && (
           <option value={value}>{selectedName || fa.selectedUniversity}</option>
         )}
@@ -101,6 +114,15 @@ export default function UniversityPicker({
       <p id={`${id}-error`} role="status" className="text-sm text-red-600">
         {error ||
           (!loading && universities.length === 0 ? fa.noUniversity : '')}
+        {error && (
+          <button
+            type="button"
+            className="ms-2 underline"
+            onClick={() => setReloadTick((tick) => tick + 1)}
+          >
+            {fa.tryAgain}
+          </button>
+        )}
       </p>
     </div>
   );

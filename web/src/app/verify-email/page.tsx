@@ -1,3 +1,4 @@
+import { apiBase } from '../../lib/api-url';
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -28,8 +29,7 @@ export default function VerifyEmailPage() {
     const verify = async () => {
       setStatus('verifying');
       try {
-        const apiUrl =
-          process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+        const apiUrl = apiBase();
         const response = await fetch(
           `${apiUrl}/api/v1/email-verification/verify?token=${token}`,
           { method: 'POST' },

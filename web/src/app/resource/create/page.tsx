@@ -1,3 +1,4 @@
+import { apiBase } from '../../../lib/api-url';
 'use client';
 
 import { useState } from 'react';
@@ -27,7 +28,7 @@ export default function CreateResourcePage() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+  const apiUrl = apiBase();
 
   const createListing = async () => {
     if (!rightsAttested) {

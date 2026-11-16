@@ -1,3 +1,4 @@
+import { apiBase } from '../../../lib/api-url';
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -31,7 +32,7 @@ export default function AdminUniversitiesPage() {
   const [rejecting, setRejecting] = useState(false);
 
   useEffect(() => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const apiUrl = apiBase();
     const controller = new AbortController();
     fetch(`${apiUrl}/api/v1/universities`, {
       credentials: 'include',
@@ -80,7 +81,7 @@ export default function AdminUniversitiesPage() {
     setMerging(true);
     setError(null);
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = apiBase();
       const response = await fetch(
         `${apiUrl}/api/v1/universities/${encodeURIComponent(mergeSource)}/merge`,
         {
@@ -121,7 +122,7 @@ export default function AdminUniversitiesPage() {
     setRejecting(true);
     setError(null);
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+      const apiUrl = apiBase();
       const response = await fetch(
         `${apiUrl}/api/v1/universities/suggestions/${encodeURIComponent(rejectOpen.id)}/reject`,
         {

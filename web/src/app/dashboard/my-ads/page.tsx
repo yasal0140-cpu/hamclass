@@ -1,3 +1,4 @@
+import { apiBase } from '../../../lib/api-url';
 'use client';
 
 import { useEffect, useState } from 'react';
@@ -35,7 +36,7 @@ export default function MyAdsPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
+    const apiUrl = apiBase();
     const controller = new AbortController();
     fetch(`${apiUrl}/api/v1/ads/my`, {
       credentials: 'include',
