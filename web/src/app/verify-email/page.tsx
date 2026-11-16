@@ -1,5 +1,5 @@
-import { apiBase } from '../../lib/api-url';
 'use client';
+import { apiBase } from '../../lib/api-url';
 
 import { useEffect, useState } from 'react';
 import { useRouter, useSearchParams } from 'next/navigation';

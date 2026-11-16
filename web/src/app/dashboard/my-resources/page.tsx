@@ -1,5 +1,5 @@
-import { apiBase } from '../../../lib/api-url';
 'use client';
+import { apiBase } from '../../../lib/api-url';
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';

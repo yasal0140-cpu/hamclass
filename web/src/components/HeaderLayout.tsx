@@ -1,6 +1,5 @@
-import { apiBase } from '../lib/api-url';
 'use client';
-
+import { apiBase } from '../lib/api-url';
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
