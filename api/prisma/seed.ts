@@ -110,6 +110,28 @@ async function main() {
       city: 'تهران',
       aliases: ['دانشگاه شهید بهشتی', 'Shahid Beheshti University'],
     },
+    {
+      slug: 'tarbiat-modares-university',
+      name: 'دانشگاه تربیت مدرس',
+      city: 'تهران',
+      aliases: ['دانشگاه تربیت مدرس', 'Tarbiat Modares University'],
+    },
+    {
+      slug: 'k-n-toosi-university-of-technology',
+      name: 'دانشگاه صنعتی خواجه نصیرالدین طوسی',
+      city: 'تهران',
+      aliases: [
+        'دانشگاه صنعتی خواجه نصیرالدین طوسی',
+        'K. N. Toosi University of Technology',
+        'دانشگاه خواجه نصیر',
+      ],
+    },
+    {
+      slug: 'alzahra-university',
+      name: 'دانشگاه الزهرا',
+      city: 'تهران',
+      aliases: ['دانشگاه الزهرا', 'Alzahra University'],
+    },
   ];
 
   const seededUniversities: { id: string; name: string }[] = [];
@@ -373,6 +395,54 @@ async function main() {
   await grantRole(learnerUser.id, 'user');
   await grantRole(unverifiedUser.id, 'user');
   await grantRole(suspendedUser.id, 'user');
+
+  // Moderator demo account (moderation queue, ad hide/reject/restore)
+  const moderatorUser = await prisma.user.upsert({
+    where: { username: 'moderator' },
+    update: {
+      adultConfirmedAt,
+      status: 'active',
+      emailVerified: true,
+      university: 'دانشگاه تهران',
+    },
+    create: {
+      id: '00000000-0000-4000-8000-000000000006',
+      name: 'Moderator User',
+      email: 'moderator@ut.ac.ir',
+      username: 'moderator',
+      university: 'دانشگاه تهران',
+      universityId: university.id,
+      role: 'user',
+      passwordHash: await hashPassword('moderator123'),
+      emailVerified: true,
+      adultConfirmedAt,
+    },
+  });
+  await grantRole(moderatorUser.id, 'moderator');
+
+  // Finance-admin demo account (payouts, commission settings)
+  const financeUser = await prisma.user.upsert({
+    where: { username: 'finance_admin' },
+    update: {
+      adultConfirmedAt,
+      status: 'active',
+      emailVerified: true,
+      university: 'دانشگاه تهران',
+    },
+    create: {
+      id: '00000000-0000-4000-8000-000000000007',
+      name: 'Finance Admin',
+      email: 'finance@ut.ac.ir',
+      username: 'finance_admin',
+      university: 'دانشگاه تهران',
+      universityId: university.id,
+      role: 'user',
+      passwordHash: await hashPassword('finance123'),
+      emailVerified: true,
+      adultConfirmedAt,
+    },
+  });
+  await grantRole(financeUser.id, 'finance-admin');
 
   // Seed 10 tutoring ads owned by the tutor user
   const ads = [
@@ -727,6 +797,9 @@ async function main() {
   console.log(`- Learner: ${learnerUser.username} (user)`);
   console.log(`- Unverified: ${unverifiedUser.username} (email not verified)`);
   console.log(`- Suspended: ${suspendedUser.username} (account suspended)`);
+  console.log(`- Moderator: ${moderatorUser.username} (moderator)`);
+  console.log(`- Finance: ${financeUser.username} (finance-admin)`);
+  console.log(`- Universities: ${seededUniversities.length}`);
   console.log(`- University: ${university.name} (${university.id})`);
   console.log(`- Courses: ${[calculus.title, physics.title, english.title, programming.title, stats.title, chemistry.title, linearAlgebra.title].join(', ')}`);
   console.log(`- Ads: ${ads.length} (${ads.filter(a => a.status === 'published').length} published, ${ads.filter(a => a.status === 'paused').length} paused, ${ads.filter(a => a.status === 'hidden').length} hidden)`);
