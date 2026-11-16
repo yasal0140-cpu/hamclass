@@ -56,15 +56,16 @@ export function buildPreviewMeta(
 
 @Injectable()
 export class ResourceFileService {
-  private readonly scanner: MalwareScanner;
+  private readonly scanner: MalwareScanner | null;
 
   constructor(
     private readonly prisma: PrismaService,
     @Inject(RESOURCE_FILE_STORAGE)
     private readonly storage: ResourceFileStorage,
-    scanner?: MalwareScanner,
   ) {
-    this.scanner = scanner ?? createMalwareScanner()!;
+    // Built from env here instead of injecting it: there is no scanner
+    // provider, and DI would try (and fail) to resolve the interface token.
+    this.scanner = createMalwareScanner();
   }
 
   /**
@@ -138,6 +139,11 @@ export class ResourceFileService {
 
   /** Runs the configured malware scanner and records the verdict. */
   async scanAndSettle(fileId: string, input: { buffer: Buffer; fileName: string; mimeType: string }) {
+    // Fail closed: when scanning is disabled the file stays quarantined and is
+    // therefore never deliverable, unless tests explicitly mark it clean.
+    if (!this.scanner) {
+      return this.prisma.resourceFile.findUnique({ where: { id: fileId } });
+    }
     const verdict = await this.scanner.scan(input);
     const updated = await this.prisma.resourceFile.update({
       where: { id: fileId },
