@@ -7,6 +7,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import UserService from '../user/user.service';
 import { isStrongPassword, normalizeEmail } from '../user/identity';
 import { FixedWindowLimiter } from './fixed-window-limiter';
+import { appendDevOutbox } from '../email-verification/email-verification.service';
 
 const RESET_MESSAGE =
   'If an active account matches that email, password reset instructions will be sent.';
@@ -66,6 +67,12 @@ export class PasswordResetService {
 
     const resetUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/reset-password?token=${token}`;
     console.log(`Password reset instructions for ${user.email}: ${resetUrl}`);
+    appendDevOutbox({
+      kind: 'password-reset',
+      to: user.email,
+      url: resetUrl,
+      token,
+    });
     return { message: RESET_MESSAGE };
   }
 
