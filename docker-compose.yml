@@ -1,48 +1,48 @@
+# Hamclass local data services.
+#
+# Only PostgreSQL runs in Docker. The API and web app run on the host with
+# `pnpm dev:api` / `pnpm dev:web`.
+#
+# The host port is 5434 because this machine already uses 5432 and 5433 for
+# local PostgreSQL installations. Override the image with POSTGRES_IMAGE when
+# Docker Hub is unavailable, for example:
+#   $env:POSTGRES_IMAGE = "registry.example.com/postgres:17-alpine"
+#   pnpm db:up
+name: hamclass
+
 services:
-  postgres:
-    image: postgres:16.4-alpine
+  db:
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
+    container_name: hamclass-db
     environment:
-      POSTGRES_DB: tutoring_platform
-      POSTGRES_USER: course
-      POSTGRES_PASSWORD: course-local-only
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: tutoring123
+      POSTGRES_DB: tutoring
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+      TZ: UTC
     ports:
-      - "5432:5432"
+      - "5434:5432"
     volumes:
       - postgres-data:/var/lib/postgresql/data
+      - ./docker/db-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U course -d tutoring_platform"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d tutoring"]
       interval: 5s
-      timeout: 3s
-      retries: 10
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
 
-  redis:
-    image: redis:7.4.2-alpine
-    ports:
-      - "6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  minio:
-    image: minio/minio:RELEASE.2024-12-18T13-15-44Z
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: course-local
-      MINIO_ROOT_PASSWORD: course-project-only
-    ports:
-      - "9000:9000"
-      - "9001:9001"
-    volumes:
-      - minio-data:/data
-
+  # Optional SMTP catcher. Start explicitly with:
+  #   docker compose --profile extras up -d mailpit
   mailpit:
-    image: axllent/mailpit:v1.21.8
+    image: ${MAILPIT_IMAGE:-axllent/mailpit:v1.21.8}
+    container_name: hamclass-mailpit
+    profiles: ["extras"]
     ports:
-      - "1025:1025"
-      - "8025:8025"
+      - "1025:1025" # SMTP
+      - "8025:8025" # web UI
+    restart: unless-stopped
 
 volumes:
   postgres-data:
-  minio-data:
