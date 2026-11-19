@@ -104,6 +104,17 @@ async function main() {
   r = await call('/api/v1/docs');
   record('Swagger UI (/api/v1/docs)', r.status === 200, `status=${r.status}`);
 
+  // Short alias used by README/DEMO. Follow the redirect manually because the
+  // helper uses redirect: 'manual'.
+  {
+    const alias = await fetch(`${BASE}/docs`, { redirect: 'manual' });
+    record(
+      'Swagger UI short alias (/docs)',
+      alias.status >= 200 && alias.status < 400,
+      `status=${alias.status}`,
+    );
+  }
+
   r = await call('/api/v1/openapi.json');
   record(
     'OpenAPI JSON (/api/v1/openapi.json)',
@@ -134,6 +145,13 @@ async function main() {
     'public universities list (11 required present)',
     r.status === 200 && missing.length === 0,
     missing.length ? `missing: ${missing.join(', ')}` : `${unis.length} universities`,
+  );
+
+  r = await call('/api/universities?search=');
+  record(
+    'short university alias (/api/universities?search=)',
+    r.status === 200 && Array.isArray(r.body) && r.body.length >= 11,
+    `status=${r.status} count=${Array.isArray(r.body) ? r.body.length : 'n/a'}`,
   );
 
   // --- registration -> verify -> login -> protected -> logout ---------------

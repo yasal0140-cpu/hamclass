@@ -37,6 +37,21 @@ async function bootstrap() {
     jsonDocumentUrl: 'openapi.json',
   });
 
+  // Course-demo convenience aliases. The canonical contract stays under
+  // /api/v1 (and Swagger under /api/v1/docs); these aliases keep the short
+  // URLs in README/DEMO working: /docs -> /api/v1/docs and
+  // /api/<route> -> /api/v1/<route>.
+  const expressApp = app.getHttpAdapter().getInstance();
+  expressApp.get('/docs', (_request: unknown, response: { redirect(url: string): void }) => {
+    response.redirect('/api/v1/docs');
+  });
+  expressApp.use((request: { url: string }, _response: unknown, next: () => void) => {
+    if (request.url.startsWith('/api/') && !request.url.startsWith('/api/v1/')) {
+      request.url = `/api/v1${request.url.slice('/api'.length)}`;
+    }
+    next();
+  });
+
   const port = process.env.PORT || 3001;
 
   await app.listen(port);
