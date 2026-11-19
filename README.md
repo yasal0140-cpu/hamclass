@@ -1,112 +1,279 @@
-# University Tutoring Course Project
+# University Tutoring Course Project ("Hamclass")
 
-This repository contains a small educational tutoring-platform demo.
+This repository contains a small educational tutoring-platform demo:
+
+- `api/` - NestJS + Prisma REST API
+- `web/` - Next.js web app
+- `packages/shared/` - shared TypeScript contracts and utilities
+- `docker-compose.yml` - **PostgreSQL only** (plus an optional Mailpit profile)
+
+The API and web app run on the host with `pnpm dev:api` and `pnpm dev:web`.
+They are deliberately **not** containerized.
 
 ## Assumptions
 
-- The source checklist is `documentation/cheaklist.md` because no root `CHECKLIST.md` exists; this task maps PHASE 0/1 to checklist sections 0/1. Pilot research, business baselines, approvals, and operational evidence are outside this course-project scope.
-- Phase 2 means sections 2 and 2.1, Architecture and Environments and CI/deployment/operations, of `documentation/cheaklist.md`; section 3 onward remains outside this implementation.
-- Phase 3 UX artifacts are course drafts; Persian is the default UI language, English strings are an optional locale, and Jalali date selection maps to UTC instants using Asia/Tehran.
-- This is a local university course project, not a production service; payments are mock-only and no real money, provider credentials, KYC, legal review, or staging deployment are in scope.
-- Section 4 uses RESTRICT for financial/audit/history links, SET NULL for optional actor links, CASCADE only for user-role links and university aliases, and soft-deletes users/listings rather than deleting history.
-- State-machine endpoints map booking actors from participant IDs; learners start/refund payments, tutors release them, and moderator/finance/system-only transitions without endpoints remain specified and unit-tested only.
-- Users self-confirm that they are at least 18 when registering; the confirmation is stored with the account.
-- The project policy page is informational coursework, not legal advice or legally approved policy.
-- Accounts created before age confirmation was added can sign in only to record the confirmation at `POST /api/users/confirm-age`; all other authenticated API routes remain unavailable until then.
-- Verification links expire after 24 hours; resend requests are limited to 3 per normalized email and 10 per IP per 15 minutes, and login is limited to 5 attempts per identity and 20 per IP per 15 minutes. These course-project limits use process memory; development verification links are logged to the API console.
-- Login cookies use `SameSite=Lax`, `HttpOnly`, and `Secure` in production, expire after 7 days absolute or 30 minutes idle, and state-changing cookie requests require the configured same-origin `Origin`.
-- Password-reset links expire after 1 hour; development reset links and password-change notices are logged to the API console, with no external mail provider configured.
-- Authorization uses `Role`/`UserRole` records and fixed role permissions; roles are seeded/backfilled by migration, and suspended accounts retain all data and evidence.
-- Account deletion anonymizes current login/profile fields and hides listings/reviews, while retaining historical transaction snapshots and financial/dispute evidence.
-- Newly created demo resource listings start with stock 1 because the current create form has no stock field.
-- Coursework acceptance uses local tests, builds, and code review; the CI workflow is defined but not remotely run, and staging proof, external owner sign-offs, and production runbooks are outside scope.
-- No pilot or external recruitment is planned; any local demo using seeded accounts is a software walkthrough, not research or demand validation.
-- No real tutor/learner interviews are conducted for this coursework; seeded accounts and automated tests are not research evidence.
-- Local Docker services are optional coursework conveniences. Redis queues, locks, rate limits, and cache are optional infrastructure with no correctness dependency; S3-compatible private storage is disabled unless enabled, and marketplace upload/download flows are not exposed. The CI workflow and deployment/backup examples are coursework artifacts only; no cloud deployment, backup drill, or external alerting is claimed.
+- This is a local university course project, not a production service. Payments
+  are mock-only; there are no real payment, email, SMS, storage, or analytics
+  providers, and no production-readiness, legal, or compliance claim is made.
+- PostgreSQL is the only required Docker service. Redis and S3/MinIO are not
+  needed: both are disabled by default (`REDIS_ENABLED=false`,
+  `S3_ENABLED=false`) and the API falls back gracefully. No Redis or MinIO
+  containers are defined.
+- The Docker database publishes host port **5434** because this machine already
+  uses 5432 and 5433 for local PostgreSQL installations.
+- Database credentials (`postgres` / `tutoring123` / database `tutoring`) are
+  development-only. The database is disposable and can be rebuilt at any time.
+- The default image is `postgres:17-alpine`. `POSTGRES_IMAGE` overrides it so a
+  local cache or a Docker Hub mirror can be used.
+- Mailpit is optional and lives behind the Compose profile `extras`. The
+  application currently logs verification/reset links to the API console and
+  does not send SMTP, so Mailpit is not required for the demo.
+- Seeded passwords are demo-only. The `unverified_user` and `suspended_user`
+  accounts intentionally cannot sign in: email verification and active status
+  are required by the existing login contract (covered by unit tests).
+- The repo's source checklist is `documentation/cheaklist.md`.
+- "Verified" in this README means observed on 2026-11-19 against the real
+  `postgres:17-alpine` container. Anything not run is marked as such.
 
-## Local setup
+## Prerequisites
 
-Requires Node.js, pnpm, and Docker Compose for the local data services.
+- Node.js 18+ and pnpm (Corepack is fine)
+- Docker Desktop with Compose v2 (`docker compose`)
+- PowerShell (commands below are PowerShell)
 
-```powershell
-pnpm install --frozen-lockfile
-Copy-Item api\.env.example api\.env
-Copy-Item web\.env.example web\.env.local
-pnpm db:up
-pnpm db:migrate
-pnpm db:seed
-```
+## Quick start (from scratch, PowerShell)
 
-Redis is disabled by default so the API can start without the optional Redis
-service. Set `REDIS_ENABLED=true` in `api\.env` when Redis is running to enable
-the queue, lock, rate-limit, and cache helpers. S3-compatible storage is also
-disabled by default; set `S3_ENABLED=true` when MinIO is running.
-
-Run the API and web app in separate terminals with `pnpm dev:api` and
-`pnpm dev:web`. The web app is at `http://localhost:3000`; the API is at
-`http://localhost:3001`. Interactive API documentation is at
-`http://localhost:3001/api/v1/docs`, with the OpenAPI JSON at
-`http://localhost:3001/api/v1/openapi.json`. Mailpit's inbox is at `http://localhost:8025`; MinIO's local console is at
-`http://localhost:9001`. These containers are available for coursework
-experiments; the current app logs email verification links and does not yet
-upload files to MinIO.
-
-The local database seed is repeatable and creates the sample university, course,
-admin, tutor, and learner. Checkout always uses the fake payment provider.
-Real credentials are never committed. The checked-in environment files contain
-safe local defaults or placeholders; staging/production secrets must come from
-the environment's secret store and are not provisioned by this project.
-
-Available checks and operations:
-
-- `pnpm test` — API unit tests
-- `pnpm typecheck` — TypeScript checks for shared, API, and web workspaces
-- `pnpm lint` — ESLint checks for TypeScript source
-- `pnpm format` — format TypeScript source with Prettier
-- `pnpm format:check` — check TypeScript source formatting without changing files
-- `pnpm build` — builds shared, API, and web workspaces
-- `pnpm db:validate`, `pnpm migrate`, `pnpm seed` — Prisma validation and local database setup (`db:migrate`/`db:seed` are aliases)
-- `pnpm start`, `pnpm start:web` — start the built API and web applications (`start:api` is an API alias)
-
-The pull-request workflow is defined in `.github/workflows/ci.yml`; it has not
-been run by GitHub as part of this coursework task.
-
-## Live smoke test
-
-These optional local checks require Docker Desktop with Compose. The API tests
-prove that Redis and S3 can be disabled; these commands check the actual local
-services. In PowerShell, from the repository root:
+1. Start Docker Desktop and wait until `docker info` succeeds.
+2. Install dependencies and create the local environment files:
 
 ```powershell
 pnpm install --frozen-lockfile
 Copy-Item api\.env.example api\.env
 Copy-Item web\.env.example web\.env.local
-pnpm db:up
-pnpm migrate
-pnpm seed
 ```
 
-In the terminal used to start the API, enable both optional services:
+3. Start PostgreSQL and apply migrations + seed data:
 
 ```powershell
-$env:REDIS_ENABLED = "true"
-$env:S3_ENABLED = "true"
+pnpm db:up
+pnpm demo:setup
+```
+
+4. Run the API and the web app in two terminals:
+
+```powershell
+# Terminal 1
 pnpm dev:api
 ```
 
-In a second terminal, check the API and Redis, then MinIO:
-
 ```powershell
-curl.exe --fail --silent --show-error -i http://localhost:3001/health
-pnpm --filter api exec node -e "const Redis = require('ioredis'); const redis = new Redis('redis://localhost:6379'); redis.ping().then(console.log).finally(() => redis.quit())"
-$env:S3_ENDPOINT = "http://localhost:9000"
-$env:S3_ACCESS_KEY_ID = "course-local"
-$env:S3_SECRET_ACCESS_KEY = "course-project-only"
-pnpm --filter api exec node -e "const { S3Client, ListBucketsCommand } = require('@aws-sdk/client-s3'); const client = new S3Client({ endpoint: process.env.S3_ENDPOINT, region: 'us-east-1', forcePathStyle: true, credentials: { accessKeyId: process.env.S3_ACCESS_KEY_ID, secretAccessKey: process.env.S3_SECRET_ACCESS_KEY } }); client.send(new ListBucketsCommand({})).then(({ Buckets }) => console.log(Buckets)).finally(() => client.destroy())"
+# Terminal 2
+pnpm dev:web
 ```
 
-Local Docker services and database migrations/seeding have not been run or
-verified in the current environment.
+URLs:
 
-See [docs/deployment.md](docs/deployment.md) for the course-sized deployment,
-rollback, and database-backup examples.
+| What | URL |
+| --- | --- |
+| Web app | http://localhost:3000 |
+| API health | http://localhost:3001/health |
+| Swagger UI (short alias) | http://localhost:3001/docs |
+| Swagger UI (canonical) | http://localhost:3001/api/v1/docs |
+| OpenAPI JSON | http://localhost:3001/api/v1/openapi.json |
+| Public universities | http://localhost:3001/api/universities?search= |
+| PostgreSQL | `127.0.0.1:5434`, database `tutoring`, user `postgres`, password `tutoring123` |
+
+`pnpm db:up` waits for the container healthcheck (`pg_isready`) before
+returning. `pnpm demo:setup` runs `db:up`, `prisma migrate deploy`, and the
+idempotent seed.
+
+## Demo accounts
+
+All accounts are seeded by `pnpm demo:setup`.
+
+| Role | Username | Password | Notes |
+| --- | --- | --- | --- |
+| Super admin | `admin` | `admin123` | Admin console, moderation, settings |
+| Tutor | `tutor_math` | `tutor123` | Owns the 10 seeded ads |
+| Learner | `learner_physics` | `learner123` | Can request classes |
+| Moderator | `moderator` | `moderator123` | Moderation/report queues |
+| Finance admin | `finance_admin` | `finance123` | Payouts/reconciliation |
+| Unverified | `unverified_user` | `unverified123` | Login is rejected by design |
+| Suspended | `suspended_user` | `suspended123` | Login is rejected by design |
+
+There is no `support` role in the schema/migrations, so no support account is
+seeded.
+
+Seed contents (idempotent, safe to run repeatedly):
+
+- 15 active universities, including the required 11: University of Tehran,
+  Semnan, Sharif, Amirkabir, Iran University of Science and Technology, Shahid
+  Beheshti, Tarbiat Modares, K. N. Toosi, Allameh Tabataba'i, Kharazmi, Alzahra
+  (Persian names + English aliases)
+- 7 courses for University of Tehran
+- 7 demo accounts and fixed roles
+- 10 ads: 8 published, 1 paused, 1 hidden
+
+## Database commands
+
+| Command | What it does |
+| --- | --- |
+| `pnpm db:up` | `docker compose up -d db`, then waits for healthy |
+| `pnpm db:down` | Stops the container, **keeps** the named volume/data |
+| `pnpm db:reset` | `down -v`, fresh `up`, `migrate deploy`, seed (destroys data) |
+| `pnpm db:logs` | Follows PostgreSQL container logs |
+| `pnpm db:psql` | Opens `psql` inside the container |
+| `pnpm db:migrate` | `prisma migrate deploy` against `api/.env` |
+| `pnpm db:seed` | Runs the idempotent Prisma seed |
+| `pnpm db:validate` | `prisma validate` |
+| `pnpm db:check` | PASS/FAIL checks for extensions, migrations, seed data, triggers |
+| `pnpm demo:setup` | `db:up` + migrate + seed |
+| `pnpm smoke:api` | HTTP PASS/FAIL smoke test (API must be running) |
+
+`docker compose down` (without `-v`) followed by `pnpm db:up` proves data
+persistence. Use `pnpm db:reset` when you want a clean database.
+
+### Connect with psql
+
+```powershell
+pnpm db:psql
+```
+
+Inside `psql` (quoted identifiers matter because Prisma table names are
+CamelCase):
+
+```sql
+\dt
+SELECT count(*) FROM "University";
+SELECT status, count(*) FROM "Ad" GROUP BY status;
+\q
+```
+
+You can also run a one-off query:
+
+```powershell
+docker compose exec db psql -U postgres -d tutoring -c '\dt'
+```
+
+## Environment files
+
+Both the NestJS API and the Prisma CLI read **`api/.env`**:
+
+- NestJS: `api/src/config/config.module.ts` calls `dotenv.config()` while the
+  process runs with `api/` as its working directory (`pnpm --filter api ...`).
+- Prisma CLI: `schema.prisma` lives in `api/prisma`, so Prisma loads `api/.env`.
+
+The documented default is:
+
+```dotenv
+DATABASE_URL="postgresql://postgres:tutoring123@127.0.0.1:5434/tutoring"
+```
+
+There is intentionally no root `.env`. `api/.env` is git-ignored; only
+`api/.env.example` is committed.
+
+### Stale `DATABASE_URL` in Windows
+
+`dotenv` and Prisma do **not** override an environment variable that is already
+set in the shell or Windows environment. A stale value silently wins over
+`api/.env`. Check and clear it before running migrations or the API:
+
+```powershell
+$env:DATABASE_URL
+Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
+```
+
+Also check the machine/user environment if it keeps coming back:
+
+```powershell
+[Environment]::GetEnvironmentVariable('DATABASE_URL', 'User')
+[Environment]::GetEnvironmentVariable('DATABASE_URL', 'Machine')
+```
+
+Restart the terminal after clearing it. The API log should show the URL
+`127.0.0.1:5434`; Prisma prints the database it connects to.
+
+## Switching the PostgreSQL image / Docker Hub mirror
+
+The default image is `postgres:17-alpine`. Override it for this shell:
+
+```powershell
+$env:POSTGRES_IMAGE = "registry.example.com/library/postgres:17-alpine"
+pnpm db:up
+```
+
+Use the exact image name your mirror provides. To make it permanent for the
+current PowerShell profile, add the `$env:POSTGRES_IMAGE = ...` line to
+`$PROFILE`.
+
+If a pull fails, Docker prints the exact registry error once. This environment
+observed Docker Hub returning:
+
+```text
+403 Forbidden
+unexpected status from HEAD request to https://registry-1.docker.io/v2/library/postgres/manifests/17-alpine
+```
+
+The local image cache already contained `postgres:17-alpine`, so Compose used it
+without pulling. The scripts do not retry pulls in a loop.
+
+## Database layer notes
+
+- The baseline migration `202610301000_init` is a generated snapshot of
+  `schema.prisma`. It creates `Ad.courseTitle`, `Ad.normalizedCourseTitle`, and
+  the other current columns. The historical
+  `column "courseTitle" does not exist` failure came from an older baseline and
+  is not reproducible from the current migration history.
+- `20261102000100_trigram_indexes` enables `pg_trgm` before creating the GIN
+  indexes. `docker/db-init/01-extensions.sql` also enables `pg_trgm`,
+  `pgcrypto`, and `citext` when the volume is first initialized.
+- Hand-written SQL is kept: CHECK constraints, immutable-ID triggers, append-only
+  ledger triggers, balanced-ledger triggers, normalized email/username unique
+  indexes, idempotency uniqueness, and trigram indexes.
+- `prisma migrate diff --from-migrations ... --to-schema-datamodel ...` returns
+  an empty migration, so migrations and `schema.prisma` are in sync.
+
+## Checks
+
+```powershell
+pnpm db:validate
+pnpm db:check
+pnpm typecheck
+pnpm lint
+pnpm test
+pnpm smoke:api   # requires pnpm dev:api in another terminal
+```
+
+`pnpm smoke:api` checks `/docs`, the public university list (including the short
+`/api/universities?search=` alias), registration + email verification + login,
+every seeded demo account, and a broad GET sweep for 500s.
+
+## Troubleshooting
+
+| Problem | Fix |
+| --- | --- |
+| `Cannot connect to the Docker daemon` | Start Docker Desktop and wait for it to finish starting |
+| Port 5434 already in use | `Get-NetTCPConnection -LocalPort 5434`; stop the other process or change the port mapping **and** `DATABASE_URL` |
+| Migration connects to 5433 or the wrong database | A stale `DATABASE_URL` is exported. Run `Remove-Item Env:DATABASE_URL`, then restart the terminal |
+| `password authentication failed` | The volume was created with another password. `pnpm db:reset` recreates it from the Compose environment |
+| `database "tutoring" does not exist` | The volume was initialized with different `POSTGRES_*` values. `pnpm db:reset` |
+| Image pull fails | Use `POSTGRES_IMAGE` with a reachable mirror, or pre-pull/cache the image; do not loop the pull |
+| Container is unhealthy | `pnpm db:logs`; check that no local PostgreSQL is bound to 5434 |
+| Migration checksum/missing migration after editing SQL | The database is disposable: `pnpm db:reset` |
+| Seed reports duplicates | Seed uses upserts; if it still fails, reset with `pnpm db:reset` |
+| API cannot read the DB | Confirm `api/.env` exists, `$env:DATABASE_URL` is empty, and `pnpm db:check` passes |
+| `pnpm db:psql` cannot find the container | `pnpm db:up` first; the container is `hamclass-db` |
+| Mailpit not receiving mail | Not wired: the API logs links to its console. Mailpit is optional: `docker compose --profile extras up -d mailpit` |
+| Swagger at `/docs` redirects | Expected: `/docs` redirects to `/api/v1/docs` |
+
+## Scope notes
+
+Redis, S3/MinIO, and SMTP are optional and not exercised by this Docker setup.
+The API is started and tested with them disabled. Mailpit is defined but its
+image was not pulled/verified in this environment. No real provider keys or
+secrets are committed, nothing is pushed to a remote, and no production
+deployment is claimed.
+
+See [docs/deployment.md](docs/deployment.md) for course-sized deployment and
+database-backup examples, [docs/STABILIZATION.md](docs/STABILIZATION.md) for the
+fix history, and [DEMO.md](DEMO.md) for a walkthrough.
