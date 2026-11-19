@@ -114,13 +114,22 @@ try {
     accounts.every(([username]) => Boolean(byUsername.get(username)?.passwordHash)),
   );
 
+  // The seed owns ten ads with fixed IDs (...0100 through ...0109). The smoke
+  // test creates additional ads, so count the seeded IDs only; otherwise a
+  // successful smoke run would make this check report a false failure.
+  const seedAdIds = Array.from(
+    { length: 10 },
+    (_, index) => `00000000-0000-4000-8000-0000000001${String(index).padStart(2, '0')}`,
+  );
   const ads = await client.query(
-    'SELECT status, count(*)::int AS count FROM "Ad" GROUP BY status ORDER BY status',
+    'SELECT status, count(*)::int AS count FROM "Ad" WHERE id = ANY($1::uuid[]) GROUP BY status ORDER BY status',
+    [seedAdIds],
   );
   const adCounts = Object.fromEntries(ads.rows.map((row) => [row.status, row.count]));
+  const seededAdTotal = Object.values(adCounts).reduce((sum, count) => sum + count, 0);
   record(
-    '10 sample ads with expected statuses',
-    adCounts.published === 8 && adCounts.paused === 1 && adCounts.hidden === 1,
+    '10 seeded demo ads with expected statuses',
+    seededAdTotal === 10 && adCounts.published === 8 && adCounts.paused === 1 && adCounts.hidden === 1,
     JSON.stringify(adCounts),
   );
 
