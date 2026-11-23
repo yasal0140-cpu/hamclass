@@ -4,8 +4,10 @@ import {
   ConflictException,
   ForbiddenException,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import AdService from '../ad/ad.service';
 import NotificationService from '../notification/notification.service';
 import { hasPermission } from '../auth/permissions';
@@ -49,6 +51,7 @@ export default class BookingService {
     private prisma: PrismaService,
     private adService: AdService,
     private notificationService: NotificationService,
+    @Optional() private settings?: SettingsService,
   ) {}
 
   async createBooking(
@@ -86,8 +89,10 @@ export default class BookingService {
     // Calculate price (price per hour * hours)
     const hours = (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60);
     const priceTotal = ad.pricePerHour * Math.ceil(hours);
+    const commissionPercent =
+      (await this.settings?.getNumber('commission_rate', 12)) ?? 12;
     const { commissionRials: commission, tutorShareRials: tutorShare } =
-      calculateClassAmounts(priceTotal);
+      calculateClassAmounts(priceTotal, commissionPercent);
     return this.prisma.$transaction(
       async (transaction) => {
         const existingBooking = await transaction.booking.findFirst({
@@ -173,8 +178,10 @@ export default class BookingService {
 
     const hours = (endTime.getTime() - startTime.getTime()) / (1000 * 60 * 60);
     const priceTotal = ad.pricePerHour * Math.ceil(hours);
+    const commissionPercent =
+      (await this.settings?.getNumber('commission_rate', 12)) ?? 12;
     const { commissionRials: commission, tutorShareRials: tutorShare } =
-      calculateClassAmounts(priceTotal);
+      calculateClassAmounts(priceTotal, commissionPercent);
 
     return {
       pricePerHour: ad.pricePerHour,
@@ -320,6 +327,8 @@ export default class BookingService {
   }
 
   async acceptCounterPropose(bookingId: string, learnerId: string) {
+    const commissionPercent =
+      (await this.settings?.getNumber('commission_rate', 12)) ?? 12;
     return this.prisma.$transaction(
       async (transaction) => {
         await transaction.$queryRaw`
@@ -379,8 +388,9 @@ export default class BookingService {
             startTime: counterStart,
             endTime: counterEnd,
             priceTotal: counterPrice,
-            commission: Math.round(counterPrice * 0.12),
-            tutorShare: counterPrice - Math.round(counterPrice * 0.12),
+            commission: Math.round((counterPrice * commissionPercent) / 100),
+            tutorShare:
+              counterPrice - Math.round((counterPrice * commissionPercent) / 100),
             counterStartTime: null,
             counterEndTime: null,
             counterPrice: null,

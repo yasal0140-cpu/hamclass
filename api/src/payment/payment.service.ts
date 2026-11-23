@@ -3,10 +3,14 @@ import {
   BadRequestException,
   NotFoundException,
   ForbiddenException,
+  Optional,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
+import { AuditService } from '../audit/audit.service';
 import { LedgerPostingService } from '../ledger/ledger-posting.service';
 import { hasPermission } from '../auth/permissions';
 import { transitionPaymentAttempt } from './payment-attempt.machine';
@@ -42,6 +46,8 @@ export default class PaymentService {
     private prisma: PrismaService,
     private ledgerPosting: LedgerPostingService,
     private providerFactory: PaymentProviderFactory,
+    @Optional() private settings?: SettingsService,
+    @Optional() private audit?: AuditService,
   ) {}
 
   async createPayment(data: {
@@ -61,6 +67,11 @@ export default class PaymentService {
     mobile?: string;
     email?: string;
   }) {
+    if (await this.settings?.isCheckoutPaused()) {
+      throw new ServiceUnavailableException(
+        'New payments are temporarily paused by the platform',
+      );
+    }
     const provider = this.providerFactory.getProvider(data.provider);
 
     return this.prisma.$transaction(
@@ -503,8 +514,12 @@ export default class PaymentService {
     });
   }
 
-  async releasePayment(paymentId: string, actorId?: string) {
-    return this.withLockedPayment(paymentId, async (transaction) => {
+  async releasePayment(
+    paymentId: string,
+    actorId?: string,
+    roles: readonly string[] = [],
+  ) {
+    const result = await this.withLockedPayment(paymentId, async (transaction) => {
       const payment = await transaction.payment.findUnique({
         where: { id: paymentId },
         include: { booking: true },
@@ -529,10 +544,12 @@ export default class PaymentService {
           ? 'system'
           : actorId === payment.booking.tutorId
             ? 'tutor'
-            : 'system';
+            : hasPermission(roles, 'payouts:manage')
+              ? 'finance'
+              : 'system';
       if (actorId !== undefined && actor === 'system') {
         throw new BadRequestException(
-          'Only the tutor can release this payment',
+          'Only the tutor or finance can release this payment',
         );
       }
       if (payment.status === 'released') {
@@ -574,6 +591,15 @@ export default class PaymentService {
       });
       return transaction.payment.findUnique({ where: { id: paymentId } });
     });
+    if (actorId) {
+      await this.audit?.record({
+        actorId,
+        action: 'finance.release',
+        targetType: 'payment',
+        targetId: paymentId,
+      });
+    }
+    return result;
   }
 
   async autoReleaseHeldPayments(hours: number = 48) {
@@ -611,7 +637,7 @@ export default class PaymentService {
     actorId?: string,
     roles: readonly string[] = [],
   ) {
-    return this.withLockedPayment(paymentId, async (transaction) => {
+    const result = await this.withLockedPayment(paymentId, async (transaction) => {
       const payment = await transaction.payment.findUnique({
         where: { id: paymentId },
         include: { booking: true },
@@ -638,10 +664,12 @@ export default class PaymentService {
           ? 'system'
           : actorId === payment.booking.learnerId
             ? 'buyer'
-            : 'system';
+            : hasPermission(roles, 'payouts:manage')
+              ? 'finance'
+              : 'system';
       if (actorId !== undefined && actor === 'system') {
         throw new BadRequestException(
-          'Only the learner can refund this payment',
+          'Only the learner or finance can refund this payment',
         );
       }
       if (payment.status === 'refunded') {
@@ -721,6 +749,16 @@ export default class PaymentService {
       }
       return transaction.payment.findUnique({ where: { id: paymentId } });
     });
+    if (actorId) {
+      await this.audit?.record({
+        actorId,
+        action: 'finance.refund',
+        targetType: 'payment',
+        targetId: paymentId,
+        details: JSON.stringify({ refundAmount }),
+      });
+    }
+    return result;
   }
 
   async simulatePayment(

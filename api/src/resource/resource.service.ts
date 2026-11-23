@@ -4,8 +4,10 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import { ResourceFileService } from './resource-file.service';
 import { transitionResourceOrder } from './resource-order.machine';
 import {
@@ -56,19 +58,25 @@ export default class ResourceService {
   constructor(
     private prisma: PrismaService,
     private fileService: ResourceFileService,
+    @Optional() private settings?: SettingsService,
   ) {}
 
-  /** Resource commission percent from the existing platform setting. */
+  /** Resource commission percent from the versioned platform setting. */
   private async resourceCommissionPercent(): Promise<number> {
+    if (this.settings) {
+      const parsed = await this.settings.getNumber(
+        'commission_rate',
+        DEFAULT_COMMISSION_PERCENT,
+      );
+      if (Number.isFinite(parsed) && parsed >= 0 && parsed <= 100) {
+        return Math.round(parsed);
+      }
+    }
     const setting = await this.prisma.settings.findUnique({
       where: { key: 'commission_rate' },
     });
     const parsed = setting ? Number(setting.value) : DEFAULT_COMMISSION_PERCENT;
-    if (
-      !Number.isFinite(parsed) ||
-      parsed < 0 ||
-      parsed > 100
-    ) {
+    if (!Number.isFinite(parsed) || parsed < 0 || parsed > 100) {
       return DEFAULT_COMMISSION_PERCENT;
     }
     return Math.round(parsed);

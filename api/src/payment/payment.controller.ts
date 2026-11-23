@@ -11,6 +11,7 @@ import {
 import PaymentService from './payment.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { VerifiedUserGuard } from '../auth/verified-user.guard';
+import { RecentAuthGuard } from '../auth/recent-auth.guard';
 
 @Controller('payments')
 export default class PaymentController {
@@ -94,11 +95,15 @@ export default class PaymentController {
   @Post(':id/release')
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async release(@Param('id') paymentId: string, @Request() req: any) {
-    return this.paymentService.releasePayment(paymentId, req.user.id);
+    return this.paymentService.releasePayment(
+      paymentId,
+      req.user.id,
+      req.user.roles ?? [],
+    );
   }
 
   @Post(':id/refund')
-  @UseGuards(AuthGuard, VerifiedUserGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard, RecentAuthGuard)
   async refund(
     @Param('id') paymentId: string,
     @Body() body: { refundAmount: number },

@@ -1,4 +1,8 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ForbiddenException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import PaymentService from './payment.service';
 
 describe('PaymentService fake payment flows', () => {
@@ -95,9 +99,11 @@ describe('PaymentService fake payment flows', () => {
     },
   );
   let service: PaymentService;
+  const settings = { isCheckoutPaused: jest.fn() };
 
   beforeEach(() => {
     jest.clearAllMocks();
+    settings.isCheckoutPaused.mockResolvedValue(false);
     callbacks.clear();
     paymentRequests.clear();
     transactionTail = Promise.resolve();
@@ -193,7 +199,22 @@ describe('PaymentService fake payment flows', () => {
       prisma as any,
       ledgerPosting as any,
       providerFactory as any,
+      settings as any,
     );
+  });
+
+  it('blocks new payments while checkout is paused and preserves browsing', async () => {
+    settings.isCheckoutPaused.mockResolvedValue(true);
+    await expect(
+      service.createPayment({
+        bookingId: 'booking-1',
+        type: 'class',
+        provider: 'fake',
+        actorId: 'learner-1',
+        idempotencyKey: 'checkout:paused',
+      }),
+    ).rejects.toThrow(ServiceUnavailableException);
+    expect(prisma.payment.create).not.toHaveBeenCalled();
   });
 
   it.each([

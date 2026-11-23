@@ -3,8 +3,10 @@ import {
   BadRequestException,
   NotFoundException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { SettingsService } from '../settings/settings.service';
 import { normalizeUniversityName } from '../university/university-normalization';
 import { containsProhibitedPublicText } from 'shared';
 import {
@@ -21,7 +23,27 @@ export default class AdService {
   constructor(
     private prisma: PrismaService,
     private notifications: NotificationService,
+    @Optional() private settings?: SettingsService,
   ) {}
+
+  private async pricingPolicy() {
+    const min =
+      (await this.settings?.getNumber('price_min', 1000)) ?? 1000;
+    const max =
+      (await this.settings?.getNumber('price_max', 10_000_000)) ??
+      10_000_000;
+    const commission =
+      (await this.settings?.getNumber('commission_rate', COMMISSION_PERCENT)) ??
+      COMMISSION_PERCENT;
+    return {
+      min,
+      max,
+      commission:
+        Number.isInteger(commission) && commission >= 0 && commission <= 100
+          ? commission
+          : COMMISSION_PERCENT,
+    };
+  }
 
   async findById(adId: string) {
     const ad = await this.prisma.ad.findUnique({
@@ -318,9 +340,10 @@ export default class AdService {
       );
     }
 
-    if (data.pricePerHour < 1000 || data.pricePerHour > 10000000) {
+    const pricing = await this.pricingPolicy();
+    if (data.pricePerHour < pricing.min || data.pricePerHour > pricing.max) {
       throw new BadRequestException(
-        'Hourly price must be between 100 and 1,000,000 toman',
+        `Hourly price must be between ${pricing.min} and ${pricing.max} IRR`,
       );
     }
 
@@ -338,7 +361,7 @@ export default class AdService {
         availabilityText: data.availabilityText || null,
         level: data.level || null,
         pricePerHour: data.pricePerHour,
-        commissionSnapshot: COMMISSION_PERCENT,
+        commissionSnapshot: pricing.commission,
         deliveryMode: data.deliveryMode,
         status: 'draft',
       },

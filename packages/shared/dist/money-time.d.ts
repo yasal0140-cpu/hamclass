@@ -1,5 +1,5 @@
 export declare function rialsToToman(rials: number): number;
-export declare function calculateClassAmounts(grossRials: number): {
+export declare function calculateClassAmounts(grossRials: number, commissionPercent?: number): {
     grossRials: number;
     commissionRials: number;
     tutorShareRials: number;

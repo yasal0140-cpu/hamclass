@@ -1,5 +1,5 @@
 const RIALS_PER_TOMAN = 10;
-const COMMISSION_PERCENT = BigInt(12);
+const DEFAULT_COMMISSION_PERCENT = 12;
 const PERCENT_BASE = BigInt(100);
 
 function assertSafeInteger(value: number, label: string): void {
@@ -13,7 +13,10 @@ export function rialsToToman(rials: number): number {
   return rials / RIALS_PER_TOMAN;
 }
 
-export function calculateClassAmounts(grossRials: number): {
+export function calculateClassAmounts(
+  grossRials: number,
+  commissionPercent: number = DEFAULT_COMMISSION_PERCENT,
+): {
   grossRials: number;
   commissionRials: number;
   tutorShareRials: number;
@@ -22,10 +25,17 @@ export function calculateClassAmounts(grossRials: number): {
   if (grossRials < 0) {
     throw new RangeError('Gross amount cannot be negative');
   }
+  if (
+    !Number.isInteger(commissionPercent) ||
+    commissionPercent < 0 ||
+    commissionPercent > 100
+  ) {
+    throw new RangeError('Commission percent must be an integer from 0 to 100');
+  }
 
+  const percent = BigInt(commissionPercent);
   const roundedCommission =
-    (BigInt(grossRials) * COMMISSION_PERCENT + PERCENT_BASE / BigInt(2)) /
-    PERCENT_BASE;
+    (BigInt(grossRials) * percent + PERCENT_BASE / BigInt(2)) / PERCENT_BASE;
   const commissionRials = Number(roundedCommission);
 
   return {

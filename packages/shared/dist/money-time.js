@@ -10,7 +10,7 @@ exports.jalaliDateToGregorian = jalaliDateToGregorian;
 exports.tehranDateTimeToUtc = tehranDateTimeToUtc;
 exports.containsProhibitedPublicText = containsProhibitedPublicText;
 const RIALS_PER_TOMAN = 10;
-const COMMISSION_PERCENT = BigInt(12);
+const DEFAULT_COMMISSION_PERCENT = 12;
 const PERCENT_BASE = BigInt(100);
 function assertSafeInteger(value, label) {
     if (!Number.isSafeInteger(value)) {
@@ -21,13 +21,18 @@ function rialsToToman(rials) {
     assertSafeInteger(rials, 'Rial amount');
     return rials / RIALS_PER_TOMAN;
 }
-function calculateClassAmounts(grossRials) {
+function calculateClassAmounts(grossRials, commissionPercent = DEFAULT_COMMISSION_PERCENT) {
     assertSafeInteger(grossRials, 'Gross amount');
     if (grossRials < 0) {
         throw new RangeError('Gross amount cannot be negative');
     }
-    const roundedCommission = (BigInt(grossRials) * COMMISSION_PERCENT + PERCENT_BASE / BigInt(2)) /
-        PERCENT_BASE;
+    if (!Number.isInteger(commissionPercent) ||
+        commissionPercent < 0 ||
+        commissionPercent > 100) {
+        throw new RangeError('Commission percent must be an integer from 0 to 100');
+    }
+    const percent = BigInt(commissionPercent);
+    const roundedCommission = (BigInt(grossRials) * percent + PERCENT_BASE / BigInt(2)) / PERCENT_BASE;
     const commissionRials = Number(roundedCommission);
     return {
         grossRials,
