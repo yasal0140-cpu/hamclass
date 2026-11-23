@@ -1,0 +1,37 @@
+# Isolated local staging database for incident rehearsals.
+#
+# This is deliberately separate from the development stack:
+#   - different container name and named volume
+#   - host port 5435 instead of 5434
+#   - database `tutoring_staging`
+#
+# It is still a local, single-node PostgreSQL instance with the mock payment
+# provider. It is useful for repeatable operational drills, not a substitute
+# for hosted staging or real provider sandboxes.
+name: hamclass-staging
+
+services:
+  db:
+    image: ${POSTGRES_IMAGE:-postgres:17-alpine}
+    container_name: hamclass-db-staging
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: tutoring123
+      POSTGRES_DB: tutoring_staging
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8"
+      TZ: UTC
+    ports:
+      - "5435:5432"
+    volumes:
+      - postgres-staging-data:/var/lib/postgresql/data
+      - ./docker/db-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d tutoring_staging"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 10s
+    restart: unless-stopped
+
+volumes:
+  postgres-staging-data:

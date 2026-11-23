@@ -24,6 +24,7 @@ audit details, tickets, chat, or logs.
 | Payment provider outage | [provider-outage.md](provider-outage.md) |
 | Safe checkout pause | [checkout-pause.md](checkout-pause.md) |
 | Support identity check | [support-identity-check.md](support-identity-check.md) |
+| Staging incident rehearsal | [staging-rehearsal.md](staging-rehearsal.md) |
 
 ## Operational controls
 
@@ -61,26 +62,35 @@ Hosting, email and payment-provider escalations go through the provider's
 support portal using the account owner role. Never paste provider secrets or
 full card/payout data into a support ticket.
 
-## Table-top rehearsal checklist
+## Incident rehearsal
 
-**Status: documented, not rehearsed.** No staging environment, provider
-sandbox, or separate on-call staff exists in this project, so a live staging
-rehearsal could not be performed. The following table-top exercise is the
-accepted substitute and must be run before a real launch:
+**Status: rehearsed 2026-11-23 in isolated local staging; 131/131 checks
+passed.** The full report is [staging-rehearsal.md](staging-rehearsal.md) and
+the machine-readable evidence is
+[staging-rehearsal-evidence.json](staging-rehearsal-evidence.json).
 
-1. Pick one finance scenario (duplicate callback or refund failure) and one
-   content-safety scenario (illegal resource or account takeover).
-2. Assign a facilitator, an incident commander, a finance operator, a
-   moderator/support operator, and a note-taker. Use role names only in notes.
-3. Walk through the matching runbook step by step against a seeded copy of the
-   database. Do not use production data.
-4. Confirm the checkout pause is applied and removed by a second person, and
-   that browsing still works while payments return 503.
-5. Confirm the audit view shows every action with the correct actor and no
-   secrets or file contents.
-6. Confirm export caps and role denials (support/moderator cannot see finance;
-   finance cannot browse audit or export users).
-7. Record gaps, owners and due dates. Repeat the exercise after any payment,
-   provider or role change.
-8. Mark the exercise complete only when both scenarios have been walked through
-   and the gaps have owners. This project has **not** completed that exercise.
+The rehearsal covers:
+
+1. Checkout pause and resume by two different operators, including public
+   browsing during the pause and payment creation returning 503.
+2. Duplicate and delayed provider callbacks, including conflicting replay
+   rejection and exactly-once stock/order settlement.
+3. Reconciliation inspection against the mock provider.
+4. Refund, entitlement revocation, link invalidation, reversal postings, and
+   safe release failure.
+5. Content-safety takedown: purchase, download, report, reject, entitlement
+   revocation, report resolution, and finance refund.
+6. Account takeover: support identity note, suspension, session revocation,
+   reactivation, and a fresh login.
+7. Role denials, capped exports, and the append-only audit trail.
+
+This is **local staging, not production-equivalent**: the database is a single
+Docker PostgreSQL instance, payments use the mock provider, no settlement feed
+or verified payout account exists, the scanner is local rule-based, and no
+separate on-call staff was paged. Those gaps, with owners and exit criteria,
+are listed in the rehearsal report.
+
+Before a real launch, repeat the same script against hosted staging with the
+provider sandbox and external antivirus, run a paging test against the
+escalation matrix, and add the payout-failure drill once a verified payout
+account exists. Repeat after any payment, provider, or role change.

@@ -1,0 +1,1415 @@
+{
+  "runId": "2026-11-23T18-29-23-313Z",
+  "startedAt": "2026-11-23T18:29:23.315Z",
+  "environment": {
+    "baseUrl": "http://127.0.0.1:3101",
+    "node": "v24.21.0",
+    "platform": "win32",
+    "paymentProvider": "fake",
+    "resourceStorageDir": "private-storage/staging",
+    "note": "Isolated local staging with the mock payment provider; not production-equivalent."
+  },
+  "checks": [
+    {
+      "drill": "setup, roles and baseline",
+      "name": "login admin",
+      "pass": true,
+      "detail": "status=201"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "login admin returns user id",
+      "pass": true,
+      "detail": "id=00000000-0000-4000-8000-000000000001 username=admin"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "login finance_admin",
+      "pass": true,
+      "detail": "status=201"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "login finance_admin returns user id",
+      "pass": true,
+      "detail": "id=00000000-0000-4000-8000-000000000007 username=finance_admin"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "login moderator",
+      "pass": true,
+      "detail": "status=201"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "login moderator returns user id",
+      "pass": true,
+      "detail": "id=00000000-0000-4000-8000-000000000006 username=moderator"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "login support_agent",
+      "pass": true,
+      "detail": "status=201"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "login support_agent returns user id",
+      "pass": true,
+      "detail": "id=00000000-0000-4000-8000-000000000008 username=support_agent"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "login tutor_math",
+      "pass": true,
+      "detail": "status=201"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "login tutor_math returns user id",
+      "pass": true,
+      "detail": "id=00000000-0000-4000-8000-000000000002 username=tutor_math"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "login learner_physics",
+      "pass": true,
+      "detail": "status=201"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "login learner_physics returns user id",
+      "pass": true,
+      "detail": "id=00000000-0000-4000-8000-000000000003 username=learner_physics"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "admin can read effective settings",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "learner report history is readable",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "seeded resource 00000000-0000-4000-8000-000000000201 is readable",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "seeded resource 00000000-0000-4000-8000-000000000201 is published",
+      "pass": true,
+      "detail": "status=published"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "seeded resource 00000000-0000-4000-8000-000000000201 has stock",
+      "pass": true,
+      "detail": "stock=null"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "seeded resource 00000000-0000-4000-8000-000000000202 is readable",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "seeded resource 00000000-0000-4000-8000-000000000202 is published",
+      "pass": true,
+      "detail": "status=published"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "seeded resource 00000000-0000-4000-8000-000000000202 has stock",
+      "pass": true,
+      "detail": "stock=3"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "public ads stay readable",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "setup, roles and baseline",
+      "name": "public resource search stays readable",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "checkout pause and resume",
+      "name": "super-admin pauses checkout",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"8556a726-d0e4-44d4-9cec-9a6be6eb6428\",\"key\":\"checkout_paused\",\"value\":\"true\",\"version\":2,\"status\":\"approved\",\"effectiveAt\":\"2026-11-23T18:29:26.183Z\",\"createdById\":\"00000000-0000-4000-8000-000000000001\",\"approvedById\":\"00000000-0000-4000-8000-000000000001\",\"approvedAt\":\"2026-11-23T18:29:26.194Z\",\"createdAt\":\"2026-11-23T18:29:26.202Z\"}"
+    },
+    {
+      "drill": "checkout pause and resume",
+      "name": "effective checkout_paused is true",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "checkout pause and resume",
+      "name": "public browsing and listing reads stay up while checkout is paused",
+      "pass": true,
+      "detail": "200,200,200"
+    },
+    {
+      "drill": "checkout pause and resume",
+      "name": "buyer can prepare an order while checkout is paused",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"1af5124c-dd81-4594-abb2-e335602c669f\",\"buyerId\":\"00000000-0000-4000-8000-000000000003\",\"resourceId\":\"00000000-0000-4000-8000-000000000201\",\"status\":\"pending\",\"price\":150000,\"commission\":18000,\"sellerShare\":132000,\"paidAt\":null,\"idempotencyKey\":\"pause-order-2026-11-23T18-29-23-313Z\",\"priceSnapshot\":{\"amount\":150000,\"currency\":\"IRR\"},\"commissionPolicySnapshot\":{\"version\":\"reso..."
+    },
+    {
+      "drill": "checkout pause and resume",
+      "name": "new payment is rejected with 503 while paused",
+      "pass": true,
+      "detail": "status=503 body={\"message\":\"New payments are temporarily paused by the platform\",\"error\":\"Service Unavailable\",\"statusCode\":503}"
+    },
+    {
+      "drill": "checkout pause and resume",
+      "name": "support cannot change the checkout pause (403)",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "checkout pause and resume",
+      "name": "a second operator (finance-admin) removes the checkout pause",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"2efff9cd-eae9-4f1c-83f6-ff62a94b8cd9\",\"key\":\"checkout_paused\",\"value\":\"false\",\"version\":3,\"status\":\"approved\",\"effectiveAt\":\"2026-11-23T18:29:26.434Z\",\"createdById\":\"00000000-0000-4000-8000-000000000007\",\"approvedById\":\"00000000-0000-4000-8000-000000000007\",\"approvedAt\":\"2026-11-23T18:29:26.435Z\",\"createdAt\":\"2026-11-23T18:29:26.444Z\"}"
+    },
+    {
+      "drill": "checkout pause and resume",
+      "name": "effective checkout_paused is false after resume",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "checkout pause and resume",
+      "name": "a test checkout reaches the mock provider after resume",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"4aa67a58-9b51-4f8f-a2ae-5cf08144c233\",\"bookingId\":null,\"resourceOrderId\":\"1af5124c-dd81-4594-abb2-e335602c669f\",\"type\":\"resource\",\"amount\":150000,\"commission\":18000,\"tutorShare\":132000,\"status\":\"pending\",\"gatewayFee\":null,\"provider\":\"fake\",\"providerRef\":\"fake_1795458566526_jy7qdrw\",\"payloadHash\":\"49992e400a1151b95523a5c24cb5ec3a7d4dc3a34e677889d73b5dbb89a094e5\",\"idempotencyK..."
+    },
+    {
+      "drill": "checkout pause and resume",
+      "name": "settings history records both operators",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "duplicate provider callback",
+      "name": "buyer creates a resource order",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"e3a7d9cc-a3a0-4d4e-b619-68af7bb9e7c4\",\"buyerId\":\"00000000-0000-4000-8000-000000000003\",\"resourceId\":\"00000000-0000-4000-8000-000000000202\",\"status\":\"pending\",\"price\":80000,\"commission\":9600,\"sellerShare\":70400,\"paidAt\":null,\"idempotencyKey\":\"duplicate-order-2026-11-23T18-29-23-313Z\",\"priceSnapshot\":{\"amount\":80000,\"currency\":\"IRR\"},\"commissionPolicySnapshot\":{\"version\":\"reso..."
+    },
+    {
+      "drill": "duplicate provider callback",
+      "name": "buyer starts a mock payment with a provider reference",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"58170097-cfcd-4171-9658-3b0b461f46ef\",\"bookingId\":null,\"resourceOrderId\":\"e3a7d9cc-a3a0-4d4e-b619-68af7bb9e7c4\",\"type\":\"resource\",\"amount\":80000,\"commission\":9600,\"tutorShare\":70400,\"status\":\"pending\",\"gatewayFee\":null,\"provider\":\"fake\",\"providerRef\":\"fake_1795458566652_xgxozo6\",\"payloadHash\":\"ef3652d38461023d1fa438afbaf19adb6ca6131c057559105cf0ad293997cfd0\",\"idempotencyKey\"..."
+    },
+    {
+      "drill": "duplicate provider callback",
+      "name": "first success callback is accepted",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"58170097-cfcd-4171-9658-3b0b461f46ef\",\"bookingId\":null,\"resourceOrderId\":\"e3a7d9cc-a3a0-4d4e-b619-68af7bb9e7c4\",\"type\":\"resource\",\"amount\":80000,\"commission\":9600,\"tutorShare\":70400,\"status\":\"held\",\"gatewayFee\":null,\"provider\":\"fake\",\"providerRef\":\"fake_1795458566652_xgxozo6\",\"payloadHash\":\"e86f47969872ae22b688d754ab178009cbaf43a66372b92dfb99bca2c74bb039\",\"idempotencyKey\":\"d..."
+    },
+    {
+      "drill": "duplicate provider callback",
+      "name": "duplicate callback with the same key and payload is idempotent",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"58170097-cfcd-4171-9658-3b0b461f46ef\",\"bookingId\":null,\"resourceOrderId\":\"e3a7d9cc-a3a0-4d4e-b619-68af7bb9e7c4\",\"type\":\"resource\",\"amount\":80000,\"commission\":9600,\"tutorShare\":70400,\"status\":\"held\",\"gatewayFee\":null,\"provider\":\"fake\",\"providerRef\":\"fake_1795458566652_xgxozo6\",\"payloadHash\":\"e86f47969872ae22b688d754ab178009cbaf43a66372b92dfb99bca2c74bb039\",\"idempotencyKey\":\"d..."
+    },
+    {
+      "drill": "duplicate provider callback",
+      "name": "same idempotency key with a different payload is rejected (400)",
+      "pass": true,
+      "detail": "status=400 body={\"message\":\"Callback idempotency key was reused with a different payload\",\"error\":\"Bad Request\",\"statusCode\":400}"
+    },
+    {
+      "drill": "duplicate provider callback",
+      "name": "duplicate callback leaves the payment held once",
+      "pass": true,
+      "detail": "status=held"
+    },
+    {
+      "drill": "duplicate provider callback",
+      "name": "order is paid exactly once",
+      "pass": true,
+      "detail": "{\"id\":\"e3a7d9cc-a3a0-4d4e-b619-68af7bb9e7c4\",\"status\":\"paid\",\"price\":80000,\"paymentId\":\"58170097-cfcd-4171-9658-3b0b461f46ef\",\"createdAt\":\"2026-11-23T18:29:26.620Z\",\"paidAt\":\"2026-11-23T18:29:26.673Z\",\"resource\":{\"id\":\"00000000-0000-4000-8000-000000000202\",\"title\":\"نمودارهای مکانیک کلاسیک (ساخته خودم)\",\"course\":\"Classical Mechanics\",\"type\":\"slides\",\"previewMeta\":{\"files\":[{\"fileName\":\"mechanics-di..."
+    },
+    {
+      "drill": "duplicate provider callback",
+      "name": "duplicate callback decrements stock only once",
+      "pass": true,
+      "detail": "expected=2 actual=2"
+    },
+    {
+      "drill": "duplicate provider callback",
+      "name": "buyer receives a signed download URL",
+      "pass": true,
+      "detail": "status=201 fileName=mechanics-diagram.png"
+    },
+    {
+      "drill": "duplicate provider callback",
+      "name": "signed download link serves the private file",
+      "pass": true,
+      "detail": "status=200 size=70 type=image/png"
+    },
+    {
+      "drill": "duplicate provider callback",
+      "name": "download sets attachment, nosniff and no-store headers",
+      "pass": true,
+      "detail": "disposition=attachment; filename=\"mechanics-diagram.png\"; filename*=UTF-8''mechanics-diagram.png nosniff=nosniff cache=private, no-store"
+    },
+    {
+      "drill": "delayed provider callback",
+      "name": "mock delayed scenario leaves the payment pending",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"4aa67a58-9b51-4f8f-a2ae-5cf08144c233\",\"bookingId\":null,\"resourceOrderId\":\"1af5124c-dd81-4594-abb2-e335602c669f\",\"type\":\"resource\",\"amount\":150000,\"commission\":18000,\"tutorShare\":132000,\"status\":\"pending\",\"gatewayFee\":null,\"provider\":\"fake\",\"providerRef\":\"fake_1795458566526_jy7qdrw\",\"payloadHash\":\"49992e400a1151b95523a5c24cb5ec3a7d4dc3a34e677889d73b5dbb89a094e5\",\"idempotencyK..."
+    },
+    {
+      "drill": "delayed provider callback",
+      "name": "a late success callback settles the delayed payment",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"4aa67a58-9b51-4f8f-a2ae-5cf08144c233\",\"bookingId\":null,\"resourceOrderId\":\"1af5124c-dd81-4594-abb2-e335602c669f\",\"type\":\"resource\",\"amount\":150000,\"commission\":18000,\"tutorShare\":132000,\"status\":\"held\",\"gatewayFee\":null,\"provider\":\"fake\",\"providerRef\":\"fake_1795458566526_jy7qdrw\",\"payloadHash\":\"8c1af2ff0363238a8e4615b8ddb3b5bd1f58f17cf43c09a2a92d2af3149d1a83\",\"idempotencyKey\"..."
+    },
+    {
+      "drill": "delayed provider callback",
+      "name": "delayed payment is held after the late callback",
+      "pass": true,
+      "detail": "status=held"
+    },
+    {
+      "drill": "delayed provider callback",
+      "name": "delayed order is paid with an active entitlement",
+      "pass": true,
+      "detail": "{\"id\":\"1af5124c-dd81-4594-abb2-e335602c669f\",\"status\":\"paid\",\"price\":150000,\"paymentId\":\"4aa67a58-9b51-4f8f-a2ae-5cf08144c233\",\"createdAt\":\"2026-11-23T18:29:26.349Z\",\"paidAt\":\"2026-11-23T18:29:28.858Z\",\"resource\":{\"id\":\"00000000-0000-4000-8000-000000000201\",\"title\":\"جزوه دست‌نویس حسابان ۲ (متن اصل خودم)\",\"course\":\"Calculus II\",\"type\":\"notes\",\"previewMeta\":{\"files\":[{\"fileName\":\"calculus2-notes.pdf..."
+    },
+    {
+      "drill": "delayed provider callback",
+      "name": "the unlimited seeded listing has no stock counter to corrupt",
+      "pass": true,
+      "detail": "stock=null"
+    },
+    {
+      "drill": "delayed provider callback",
+      "name": "delayed buyer receives a signed download URL",
+      "pass": true,
+      "detail": "status=201"
+    },
+    {
+      "drill": "delayed provider callback",
+      "name": "delayed buyer can download the file",
+      "pass": true,
+      "detail": "status=200 size=682"
+    },
+    {
+      "drill": "reconciliation inspection",
+      "name": "finance-admin can read reconciliation",
+      "pass": true,
+      "detail": "status=200 body={\"date\":\"2026-11-23\",\"provider\":{\"total\":0,\"records\":0},\"ledger\":{\"total\":230000,\"records\":2},\"variance\":-230000,\"status\":\"variance\",\"note\":\"Mock provider records only. Production must import settlement files before treating this as a reconciliation.\"}"
+    },
+    {
+      "drill": "reconciliation inspection",
+      "name": "mock provider total is zero (no settlement feed)",
+      "pass": true,
+      "detail": "providerTotal=0"
+    },
+    {
+      "drill": "reconciliation inspection",
+      "name": "ledger provider-clearing total reflects the two confirmed payments",
+      "pass": true,
+      "detail": "ledgerTotal=230000"
+    },
+    {
+      "drill": "reconciliation inspection",
+      "name": "variance equals provider total minus ledger total",
+      "pass": true,
+      "detail": "variance=-230000"
+    },
+    {
+      "drill": "reconciliation inspection",
+      "name": "finance summary is readable",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "refund and release failure",
+      "name": "moderator cannot refund a payment (403)",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "refund and release failure",
+      "name": "refund above the payment amount is rejected (400)",
+      "pass": true,
+      "detail": "status=400 body={\"message\":\"Refund amount is outside the payment amount\",\"error\":\"Bad Request\",\"statusCode\":400}"
+    },
+    {
+      "drill": "refund and release failure",
+      "name": "finance-admin refunds the held payment",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"58170097-cfcd-4171-9658-3b0b461f46ef\",\"bookingId\":null,\"resourceOrderId\":\"e3a7d9cc-a3a0-4d4e-b619-68af7bb9e7c4\",\"type\":\"resource\",\"amount\":80000,\"commission\":9600,\"tutorShare\":70400,\"status\":\"refunded\",\"gatewayFee\":null,\"provider\":\"fake\",\"providerRef\":\"fake_1795458566652_xgxozo6\",\"payloadHash\":\"e86f47969872ae22b688d754ab178009cbaf43a66372b92dfb99bca2c74bb039\",\"idempotencyKey..."
+    },
+    {
+      "drill": "refund and release failure",
+      "name": "cancelled order and revoked entitlement are visible to the buyer",
+      "pass": true,
+      "detail": "{\"id\":\"e3a7d9cc-a3a0-4d4e-b619-68af7bb9e7c4\",\"status\":\"cancelled\",\"price\":80000,\"paymentId\":\"58170097-cfcd-4171-9658-3b0b461f46ef\",\"createdAt\":\"2026-11-23T18:29:26.620Z\",\"paidAt\":\"2026-11-23T18:29:26.673Z\",\"resource\":{\"id\":\"00000000-0000-4000-8000-000000000202\",\"title\":\"نمودارهای مکانیک کلاسیک (ساخته خودم)\",\"course\":\"Classical Mechanics\",\"type\":\"slides\",\"previewMeta\":{\"files\":[{\"fileName\":\"mechani..."
+    },
+    {
+      "drill": "refund and release failure",
+      "name": "the pre-refund download link is refused (403)",
+      "pass": true,
+      "detail": "status=403 body={\"message\":\"This order is no longer valid\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "drill": "refund and release failure",
+      "name": "release of a refunded payment fails safely (400)",
+      "pass": true,
+      "detail": "status=400 body={\"message\":\"Resource order is not releasable\",\"error\":\"Bad Request\",\"statusCode\":400}"
+    },
+    {
+      "drill": "refund and release failure",
+      "name": "finance refund view lists the refunded payment",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "refund and release failure",
+      "name": "refund posts an append-only reversal ledger transaction",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "refund and release failure",
+      "name": "refund reversal entries balance",
+      "pass": true,
+      "detail": "debits=80000 credits=80000 amount=80000"
+    },
+    {
+      "drill": "refund and release failure",
+      "name": "reconciliation reflects the refund reversal in the ledger",
+      "pass": true,
+      "detail": "before=230000 after=150000"
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "the limited seeded listing is published before the safety purchase",
+      "pass": true,
+      "detail": "status=published stock=3"
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "buyer creates the purchase used for the safety drill",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"8df25461-e2db-401d-b054-645c88db4402\",\"buyerId\":\"00000000-0000-4000-8000-000000000003\",\"resourceId\":\"00000000-0000-4000-8000-000000000202\",\"status\":\"pending\",\"price\":80000,\"commission\":9600,\"sellerShare\":70400,\"paidAt\":null,\"idempotencyKey\":\"safety-order-2026-11-23T18-29-23-313Z\",\"priceSnapshot\":{\"amount\":80000,\"currency\":\"IRR\"},\"commissionPolicySnapshot\":{\"version\":\"resourc..."
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "buyer starts the safety-drill payment",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"de377309-3783-4309-aea8-7374635095a4\",\"bookingId\":null,\"resourceOrderId\":\"8df25461-e2db-401d-b054-645c88db4402\",\"type\":\"resource\",\"amount\":80000,\"commission\":9600,\"tutorShare\":70400,\"status\":\"pending\",\"gatewayFee\":null,\"provider\":\"fake\",\"providerRef\":\"fake_1795458570006_civxx57\",\"payloadHash\":\"49f3851662fd006db00784c3cce7343368b02378eb20b930482cc93a55fa47f6\",\"idempotencyKey\"..."
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "safety-drill payment settles through the mock callback",
+      "pass": true,
+      "detail": "status=201"
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "limited stock decreases exactly once for the safety purchase",
+      "pass": true,
+      "detail": "before=3 after=2"
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "buyer mints a download link before the takedown",
+      "pass": true,
+      "detail": "status=201"
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "buyer downloads the file before the takedown",
+      "pass": true,
+      "detail": "status=200 size=70"
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "buyer reports the resource for copyright",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"f3395c9f-b05d-4dd4-bb68-b512552e7f5e\",\"reporterId\":\"00000000-0000-4000-8000-000000000003\",\"targetType\":\"resource\",\"targetId\":\"00000000-0000-4000-8000-000000000202\",\"category\":\"copyright\",\"severity\":\"high\",\"reason\":\"copyright\",\"explanation\":\"Staging drill: suspected copyright infringement. Preserve evidence and take the listing down.\",\"targetSnapshot\":{\"id\":\"00000000-0000-400..."
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "moderator queue contains the high-severity report",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "moderator rejects the listing with a reason",
+      "pass": true,
+      "detail": "status=200 body={\"id\":\"00000000-0000-4000-8000-000000000202\",\"sellerId\":\"00000000-0000-4000-8000-000000000002\",\"title\":\"نمودارهای مکانیک کلاسیک (ساخته خودم)\",\"course\":\"Classical Mechanics\",\"type\":\"slides\",\"price\":80000,\"stock\":2,\"description\":\"نمودارهای ترسیم‌شده توسط خودم برای درس مکانیک کلاسیک. هیچ محتوای اسکن‌شده یا آزمون لو رفته‌ای در آن نیست.\",\"status\":\"rejected\",\"deletedAt\":null,\"moderationR..."
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "rejected listing is hidden from the public",
+      "pass": true,
+      "detail": "status=404"
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "pre-takedown download link is denied (403)",
+      "pass": true,
+      "detail": "status=403 body={\"message\":\"This purchase is no longer active\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "buyer cannot mint a new download URL after revocation (403)",
+      "pass": true,
+      "detail": "status=403 body={\"message\":\"This purchase is no longer active (revoked or refunded)\",\"error\":\"Forbidden\",\"statusCode\":403}"
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "seller still sees the rejected listing and moderation state",
+      "pass": true,
+      "detail": "status=200 listingStatus=rejected"
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "moderator resolves the report with a takedown note",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"f3395c9f-b05d-4dd4-bb68-b512552e7f5e\",\"targetType\":\"resource\",\"targetId\":\"00000000-0000-4000-8000-000000000202\",\"category\":\"copyright\",\"severity\":\"high\",\"status\":\"resolved\",\"resolvedAt\":\"2026-11-23T18:29:30.619Z\",\"resolutionNote\":\"Staging drill: listing rejected and entitlements revoked; finance refunds the buyer.\",\"createdAt\":\"2026-11-23T18:29:30.320Z\"}"
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "finance refunds the buyer after the takedown",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"de377309-3783-4309-aea8-7374635095a4\",\"bookingId\":null,\"resourceOrderId\":\"8df25461-e2db-401d-b054-645c88db4402\",\"type\":\"resource\",\"amount\":80000,\"commission\":9600,\"tutorShare\":70400,\"status\":\"refunded\",\"gatewayFee\":null,\"provider\":\"fake\",\"providerRef\":\"fake_1795458570006_civxx57\",\"payloadHash\":\"bdf617b5727566848419bc1f82ef72dba02b2ae06750c4173101e0969b792f7d\",\"idempotencyKey..."
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "takedown and refund leave the order cancelled and entitlement revoked",
+      "pass": true,
+      "detail": "{\"id\":\"8df25461-e2db-401d-b054-645c88db4402\",\"status\":\"cancelled\",\"price\":80000,\"paymentId\":\"de377309-3783-4309-aea8-7374635095a4\",\"createdAt\":\"2026-11-23T18:29:29.866Z\",\"paidAt\":\"2026-11-23T18:29:30.071Z\",\"resource\":{\"id\":\"00000000-0000-4000-8000-000000000202\",\"title\":\"نمودارهای مکانیک کلاسیک (ساخته خودم)\",\"course\":\"Classical Mechanics\",\"type\":\"slides\",\"previewMeta\":{\"files\":[{\"fileName\":\"mechani..."
+    },
+    {
+      "drill": "content-safety takedown and revocation",
+      "name": "refund does not silently re-publish the rejected listing",
+      "pass": true,
+      "detail": "status=rejected"
+    },
+    {
+      "drill": "account takeover, identity note and recovery",
+      "name": "support can search for the reported account",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "account takeover, identity note and recovery",
+      "name": "support reads the profile (audited)",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "account takeover, identity note and recovery",
+      "name": "support records an identity-check note without secrets",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"37344710-45cf-4638-980a-1dc14ba3a641\",\"userId\":\"00000000-0000-4000-8000-000000000003\",\"authorId\":\"00000000-0000-4000-8000-000000000008\",\"body\":\"Identity verified via registered-email reply on 2026-11-23; staging drill ticket R-2026-11-23T18-29-23-313Z.\",\"createdAt\":\"2026-11-23T18:29:31.063Z\",\"author\":{\"id\":\"00000000-0000-4000-8000-000000000008\",\"username\":\"support_agent\",\"na..."
+    },
+    {
+      "drill": "account takeover, identity note and recovery",
+      "name": "support cannot suspend the account (403)",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "account takeover, identity note and recovery",
+      "name": "super-admin suspends the account",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"00000000-0000-4000-8000-000000000003\",\"name\":\"Sara Khani\",\"email\":\"sara@ut.ac.ir\",\"username\":\"learner_physics\",\"university\":\"دانشگاه تهران\",\"major\":\"Physics\",\"biography\":\"Master's student in Physics, looking for tutoring help in Classical Mechanics.\",\"photo\":\"\",\"role\":\"learner\",\"emailVerified\":true,\"adultConfirmedAt\":\"2026-11-23T18:28:41.717Z\",\"status\":\"suspended\",\"deletedAt..."
+    },
+    {
+      "drill": "account takeover, identity note and recovery",
+      "name": "the pre-suspension session is revoked (401)",
+      "pass": true,
+      "detail": "status=401"
+    },
+    {
+      "drill": "account takeover, identity note and recovery",
+      "name": "a suspended account cannot log in",
+      "pass": true,
+      "detail": "status=401"
+    },
+    {
+      "drill": "account takeover, identity note and recovery",
+      "name": "the identity-check note survives the suspension",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "account takeover, identity note and recovery",
+      "name": "super-admin reactivates the account after identity verification",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"00000000-0000-4000-8000-000000000003\",\"name\":\"Sara Khani\",\"email\":\"sara@ut.ac.ir\",\"username\":\"learner_physics\",\"university\":\"دانشگاه تهران\",\"major\":\"Physics\",\"biography\":\"Master's student in Physics, looking for tutoring help in Classical Mechanics.\",\"photo\":\"\",\"role\":\"learner\",\"emailVerified\":true,\"adultConfirmedAt\":\"2026-11-23T18:28:41.717Z\",\"status\":\"active\",\"deletedAt\":n..."
+    },
+    {
+      "drill": "account takeover, identity note and recovery",
+      "name": "the recovered user can log in again",
+      "pass": true,
+      "detail": "status=201"
+    },
+    {
+      "drill": "account takeover, identity note and recovery",
+      "name": "the recovered session works",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "support finance summary is denied with 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "support settings is denied with 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "support audit is denied with 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "support user export is denied with 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "support resource moderation is denied with 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "moderator finance summary is denied with 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "moderator audit is denied with 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "moderator user export is denied with 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "moderator settings change is denied with 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "finance audit is denied with 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "finance user export is denied with 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "finance resource moderation is denied with 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "learner admin users is denied with 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "learner finance summary is denied with 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "learner audit is denied with 403",
+      "pass": true,
+      "detail": "status=403"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "finance-admin receives a capped payments export without emails",
+      "pass": true,
+      "detail": "status=200 cap=1000 rows=3"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "super-admin receives a capped users export without emails",
+      "pass": true,
+      "detail": "status=200 cap=1000 rows=8"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "super-admin can read the append-only audit view",
+      "pass": true,
+      "detail": "status=200 events=38"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "audit contains settings.create",
+      "pass": true,
+      "detail": "action=settings.create present=true"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "audit contains admin.user.view",
+      "pass": true,
+      "detail": "action=admin.user.view present=true"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "audit contains admin.user.note",
+      "pass": true,
+      "detail": "action=admin.user.note present=true"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "audit contains admin.user.suspend",
+      "pass": true,
+      "detail": "action=admin.user.suspend present=true"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "audit contains admin.user.activate",
+      "pass": true,
+      "detail": "action=admin.user.activate present=true"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "audit contains resource.listing.moderated",
+      "pass": true,
+      "detail": "action=resource.listing.moderated present=true"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "audit contains resource.entitlement.revoked",
+      "pass": true,
+      "detail": "action=resource.entitlement.revoked present=true"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "audit contains resource.download.url_issued",
+      "pass": true,
+      "detail": "action=resource.download.url_issued present=true"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "audit contains resource.download.revoked",
+      "pass": true,
+      "detail": "action=resource.download.revoked present=true"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "audit contains moderation.report.resolve",
+      "pass": true,
+      "detail": "action=moderation.report.resolve present=true"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "audit contains finance.refund",
+      "pass": true,
+      "detail": "action=finance.refund present=true"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "audit contains admin.finance.reconciliation.view",
+      "pass": true,
+      "detail": "action=admin.finance.reconciliation.view present=true"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "audit contains admin.export.payments",
+      "pass": true,
+      "detail": "action=admin.export.payments present=true"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "audit contains admin.export.users",
+      "pass": true,
+      "detail": "action=admin.export.users present=true"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "no audit detail contains a password, session token or JWT",
+      "pass": true,
+      "detail": "matches="
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "both checkout-pause settings changes are audited by different actors",
+      "pass": true,
+      "detail": "finance_admin:2c6ada5d-f3c0-4a7f-91fb-de7e51eaf23a | admin:f3912f00-e68c-4ed2-bfaf-990d3dc63e15"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "support profile access is attributed to the support agent",
+      "pass": true,
+      "detail": "target=00000000-0000-4000-8000-000000000003"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "suspension event records the super-admin actor and target",
+      "pass": true,
+      "detail": "actor=admin target=00000000-0000-4000-8000-000000000003"
+    },
+    {
+      "drill": "role denials, exports and audit",
+      "name": "download URL issuance is audited without the token",
+      "pass": true,
+      "detail": "orderId=8df25461-e2db-401d-b054-645c88db4402 fileId=89b83c14-3220-420d-90bb-9f0b0032d269 ttlMinutes=10"
+    }
+  ],
+  "drills": [
+    {
+      "name": "setup, roles and baseline",
+      "status": "completed",
+      "startedAt": "2026-11-23T18:29:23.322Z",
+      "completedAt": "2026-11-23T18:29:26.180Z",
+      "data": {
+        "accounts": {
+          "admin": {
+            "username": "admin",
+            "userId": "00000000-0000-4000-8000-000000000001"
+          },
+          "finance_admin": {
+            "username": "finance_admin",
+            "userId": "00000000-0000-4000-8000-000000000007"
+          },
+          "moderator": {
+            "username": "moderator",
+            "userId": "00000000-0000-4000-8000-000000000006"
+          },
+          "support_agent": {
+            "username": "support_agent",
+            "userId": "00000000-0000-4000-8000-000000000008"
+          },
+          "tutor_math": {
+            "username": "tutor_math",
+            "userId": "00000000-0000-4000-8000-000000000002"
+          },
+          "learner_physics": {
+            "username": "learner_physics",
+            "userId": "00000000-0000-4000-8000-000000000003"
+          }
+        },
+        "clearedStalePause": false,
+        "resources": {
+          "00000000-0000-4000-8000-000000000201": {
+            "title": "جزوه دست‌نویس حسابان ۲ (متن اصل خودم)",
+            "status": "published",
+            "stock": null
+          },
+          "00000000-0000-4000-8000-000000000202": {
+            "title": "نمودارهای مکانیک کلاسیک (ساخته خودم)",
+            "status": "published",
+            "stock": 3
+          }
+        }
+      }
+    },
+    {
+      "name": "checkout pause and resume",
+      "status": "completed",
+      "startedAt": "2026-11-23T18:29:26.180Z",
+      "completedAt": "2026-11-23T18:29:26.604Z",
+      "data": {
+        "pauseVersion": {
+          "id": "8556a726-d0e4-44d4-9cec-9a6be6eb6428",
+          "status": "approved",
+          "createdBy": "admin"
+        },
+        "resumeVersion": {
+          "id": "2efff9cd-eae9-4f1c-83f6-ff62a94b8cd9",
+          "status": "approved",
+          "createdBy": "finance_admin"
+        },
+        "blockedPaymentStatus": 503,
+        "publicStatusesWhilePaused": [
+          200,
+          200,
+          200
+        ],
+        "supportStatus": 403,
+        "delayedPaymentId": "4aa67a58-9b51-4f8f-a2ae-5cf08144c233"
+      }
+    },
+    {
+      "name": "duplicate provider callback",
+      "status": "completed",
+      "startedAt": "2026-11-23T18:29:26.604Z",
+      "completedAt": "2026-11-23T18:29:26.806Z",
+      "data": {
+        "orderId": "e3a7d9cc-a3a0-4d4e-b619-68af7bb9e7c4",
+        "paymentId": "58170097-cfcd-4171-9658-3b0b461f46ef",
+        "amount": 80000,
+        "commission": 9600,
+        "sellerShare": 70400,
+        "duplicateCallbackStatuses": [
+          201,
+          201
+        ],
+        "conflictingCallbackStatus": 400,
+        "stockBefore": 3,
+        "stockAfter": 2,
+        "downloadStatus": 200,
+        "downloadBytes": 70,
+        "downloadHeaders": {
+          "contentType": "image/png",
+          "nosniff": "nosniff",
+          "cacheControl": "private, no-store"
+        }
+      }
+    },
+    {
+      "name": "delayed provider callback",
+      "status": "completed",
+      "startedAt": "2026-11-23T18:29:26.806Z",
+      "completedAt": "2026-11-23T18:29:29.095Z",
+      "data": {
+        "paymentId": "4aa67a58-9b51-4f8f-a2ae-5cf08144c233",
+        "orderId": "1af5124c-dd81-4594-abb2-e335602c669f",
+        "amount": 150000,
+        "callbackStatus": 201,
+        "stockAfter": null,
+        "downloadStatus": 200,
+        "downloadBytes": 682
+      }
+    },
+    {
+      "name": "reconciliation inspection",
+      "status": "completed",
+      "startedAt": "2026-11-23T18:29:29.095Z",
+      "completedAt": "2026-11-23T18:29:29.290Z",
+      "data": {
+        "date": "2026-11-23",
+        "provider": {
+          "total": 0,
+          "records": 0
+        },
+        "ledger": {
+          "total": 230000,
+          "records": 2
+        },
+        "variance": -230000,
+        "status": "variance",
+        "note": "Mock provider records only. Production must import settlement files before treating this as a reconciliation.",
+        "paymentBalances": [
+          {
+            "code": "provider_clearing",
+            "type": "asset",
+            "debits": 230000,
+            "credits": 0,
+            "balance": 230000
+          }
+        ]
+      }
+    },
+    {
+      "name": "refund and release failure",
+      "status": "completed",
+      "startedAt": "2026-11-23T18:29:29.290Z",
+      "completedAt": "2026-11-23T18:29:29.809Z",
+      "data": {
+        "paymentId": "58170097-cfcd-4171-9658-3b0b461f46ef",
+        "amount": 80000,
+        "moderatorRefundStatus": 403,
+        "excessiveRefundStatus": 400,
+        "refundStatus": "refunded",
+        "buyerOrderStatus": "cancelled",
+        "entitlementStatus": "revoked",
+        "oldLinkStatus": 403,
+        "releaseStatus": 400,
+        "ledgerReversal": {
+          "debits": 80000,
+          "credits": 80000
+        },
+        "reconciliationAfterRefund": {
+          "provider": {
+            "total": 0,
+            "records": 0
+          },
+          "ledger": {
+            "total": 150000,
+            "records": 3
+          },
+          "variance": -150000,
+          "status": "variance"
+        }
+      }
+    },
+    {
+      "name": "content-safety takedown and revocation",
+      "status": "completed",
+      "startedAt": "2026-11-23T18:29:29.809Z",
+      "completedAt": "2026-11-23T18:29:30.901Z",
+      "data": {
+        "orderId": "8df25461-e2db-401d-b054-645c88db4402",
+        "paymentId": "de377309-3783-4309-aea8-7374635095a4",
+        "amount": 80000,
+        "stockBefore": 3,
+        "stockAfterPurchase": 2,
+        "reportId": "f3395c9f-b05d-4dd4-bb68-b512552e7f5e",
+        "reportSeverity": "high",
+        "queueContainsReport": true,
+        "listingStatus": "rejected",
+        "publicListingStatus": 404,
+        "preTakedownDownloadStatus": 200,
+        "oldDownloadStatus": 403,
+        "newDownloadUrlStatus": 403,
+        "reportStatus": "resolved",
+        "refundStatus": "refunded",
+        "buyerOrderStatus": "cancelled",
+        "entitlementStatus": "revoked",
+        "listingAfterRefund": "rejected"
+      }
+    },
+    {
+      "name": "account takeover, identity note and recovery",
+      "status": "completed",
+      "startedAt": "2026-11-23T18:29:30.901Z",
+      "completedAt": "2026-11-23T18:29:31.602Z",
+      "data": {
+        "userId": "00000000-0000-4000-8000-000000000003",
+        "supportSearchStatus": 200,
+        "supportProfileStatus": 200,
+        "noteId": "37344710-45cf-4638-980a-1dc14ba3a641",
+        "supportSuspendStatus": 403,
+        "suspendedStatus": "suspended",
+        "staleSessionStatus": 401,
+        "suspendedLoginStatus": 401,
+        "noteVisible": true,
+        "activatedStatus": "active",
+        "reloginStatus": 201,
+        "recoveredProfileStatus": 200
+      }
+    },
+    {
+      "name": "role denials, exports and audit",
+      "status": "completed",
+      "startedAt": "2026-11-23T18:29:31.602Z",
+      "completedAt": "2026-11-23T18:29:32.187Z",
+      "data": {
+        "denialResults": [
+          {
+            "name": "support finance summary",
+            "status": 403
+          },
+          {
+            "name": "support settings",
+            "status": 403
+          },
+          {
+            "name": "support audit",
+            "status": 403
+          },
+          {
+            "name": "support user export",
+            "status": 403
+          },
+          {
+            "name": "support resource moderation",
+            "status": 403
+          },
+          {
+            "name": "moderator finance summary",
+            "status": 403
+          },
+          {
+            "name": "moderator audit",
+            "status": 403
+          },
+          {
+            "name": "moderator user export",
+            "status": 403
+          },
+          {
+            "name": "moderator settings change",
+            "status": 403
+          },
+          {
+            "name": "finance audit",
+            "status": 403
+          },
+          {
+            "name": "finance user export",
+            "status": 403
+          },
+          {
+            "name": "finance resource moderation",
+            "status": 403
+          },
+          {
+            "name": "learner admin users",
+            "status": 403
+          },
+          {
+            "name": "learner finance summary",
+            "status": 403
+          },
+          {
+            "name": "learner audit",
+            "status": 403
+          }
+        ],
+        "financeExport": {
+          "status": 200,
+          "cap": 1000,
+          "rowCount": 3
+        },
+        "adminExport": {
+          "status": 200,
+          "cap": 1000,
+          "rowCount": 8
+        },
+        "auditEvents": 38,
+        "requiredActions": [
+          "settings.create",
+          "admin.user.view",
+          "admin.user.note",
+          "admin.user.suspend",
+          "admin.user.activate",
+          "resource.listing.moderated",
+          "resource.entitlement.revoked",
+          "resource.download.url_issued",
+          "resource.download.revoked",
+          "moderation.report.resolve",
+          "finance.refund",
+          "admin.finance.reconciliation.view",
+          "admin.export.payments",
+          "admin.export.users"
+        ],
+        "pauseActors": [
+          "finance_admin",
+          "admin"
+        ],
+        "sensitiveAuditMatches": 0
+      }
+    }
+  ],
+  "result": {
+    "accounts": {
+      "accounts": {
+        "admin": {
+          "username": "admin",
+          "userId": "00000000-0000-4000-8000-000000000001"
+        },
+        "finance_admin": {
+          "username": "finance_admin",
+          "userId": "00000000-0000-4000-8000-000000000007"
+        },
+        "moderator": {
+          "username": "moderator",
+          "userId": "00000000-0000-4000-8000-000000000006"
+        },
+        "support_agent": {
+          "username": "support_agent",
+          "userId": "00000000-0000-4000-8000-000000000008"
+        },
+        "tutor_math": {
+          "username": "tutor_math",
+          "userId": "00000000-0000-4000-8000-000000000002"
+        },
+        "learner_physics": {
+          "username": "learner_physics",
+          "userId": "00000000-0000-4000-8000-000000000003"
+        }
+      },
+      "clearedStalePause": false,
+      "resources": {
+        "00000000-0000-4000-8000-000000000201": {
+          "title": "جزوه دست‌نویس حسابان ۲ (متن اصل خودم)",
+          "status": "published",
+          "stock": null
+        },
+        "00000000-0000-4000-8000-000000000202": {
+          "title": "نمودارهای مکانیک کلاسیک (ساخته خودم)",
+          "status": "published",
+          "stock": 3
+        }
+      }
+    },
+    "pause": {
+      "pauseVersion": {
+        "id": "8556a726-d0e4-44d4-9cec-9a6be6eb6428",
+        "status": "approved",
+        "createdBy": "admin"
+      },
+      "resumeVersion": {
+        "id": "2efff9cd-eae9-4f1c-83f6-ff62a94b8cd9",
+        "status": "approved",
+        "createdBy": "finance_admin"
+      },
+      "blockedPaymentStatus": 503,
+      "publicStatusesWhilePaused": [
+        200,
+        200,
+        200
+      ],
+      "supportStatus": 403,
+      "delayedPaymentId": "4aa67a58-9b51-4f8f-a2ae-5cf08144c233"
+    },
+    "duplicate": {
+      "orderId": "e3a7d9cc-a3a0-4d4e-b619-68af7bb9e7c4",
+      "paymentId": "58170097-cfcd-4171-9658-3b0b461f46ef",
+      "amount": 80000,
+      "commission": 9600,
+      "sellerShare": 70400,
+      "duplicateCallbackStatuses": [
+        201,
+        201
+      ],
+      "conflictingCallbackStatus": 400,
+      "stockBefore": 3,
+      "stockAfter": 2,
+      "downloadStatus": 200,
+      "downloadBytes": 70,
+      "downloadHeaders": {
+        "contentType": "image/png",
+        "nosniff": "nosniff",
+        "cacheControl": "private, no-store"
+      }
+    },
+    "delayed": {
+      "paymentId": "4aa67a58-9b51-4f8f-a2ae-5cf08144c233",
+      "orderId": "1af5124c-dd81-4594-abb2-e335602c669f",
+      "amount": 150000,
+      "callbackStatus": 201,
+      "stockAfter": null,
+      "downloadStatus": 200,
+      "downloadBytes": 682
+    },
+    "reconciliation": {
+      "date": "2026-11-23",
+      "provider": {
+        "total": 0,
+        "records": 0
+      },
+      "ledger": {
+        "total": 230000,
+        "records": 2
+      },
+      "variance": -230000,
+      "status": "variance",
+      "note": "Mock provider records only. Production must import settlement files before treating this as a reconciliation.",
+      "paymentBalances": [
+        {
+          "code": "provider_clearing",
+          "type": "asset",
+          "debits": 230000,
+          "credits": 0,
+          "balance": 230000
+        }
+      ]
+    },
+    "refund": {
+      "paymentId": "58170097-cfcd-4171-9658-3b0b461f46ef",
+      "amount": 80000,
+      "moderatorRefundStatus": 403,
+      "excessiveRefundStatus": 400,
+      "refundStatus": "refunded",
+      "buyerOrderStatus": "cancelled",
+      "entitlementStatus": "revoked",
+      "oldLinkStatus": 403,
+      "releaseStatus": 400,
+      "ledgerReversal": {
+        "debits": 80000,
+        "credits": 80000
+      },
+      "reconciliationAfterRefund": {
+        "provider": {
+          "total": 0,
+          "records": 0
+        },
+        "ledger": {
+          "total": 150000,
+          "records": 3
+        },
+        "variance": -150000,
+        "status": "variance"
+      }
+    },
+    "contentSafety": {
+      "orderId": "8df25461-e2db-401d-b054-645c88db4402",
+      "paymentId": "de377309-3783-4309-aea8-7374635095a4",
+      "amount": 80000,
+      "stockBefore": 3,
+      "stockAfterPurchase": 2,
+      "reportId": "f3395c9f-b05d-4dd4-bb68-b512552e7f5e",
+      "reportSeverity": "high",
+      "queueContainsReport": true,
+      "listingStatus": "rejected",
+      "publicListingStatus": 404,
+      "preTakedownDownloadStatus": 200,
+      "oldDownloadStatus": 403,
+      "newDownloadUrlStatus": 403,
+      "reportStatus": "resolved",
+      "refundStatus": "refunded",
+      "buyerOrderStatus": "cancelled",
+      "entitlementStatus": "revoked",
+      "listingAfterRefund": "rejected"
+    },
+    "takeover": {
+      "userId": "00000000-0000-4000-8000-000000000003",
+      "supportSearchStatus": 200,
+      "supportProfileStatus": 200,
+      "noteId": "37344710-45cf-4638-980a-1dc14ba3a641",
+      "supportSuspendStatus": 403,
+      "suspendedStatus": "suspended",
+      "staleSessionStatus": 401,
+      "suspendedLoginStatus": 401,
+      "noteVisible": true,
+      "activatedStatus": "active",
+      "reloginStatus": 201,
+      "recoveredProfileStatus": 200
+    },
+    "access": {
+      "denialResults": [
+        {
+          "name": "support finance summary",
+          "status": 403
+        },
+        {
+          "name": "support settings",
+          "status": 403
+        },
+        {
+          "name": "support audit",
+          "status": 403
+        },
+        {
+          "name": "support user export",
+          "status": 403
+        },
+        {
+          "name": "support resource moderation",
+          "status": 403
+        },
+        {
+          "name": "moderator finance summary",
+          "status": 403
+        },
+        {
+          "name": "moderator audit",
+          "status": 403
+        },
+        {
+          "name": "moderator user export",
+          "status": 403
+        },
+        {
+          "name": "moderator settings change",
+          "status": 403
+        },
+        {
+          "name": "finance audit",
+          "status": 403
+        },
+        {
+          "name": "finance user export",
+          "status": 403
+        },
+        {
+          "name": "finance resource moderation",
+          "status": 403
+        },
+        {
+          "name": "learner admin users",
+          "status": 403
+        },
+        {
+          "name": "learner finance summary",
+          "status": 403
+        },
+        {
+          "name": "learner audit",
+          "status": 403
+        }
+      ],
+      "financeExport": {
+        "status": 200,
+        "cap": 1000,
+        "rowCount": 3
+      },
+      "adminExport": {
+        "status": 200,
+        "cap": 1000,
+        "rowCount": 8
+      },
+      "auditEvents": 38,
+      "requiredActions": [
+        "settings.create",
+        "admin.user.view",
+        "admin.user.note",
+        "admin.user.suspend",
+        "admin.user.activate",
+        "resource.listing.moderated",
+        "resource.entitlement.revoked",
+        "resource.download.url_issued",
+        "resource.download.revoked",
+        "moderation.report.resolve",
+        "finance.refund",
+        "admin.finance.reconciliation.view",
+        "admin.export.payments",
+        "admin.export.users"
+      ],
+      "pauseActors": [
+        "finance_admin",
+        "admin"
+      ],
+      "sensitiveAuditMatches": 0
+    }
+  },
+  "completedAt": "2026-11-23T18:29:32.187Z",
+  "summary": {
+    "total": 131,
+    "passed": 131,
+    "failed": 0,
+    "status": "completed"
+  },
+  "knownLimitations": [
+    "Local single-node PostgreSQL on port 5435, not hosted staging.",
+    "Mock payment provider only; no real provider sandbox or settlement files.",
+    "The reconciliation provider side stays at zero because no settlement feed writes FinancialTransaction rows. The ledger/variance evidence is real, but it is not a balanced production reconciliation.",
+    "The malware scanner is the local rule-based scanner; no external antivirus vendor was exercised.",
+    "No separate on-call staff; role targets are documented in the escalation matrix, not paged.",
+    "The payout failure path was not drilled because no verified payout account/settlement provider exists locally."
+  ]
+}
