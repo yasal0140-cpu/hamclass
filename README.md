@@ -97,12 +97,16 @@ All accounts are seeded by `pnpm demo:setup`.
 | Tutor | `tutor_math` | `tutor123` | Owns the 10 seeded ads |
 | Learner | `learner_physics` | `learner123` | Can request classes |
 | Moderator | `moderator` | `moderator123` | Moderation/report queues |
+| Support | `support_agent` | `support123` | User search, profiles and internal notes |
 | Finance admin | `finance_admin` | `finance123` | Payouts/reconciliation |
 | Unverified | `unverified_user` | `unverified123` | Login is rejected by design |
 | Suspended | `suspended_user` | `suspended123` | Login is rejected by design |
 
-There is no `support` role in the schema/migrations, so no support account is
-seeded.
+All four operational roles are seeded. Support can read user profiles and add
+internal notes but cannot suspend, moderate content, view finance, or change
+settings. Finance settings require a second finance-admin or super-admin
+approval. MFA for production administrators is out of scope for this course
+project; sensitive actions instead require recent password confirmation.
 
 Seed contents (idempotent, safe to run repeatedly):
 
@@ -111,7 +115,7 @@ Seed contents (idempotent, safe to run repeatedly):
   Beheshti, Tarbiat Modares, K. N. Toosi, Allameh Tabataba'i, Kharazmi, Alzahra
   (Persian names + English aliases)
 - 7 courses for University of Tehran
-- 7 demo accounts and fixed roles
+- 8 demo accounts and fixed roles
 - 10 ads: 8 published, 1 paused, 1 hidden
 
 ## Database commands

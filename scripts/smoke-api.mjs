@@ -200,6 +200,7 @@ async function main() {
     body: { identifier: regUsername, password: regPassword },
   });
   record('login (registered user)', r.status < 300 && cookies['session'], `status=${r.status}`);
+  const regUserId = r.body && r.body.user ? r.body.user.id : undefined;
   const regSession = { session: cookies['session'] };
 
   r = await call('/api/v1/profile/me');
@@ -225,6 +226,7 @@ async function main() {
     { u: 'tutor_math', p: 'tutor123', expect: 'ok' },
     { u: 'learner_physics', p: 'learner123', expect: 'ok' },
     { u: 'moderator', p: 'moderator123', expect: 'ok' },
+    { u: 'support_agent', p: 'support123', expect: 'ok' },
     { u: 'finance_admin', p: 'finance123', expect: 'ok' },
     { u: 'unverified_user', p: 'unverified123', expect: 'reject' },
     { u: 'suspended_user', p: 'suspended123', expect: 'reject' },
@@ -260,6 +262,8 @@ async function main() {
   const learner = { cookies: sessions.learner_physics.cookies };
   const admin = { cookies: sessions.admin.cookies };
   const moderator = { cookies: sessions.moderator.cookies };
+  const support = { cookies: sessions.support_agent.cookies };
+  const finance = { cookies: sessions.finance_admin.cookies };
 
   // --- tutor ad lifecycle ---------------------------------------------------
   cookies = tutor.cookies;
@@ -444,6 +448,272 @@ async function main() {
     `status=${r.status} ${JSON.stringify(r.body).slice(0, 120)}`,
   );
 
+  // --- phase 13: admin console, roles and audit ------------------------------
+  cookies = support.cookies;
+  r = await call('/api/v1/admin/users/search?q=learner_physics');
+  record(
+    'support: user search',
+    r.status === 200 && Array.isArray(r.body),
+    `status=${r.status}`,
+  );
+
+  r = await call(
+    `/api/v1/admin/users/${sessions.learner_physics.user.id}/profile`,
+  );
+  record(
+    'support: user profile view (audited)',
+    r.status === 200 && r.body && r.body.user,
+    `status=${r.status}`,
+  );
+
+  r = await call(
+    `/api/v1/admin/users/${sessions.learner_physics.user.id}/notes`,
+    {
+      method: 'POST',
+      body: { body: `Identity checked by smoke run ${suffix}` },
+    },
+  );
+  record(
+    'support: internal note',
+    r.status < 300 && r.body && r.body.id,
+    `status=${r.status}`,
+  );
+
+  r = await call(
+    `/api/v1/admin/users/${sessions.learner_physics.user.id}/suspend`,
+    { method: 'POST', body: { reason: 'smoke wrong role' } },
+  );
+  record('support: suspend user -> 403', r.status === 403, `status=${r.status}`);
+
+  r = await call('/api/v1/admin/finance/summary');
+  record('support: finance view -> 403', r.status === 403, `status=${r.status}`);
+
+  r = await call('/api/v1/admin/settings');
+  record('support: settings view -> 403', r.status === 403, `status=${r.status}`);
+
+  r = await call('/api/v1/admin/audit');
+  record('support: audit view -> 403', r.status === 403, `status=${r.status}`);
+
+  cookies = moderator.cookies;
+  r = await call('/api/v1/admin/finance/summary');
+  record('moderator: finance view -> 403', r.status === 403, `status=${r.status}`);
+
+  r = await call('/api/v1/admin/settings', {
+    method: 'POST',
+    body: { key: 'currency_display', value: 'toman' },
+  });
+  record('moderator: change setting -> 403', r.status === 403, `status=${r.status}`);
+
+  r = await call('/api/v1/admin/audit');
+  record('moderator: audit view -> 403', r.status === 403, `status=${r.status}`);
+
+  cookies = finance.cookies;
+  const financePaths = [
+    ['finance summary', '/api/v1/admin/finance/summary'],
+    ['finance transactions', '/api/v1/admin/finance/transactions?limit=10'],
+    ['finance ledger', '/api/v1/admin/finance/ledger?limit=10'],
+    [
+      'finance reconciliation',
+      `/api/v1/admin/finance/reconciliation?date=${new Date().toISOString().slice(0, 10)}`,
+    ],
+    ['finance disputes', '/api/v1/admin/finance/disputes'],
+    ['finance refunds', '/api/v1/admin/finance/refunds'],
+    ['finance payouts', '/api/v1/admin/finance/payouts'],
+  ];
+  for (const [label, path] of financePaths) {
+    r = await call(path);
+    record(`finance-admin: ${label}`, r.status === 200, `status=${r.status}`);
+  }
+
+  r = await call('/api/v1/admin/exports/payments');
+  record(
+    'finance-admin: capped payments export',
+    r.status === 200 &&
+      r.body &&
+      r.body.cap === 1000 &&
+      r.body.rowCount <= 1000 &&
+      typeof r.body.csv === 'string' &&
+      !r.body.csv.includes('@'),
+    `status=${r.status}`,
+  );
+
+  r = await call('/api/v1/admin/exports/users');
+  record('finance-admin: user export -> 403', r.status === 403, `status=${r.status}`);
+
+  r = await call('/api/v1/admin/audit');
+  record('finance-admin: audit view -> 403', r.status === 403, `status=${r.status}`);
+
+  r = await call('/api/v1/admin/users/search?q=learner');
+  record('finance-admin: user search -> 403', r.status === 403, `status=${r.status}`);
+
+  cookies = admin.cookies;
+
+  if (regUserId) {
+    r = await call(`/api/v1/admin/users/${regUserId}/suspend`, {
+      method: 'POST',
+      body: { reason: 'Phase 13 smoke suspension' },
+    });
+    record(
+      'admin: suspend user with reason',
+      r.status < 300 && r.body && r.body.status === 'suspended',
+      `status=${r.status}`,
+    );
+
+    r = await call(`/api/v1/admin/users/${regUserId}/profile`);
+    record(
+      'admin: suspended user visible in profile',
+      r.status === 200 && r.body.user.status === 'suspended',
+      `status=${r.status}`,
+    );
+
+    r = await call(`/api/v1/admin/users/${regUserId}/activate`, {
+      method: 'POST',
+    });
+    record(
+      'admin: reactivate user',
+      r.status < 300 && r.body && r.body.status === 'active',
+      `status=${r.status}`,
+    );
+  } else {
+    record('admin: suspend user with reason', false, 'missing registered user id');
+  }
+
+  r = await call('/api/v1/admin/audit?limit=50&action=admin.user.view');
+  record(
+    'admin: view append-only audit events',
+    r.status === 200 && Array.isArray(r.body) && r.body.length > 0,
+    `status=${r.status}`,
+  );
+
+  r = await call('/api/v1/admin/exports/users');
+  record(
+    'admin: capped users export',
+    r.status === 200 && r.body && r.body.cap === 1000,
+    `status=${r.status}`,
+  );
+
+  r = await call('/api/v1/admin/settings');
+  record(
+    'admin: versioned settings list',
+    r.status === 200 && r.body && r.body.effective && r.body.versions,
+    `status=${r.status}`,
+  );
+
+  r = await call('/api/v1/admin/settings', {
+    method: 'POST',
+    body: { key: 'currency_display', value: 'toman' },
+  });
+  record(
+    'admin: non-finance setting auto-approved with version',
+    r.status < 300 && r.body && r.body.status === 'approved' && r.body.version > 0,
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 140)}`,
+  );
+
+  r = await call('/api/v1/admin/settings', {
+    method: 'POST',
+    body: { key: 'release_delay_hours', value: '48' },
+  });
+  const pendingFinanceVersion = r.body;
+  record(
+    'admin: finance setting requires second approval',
+    r.status < 300 && pendingFinanceVersion && pendingFinanceVersion.status === 'pending',
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 140)}`,
+  );
+
+  cookies = finance.cookies;
+  if (pendingFinanceVersion && pendingFinanceVersion.id) {
+    r = await call(
+      `/api/v1/admin/settings/${encodeURIComponent(pendingFinanceVersion.id)}/approve`,
+      { method: 'POST', body: {} },
+    );
+    record(
+      'finance-admin: second approval of finance setting',
+      r.status < 300 && r.body && r.body.status === 'approved',
+      `status=${r.status}`,
+    );
+  } else {
+    record('finance-admin: second approval of finance setting', false, 'missing pending version');
+  }
+
+  r = await call('/api/v1/admin/settings', {
+    method: 'POST',
+    body: { key: 'commission_rate', value: '12' },
+  });
+  const selfApprovalCandidate = r.body;
+  record(
+    'finance-admin: creates pending commission change',
+    r.status < 300 && selfApprovalCandidate && selfApprovalCandidate.status === 'pending',
+    `status=${r.status}`,
+  );
+
+  if (selfApprovalCandidate && selfApprovalCandidate.id) {
+    r = await call(
+      `/api/v1/admin/settings/${encodeURIComponent(selfApprovalCandidate.id)}/approve`,
+      { method: 'POST', body: {} },
+    );
+    record(
+      'finance-admin: self-approval rejected (403)',
+      r.status === 403,
+      `status=${r.status}`,
+    );
+
+    cookies = admin.cookies;
+    r = await call(
+      `/api/v1/admin/settings/${encodeURIComponent(selfApprovalCandidate.id)}/approve`,
+      { method: 'POST', body: {} },
+    );
+    record(
+      'admin: approves finance change by a different actor',
+      r.status < 300 && r.body && r.body.status === 'approved',
+      `status=${r.status}`,
+    );
+  } else {
+    record('finance-admin: self-approval rejected (403)', false, 'missing pending version');
+  }
+
+  cookies = admin.cookies;
+  r = await call('/api/v1/admin/settings', {
+    method: 'POST',
+    body: { key: 'checkout_paused', value: 'true' },
+  });
+  record(
+    'admin: pause checkout',
+    r.status < 300 && r.body && r.body.status === 'approved',
+    `status=${r.status}`,
+  );
+
+  cookies = {};
+  r = await call('/api/v1/admin/settings/effective');
+  record('anonymous: settings effective -> 401', r.status === 401, `status=${r.status}`);
+  r = await call('/api/v1/ads');
+  record(
+    'public browsing works while checkout is paused',
+    r.status === 200 && r.body && Array.isArray(r.body.data),
+    `status=${r.status}`,
+  );
+
+  cookies = admin.cookies;
+  r = await call('/api/v1/admin/settings/effective');
+  record(
+    'admin: checkout pause effective',
+    r.status === 200 && r.body && r.body.checkout_paused && r.body.checkout_paused.value === 'true',
+    `status=${r.status}`,
+  );
+
+  r = await call('/api/v1/admin/settings', {
+    method: 'POST',
+    body: { key: 'checkout_paused', value: 'false' },
+  });
+  record(
+    'admin: resume checkout',
+    r.status < 300 && r.body && r.body.value === 'false',
+    `status=${r.status}`,
+  );
+
+  cookies = learner.cookies;
+  r = await call('/api/v1/admin/settings');
+  record('learner: settings view -> 403', r.status === 403, `status=${r.status}`);
+
   // --- resources ------------------------------------------------------------
   cookies = tutor.cookies;
   r = await call('/api/v1/resources/listings', {
@@ -552,6 +822,8 @@ async function main() {
       { name: 'tutor', cookies: tutor.cookies },
       { name: 'admin', cookies: admin.cookies },
       { name: 'moderator', cookies: moderator.cookies },
+      { name: 'support', cookies: support.cookies },
+      { name: 'finance', cookies: finance.cookies },
     ];
     for (const roleSet of roleSets) {
       cookies = roleSet.cookies;

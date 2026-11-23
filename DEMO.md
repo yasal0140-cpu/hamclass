@@ -57,14 +57,19 @@ Then restart the terminal and run `pnpm demo:setup` again.
 | Tutor | `tutor_math` | `tutor123` | Owns the seeded ads |
 | Learner | `learner_physics` | `learner123` | Can book classes |
 | Moderator | `moderator` | `moderator123` | Moderation/report queues |
+| Support | `support_agent` | `support123` | User search, profiles and notes |
 | Finance admin | `finance_admin` | `finance123` | Payouts and reconciliation |
 | Unverified | `unverified_user` | `unverified123` | Login rejected by design |
 | Suspended | `suspended_user` | `suspended123` | Login rejected by design |
 
 The last two accounts are intentionally blocked so the verification and
-suspension rules can be demonstrated. The five active accounts can sign in.
+suspension rules can be demonstrated. The six active accounts can sign in.
 
-There is no `support` role or support demo account in the schema/migrations.
+Support is deliberately least-privilege: it can search users, read profiles and
+add internal notes, but cannot suspend, moderate content, view finance or change
+settings. Finance settings require a second finance-admin/super-admin approval.
+MFA is out of scope for this project; sensitive actions require recent password
+confirmation instead.
 
 ## 3. Suggested walkthrough (~5-7 minutes)
 
@@ -101,12 +106,16 @@ Log in as `learner_physics` / `learner123`.
 
 Payments are simulated (`provider: fake`); no money moves.
 
-### Admin, moderator, finance
+### Admin console, moderator, support, finance
 
-- `admin` / `admin123`: university suggestions, moderation, users, pilot
-  metrics, commission setting.
-- `moderator` / `moderator123`: moderation queue and reports.
-- `finance_admin` / `finance123`: finance reconciliation and payout requests.
+- `admin` / `admin123`: `/admin` console — user search/profile/notes/suspend,
+  queues, versioned settings, finance views, immutable audit, university
+  suggestions/merge/aliases.
+- `moderator` / `moderator123`: moderation queue, reports, ad/resource/review
+  queues, suspend/reactivate with a reason.
+- `support_agent` / `support123`: user search, profile and internal notes only.
+- `finance_admin` / `finance123`: finance views, capped exports, refunds,
+  releases, payouts and the second approval for finance settings.
 
 ## 4. Database reset and inspection
 
