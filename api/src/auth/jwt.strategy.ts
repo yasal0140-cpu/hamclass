@@ -9,6 +9,7 @@ import { readSessionCookie } from './session-cookie';
 const ASSIGNED_ROLES = new Set([
   'user',
   'moderator',
+  'support',
   'finance-admin',
   'super-admin',
 ]);
@@ -99,6 +100,7 @@ export default class JwtStrategy extends PassportStrategy(Strategy) {
       ...result,
       roles,
       sessionId: session.id,
+      reauthenticatedAt: session.reauthenticatedAt,
     };
   }
 }

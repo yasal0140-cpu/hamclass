@@ -1,18 +1,32 @@
 import { ForbiddenException } from '@nestjs/common';
 
-export type AppRole = 'user' | 'moderator' | 'finance-admin' | 'super-admin';
+export type AppRole =
+  | 'user'
+  | 'moderator'
+  | 'support'
+  | 'finance-admin'
+  | 'super-admin';
 
 export type Permission =
   | 'users:suspend'
   | 'users:activate'
   | 'users:read'
+  | 'users:note'
+  | 'roles:manage'
   | 'ads:moderate'
   | 'reviews:moderate'
   | 'reports:read'
   | 'reports:resolve'
   | 'commission:manage'
+  | 'settings:read'
+  | 'settings:manage'
+  | 'settings:approve'
   | 'bookings:read'
   | 'payments:read'
+  | 'finance:read'
+  | 'exports:finance'
+  | 'exports:all'
+  | 'audit:read'
   | 'payouts:manage'
   | 'metrics:read'
   | 'universities:manage'
@@ -24,16 +38,27 @@ const rolePermissions: Record<AppRole, ReadonlySet<Permission>> = {
     'users:suspend',
     'users:activate',
     'users:read',
+    'users:note',
     'ads:moderate',
     'reviews:moderate',
     'reports:read',
     'reports:resolve',
     'resources:moderate',
   ]),
+  support: new Set([
+    'users:read',
+    'users:note',
+    'reports:read',
+  ]),
   'finance-admin': new Set([
     'commission:manage',
+    'settings:read',
+    'settings:manage',
+    'settings:approve',
     'bookings:read',
     'payments:read',
+    'finance:read',
+    'exports:finance',
     'payouts:manage',
     'metrics:read',
   ]),
@@ -41,13 +66,22 @@ const rolePermissions: Record<AppRole, ReadonlySet<Permission>> = {
     'users:suspend',
     'users:activate',
     'users:read',
+    'users:note',
+    'roles:manage',
     'ads:moderate',
     'reviews:moderate',
     'reports:read',
     'reports:resolve',
     'commission:manage',
+    'settings:read',
+    'settings:manage',
+    'settings:approve',
     'bookings:read',
     'payments:read',
+    'finance:read',
+    'exports:finance',
+    'exports:all',
+    'audit:read',
     'payouts:manage',
     'metrics:read',
     'universities:manage',

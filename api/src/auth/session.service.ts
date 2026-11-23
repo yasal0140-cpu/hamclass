@@ -50,11 +50,25 @@ export class SessionService {
           expiresAt,
           absoluteExpiresAt,
           lastActivityAt: now,
+          // A fresh login counts as a recent password confirmation.
+          reauthenticatedAt: now,
         },
       });
     });
 
     return { token, sessionId: id };
+  }
+
+  async markReauthenticated(userId: string, sessionId: string) {
+    const now = new Date();
+    const result = await this.prisma.session.updateMany({
+      where: { id: sessionId, userId, revokedAt: null },
+      data: { reauthenticatedAt: now },
+    });
+    if (result.count !== 1) {
+      throw new Error('Session is no longer active');
+    }
+    return now;
   }
 
   async revokeSession(userId: string, sessionId: string) {

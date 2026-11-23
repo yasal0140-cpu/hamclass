@@ -49,6 +49,7 @@ describe('SessionService', () => {
         expiresAt: expect.any(Date),
         absoluteExpiresAt: expect.any(Date),
         lastActivityAt: expect.any(Date),
+        reauthenticatedAt: expect.any(Date),
       },
     });
     const createData = transaction.session.create.mock.calls[0][0].data;

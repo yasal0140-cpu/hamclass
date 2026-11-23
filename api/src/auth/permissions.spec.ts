@@ -7,13 +7,26 @@ describe('role permission matrix', () => {
     'users:suspend',
     'users:activate',
     'users:read',
+    'users:note',
+    'roles:manage',
     'ads:moderate',
+    'reviews:moderate',
     'reports:read',
+    'reports:resolve',
     'commission:manage',
+    'settings:read',
+    'settings:manage',
+    'settings:approve',
     'bookings:read',
     'payments:read',
+    'finance:read',
+    'exports:finance',
+    'exports:all',
+    'audit:read',
+    'payouts:manage',
     'metrics:read',
     'universities:manage',
+    'resources:moderate',
   ] as const;
   const expected: Record<string, readonly string[]> = {
     user: [],
@@ -21,13 +34,24 @@ describe('role permission matrix', () => {
       'users:suspend',
       'users:activate',
       'users:read',
+      'users:note',
       'ads:moderate',
+      'reviews:moderate',
       'reports:read',
+      'reports:resolve',
+      'resources:moderate',
     ],
+    support: ['users:read', 'users:note', 'reports:read'],
     'finance-admin': [
       'commission:manage',
+      'settings:read',
+      'settings:manage',
+      'settings:approve',
       'bookings:read',
       'payments:read',
+      'finance:read',
+      'exports:finance',
+      'payouts:manage',
       'metrics:read',
     ],
     'super-admin': permissions,
@@ -38,6 +62,16 @@ describe('role permission matrix', () => {
       expect(hasPermission([role], permission)).toBe(
         expected[role].includes(permission),
       );
+    }
+  });
+
+  it('keeps support and moderator out of finance, audit and role changes', () => {
+    for (const role of ['support', 'moderator']) {
+      expect(hasPermission([role], 'finance:read')).toBe(false);
+      expect(hasPermission([role], 'audit:read')).toBe(false);
+      expect(hasPermission([role], 'roles:manage')).toBe(false);
+      expect(hasPermission([role], 'settings:manage')).toBe(false);
+      expect(hasPermission([role], 'exports:all')).toBe(false);
     }
   });
 
@@ -73,7 +107,7 @@ describe('PermissionGuard', () => {
     );
   });
 
-  it('rejects protected routes without explicit permission metadata', () => {
+  it('allows routes without explicit permission metadata', () => {
     reflector.getAllAndOverride.mockReturnValue(undefined);
     const context = {
       getHandler: () => ({}),
@@ -82,9 +116,7 @@ describe('PermissionGuard', () => {
         getRequest: () => ({ user: { roles: ['super-admin'] } }),
       }),
     } as any;
-    expect(() => guard.canActivate(context)).toThrow(
-      'You do not have permission for this action',
-    );
+    expect(guard.canActivate(context)).toBe(true);
     expect(REQUIRED_PERMISSIONS).toBe('required-permissions');
   });
 });

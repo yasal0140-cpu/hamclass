@@ -27,6 +27,8 @@ import {
 } from '../auth/session-cookie';
 import { AccountRequestDto } from './dto/account-request.dto';
 import { UserAccountService } from './user-account.service';
+import { ReauthenticateDto } from './dto/reauthenticate.dto';
+import { AuditService } from '../audit/audit.service';
 
 @Controller('users')
 export default class UserController {
@@ -35,6 +37,7 @@ export default class UserController {
     private sessions: SessionService,
     private passwordResets: PasswordResetService,
     private accounts: UserAccountService,
+    private audit: AuditService,
   ) {}
 
   @Post('register')
@@ -80,6 +83,13 @@ export default class UserController {
       readSessionCookie(request),
     );
     setSessionCookie(response, session.token);
+    await this.audit.record({
+      actorId: user.id,
+      action: 'auth.login',
+      targetType: 'session',
+      targetId: session.sessionId,
+      details: JSON.stringify({ ip: request.ip || 'unknown' }),
+    });
 
     return {
       user: { id: user.id, email: user.email, username: user.username },
@@ -88,6 +98,32 @@ export default class UserController {
         process.env.FRONTEND_URL || 'http://localhost:3000',
       ),
     };
+  }
+
+  @Post('reauthenticate')
+  @UseGuards(AuthGuard)
+  async reauthenticate(
+    @Body() dto: ReauthenticateDto,
+    @Request() request: { user: { id: string; sessionId: string } },
+  ) {
+    const user = await this.userService.findById(request.user.id);
+    if (
+      !user?.passwordHash ||
+      !(await this.userService.validateUser(dto.password, user.passwordHash))
+    ) {
+      throw new UnauthorizedException('Password confirmation failed');
+    }
+    const reauthenticatedAt = await this.sessions.markReauthenticated(
+      request.user.id,
+      request.user.sessionId,
+    );
+    await this.audit.record({
+      actorId: request.user.id,
+      action: 'auth.reauthenticate',
+      targetType: 'session',
+      targetId: request.user.sessionId,
+    });
+    return { reauthenticatedAt };
   }
 
   @Post('logout')

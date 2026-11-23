@@ -17,6 +17,7 @@ describe('UserController session login/logout', () => {
     requestDeletion: jest.fn(),
     findUser: jest.fn(),
   };
+  const audit = { record: jest.fn() };
   let controller: UserController;
   const response = { setHeader: jest.fn() };
 
@@ -27,6 +28,7 @@ describe('UserController session login/logout', () => {
       sessions as any,
       passwordResets as any,
       accounts as any,
+      audit as any,
     );
   });
 
