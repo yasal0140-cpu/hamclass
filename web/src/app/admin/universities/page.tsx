@@ -14,7 +14,7 @@ type University = {
   id: string;
   name: string;
   isActive: boolean;
-  aliases: { name: string }[];
+  aliases: { id: string; name: string }[];
   _count: { ads: number };
 };
 
@@ -30,6 +30,11 @@ export default function AdminUniversitiesPage() {
   const [rejectOpen, setRejectOpen] = useState<{ id: string; name: string } | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [rejecting, setRejecting] = useState(false);
+  const [aliasUniversity, setAliasUniversity] = useState<University | null>(null);
+  const [aliasList, setAliasList] = useState<{ id: string; name: string }[]>([]);
+  const [aliasName, setAliasName] = useState('');
+  const [aliasBusy, setAliasBusy] = useState(false);
+  const [aliasLoading, setAliasLoading] = useState(false);
 
   useEffect(() => {
     const apiUrl = apiBase();
@@ -142,6 +147,70 @@ export default function AdminUniversitiesPage() {
     }
   };
 
+  const openAliases = async (university: University) => {
+    setAliasUniversity(university);
+    setAliasName('');
+    setAliasLoading(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `${apiBase()}/api/v1/universities/${encodeURIComponent(university.id)}`,
+        { credentials: 'include' },
+      );
+      if (!response.ok) throw new Error(fa.loadingError);
+      const data = (await response.json()) as { aliases?: { id: string; name: string }[] };
+      setAliasList(data.aliases ?? []);
+    } catch {
+      setAliasList(university.aliases ?? []);
+    } finally {
+      setAliasLoading(false);
+    }
+  };
+
+  const addAlias = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!aliasUniversity || !aliasName.trim()) return;
+    setAliasBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `${apiBase()}/api/v1/admin/universities/${encodeURIComponent(aliasUniversity.id)}/aliases`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ name: aliasName.trim() }),
+        },
+      );
+      if (!response.ok) throw new Error('افزودن نام جایگزین انجام نشد');
+      const created = (await response.json()) as { id: string; name: string };
+      setAliasList((current) => [...current, created]);
+      setAliasName('');
+      setMergeSuccess('نام جایگزین ثبت شد.');
+    } catch {
+      setError('افزودن نام جایگزین انجام نشد');
+    } finally {
+      setAliasBusy(false);
+    }
+  };
+
+  const removeAlias = async (aliasId: string) => {
+    setAliasBusy(true);
+    setError(null);
+    try {
+      const response = await fetch(
+        `${apiBase()}/api/v1/admin/universities/aliases/${encodeURIComponent(aliasId)}`,
+        { method: 'DELETE', credentials: 'include' },
+      );
+      if (!response.ok) throw new Error('حذف نام جایگزین انجام نشد');
+      setAliasList((current) => current.filter((alias) => alias.id !== aliasId));
+    } catch {
+      setError('حذف نام جایگزین انجام نشد');
+    } finally {
+      setAliasBusy(false);
+    }
+  };
+
   if (loading) {
     return (
       <main className="min-h-screen p-4" id="main-content">
@@ -211,15 +280,24 @@ export default function AdminUniversitiesPage() {
                   </td>
                   <td className="p-3 text-muted-foreground">{uni._count.ads}</td>
                   <td className="p-3">
-                    {uni.isActive && universities.length > 1 && (
+                    <div className="flex flex-wrap gap-2">
                       <Button
                         variant="outline"
                         size="sm"
-                        onClick={() => startMerge(uni.id)}
+                        onClick={() => void openAliases(uni)}
                       >
-                        {fa.mergeButton}
+                        نام‌های جایگزین
                       </Button>
-                    )}
+                      {uni.isActive && universities.length > 1 && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => startMerge(uni.id)}
+                        >
+                          {fa.mergeButton}
+                        </Button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
@@ -278,6 +356,52 @@ onChange={(e) => setMergeReason(e.target.value)}
           {fa.dashboard}
         </Link>
       </div>
+
+      <Modal
+        open={aliasUniversity !== null}
+        onClose={() => setAliasUniversity(null)}
+        title={`نام‌های جایگزین ${aliasUniversity?.name ?? ''}`}
+      >
+        {aliasLoading ? (
+          <p className="text-sm text-muted-foreground">{fa.loading}</p>
+        ) : (
+          <ul className="space-y-2 text-sm">
+            {aliasList.length === 0 && (
+              <li className="text-muted-foreground">نام جایگزینی ثبت نشده است.</li>
+            )}
+            {aliasList.map((alias) => (
+              <li
+                key={alias.id}
+                className="flex items-center justify-between gap-2 rounded-card border border-hairline p-2"
+              >
+                <span>{alias.name}</span>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void removeAlias(alias.id)}
+                  disabled={aliasBusy}
+                >
+                  حذف
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <form onSubmit={addAlias} className="space-y-3">
+          <Input
+            label="نام جایگزین جدید"
+            value={aliasName}
+            onChange={(event) => setAliasName(event.target.value)}
+          />
+          <Button
+            type="submit"
+            isLoading={aliasBusy}
+            disabled={!aliasName.trim()}
+          >
+            افزودن نام جایگزین
+          </Button>
+        </form>
+      </Modal>
     </main>
   );
 }
