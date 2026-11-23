@@ -2,17 +2,22 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { calculateRate } from '../../../packages/shared/src/analytics-metrics';
 import { assertPermission } from '../auth/permissions';
 import ReportService from '../report/report.service';
+import { AuditService } from '../audit/audit.service';
+import { SettingsService } from '../settings/settings.service';
 
 @Injectable()
 export default class AdminService {
   constructor(
     private prisma: PrismaService,
     private reportService: ReportService,
+    @Optional() private audit?: AuditService,
+    @Optional() private settings?: SettingsService,
   ) {}
 
   async suspendUser(
@@ -23,7 +28,7 @@ export default class AdminService {
   ) {
     assertPermission(actorRoles, 'users:suspend');
     const moderationReason = reason?.trim() || 'Suspended by moderator';
-    return this.prisma.$transaction(async (transaction) => {
+    const updated = await this.prisma.$transaction(async (transaction) => {
       const user = await transaction.user.findUnique({
         where: { id: userId },
       });
@@ -49,11 +54,19 @@ export default class AdminService {
       });
       return updated;
     });
+    await this.audit?.record({
+      actorId,
+      action: 'admin.user.suspend',
+      targetType: 'user',
+      targetId: userId,
+      details: JSON.stringify({ reason: moderationReason }),
+    });
+    return updated;
   }
 
   async activateUser(userId: string, actorId: string, actorRoles: string[]) {
     assertPermission(actorRoles, 'users:activate');
-    return this.prisma.$transaction(async (transaction) => {
+    const updated = await this.prisma.$transaction(async (transaction) => {
       const user = await transaction.user.findUnique({
         where: { id: userId },
       });
@@ -74,12 +87,38 @@ export default class AdminService {
       });
       return updated;
     });
+    await this.audit?.record({
+      actorId,
+      action: 'admin.user.activate',
+      targetType: 'user',
+      targetId: userId,
+    });
+    return updated;
   }
 
-  async setCommissionRate(rate: number, actorRoles: string[]) {
-    assertPermission(actorRoles, 'commission:manage');
-    // In a production system, this would be stored in a settings table
-    // For MVP, we store it as a system setting
+  async setCommissionRate(
+    rate: number,
+    actorIdOrRoles: string | string[],
+    actorRoles?: string[],
+  ) {
+    // Backward-compatible call shape: (rate, roles). New callers pass
+    // (rate, actorId, roles) so the change can be versioned and audited.
+    const actorId = Array.isArray(actorIdOrRoles) ? undefined : actorIdOrRoles;
+    const roles = Array.isArray(actorIdOrRoles)
+      ? actorIdOrRoles
+      : (actorRoles ?? []);
+    assertPermission(roles, 'commission:manage');
+    if (this.settings && actorId) {
+      // Finance settings are versioned and need a second approver. The
+      // legacy Settings row is updated only when the version becomes
+      // effective, so historical transactions keep their snapshots.
+      return this.settings.createChange({
+        key: 'commission_rate',
+        value: String(rate),
+        actorId,
+        roles,
+      });
+    }
     const setting = await this.prisma.settings.upsert({
       where: { key: 'commission_rate' },
       update: { value: String(rate) },
@@ -107,7 +146,7 @@ export default class AdminService {
 
   async disableAd(adId: string, actorId: string, actorRoles: string[]) {
     assertPermission(actorRoles, 'ads:moderate');
-    return this.prisma.$transaction(async (transaction) => {
+    const updated = await this.prisma.$transaction(async (transaction) => {
       const ad = await transaction.ad.findUnique({ where: { id: adId } });
       if (!ad) {
         throw new NotFoundException('Ad not found');
@@ -126,6 +165,13 @@ export default class AdminService {
       });
       return updated;
     });
+    await this.audit?.record({
+      actorId,
+      action: 'moderation.ad.disable',
+      targetType: 'ad',
+      targetId: adId,
+    });
+    return updated;
   }
 
   async getReports(actorRoles: string[]) {
@@ -166,6 +212,12 @@ export default class AdminService {
         actorId,
       },
     });
+    await this.audit?.record({
+      actorId,
+      action: 'moderation.report.resolve',
+      targetType: 'report',
+      targetId: reportId,
+    });
     return updated;
   }
 
@@ -190,6 +242,12 @@ export default class AdminService {
         reason: resolutionNote,
         actorId,
       },
+    });
+    await this.audit?.record({
+      actorId,
+      action: 'moderation.report.dismiss',
+      targetType: 'report',
+      targetId: reportId,
     });
     return updated;
   }
@@ -216,7 +274,7 @@ export default class AdminService {
     if (!moderationReason && action !== 'restore') {
       throw new BadRequestException('A moderation reason is required');
     }
-    return this.prisma.$transaction(async (transaction) => {
+    const updated = await this.prisma.$transaction(async (transaction) => {
       const review = await transaction.review.findUnique({
         where: { id: reviewId },
       });
@@ -270,6 +328,16 @@ export default class AdminService {
       });
       return updated;
     });
+    await this.audit?.record({
+      actorId,
+      action: `moderation.review.${action}`,
+      targetType: 'review',
+      targetId: reviewId,
+      details: moderationReason
+        ? JSON.stringify({ reason: moderationReason })
+        : undefined,
+    });
+    return updated;
   }
 
   async getAllBookings(actorRoles: string[]) {

@@ -94,6 +94,7 @@ try {
     ['unverified_user', 'unverified123'],
     ['suspended_user', 'suspended123'],
     ['moderator', 'moderator123'],
+    ['support_agent', 'support123'],
     ['finance_admin', 'finance123'],
   ];
   const users = await client.query(

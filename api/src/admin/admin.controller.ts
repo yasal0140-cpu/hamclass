@@ -12,6 +12,7 @@ import AdminService from './admin.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { PermissionGuard } from '../auth/permission.guard';
 import { RequirePermissions } from '../auth/permissions.decorator';
+import { RecentAuthGuard } from '../auth/recent-auth.guard';
 
 /**
  * Commission rate (percent) as an integer between 0 and 100. A validated DTO
@@ -33,6 +34,7 @@ export default class AdminController {
 
   @Post('users/:id/suspend')
   @RequirePermissions('users:suspend')
+  @UseGuards(RecentAuthGuard)
   async suspendUser(
     @Param('id') userId: string,
     @Body() body: { reason?: string } = {},
@@ -48,6 +50,7 @@ export default class AdminController {
 
   @Post('users/:id/activate')
   @RequirePermissions('users:activate')
+  @UseGuards(RecentAuthGuard)
   async activateUser(@Param('id') userId: string, @Request() request: any) {
     return this.adminService.activateUser(
       userId,
@@ -64,8 +67,13 @@ export default class AdminController {
 
   @Post('commission')
   @RequirePermissions('commission:manage')
+  @UseGuards(RecentAuthGuard)
   async setCommission(@Body() body: SetCommissionDto, @Request() request: any) {
-    return this.adminService.setCommissionRate(body.rate, request.user.roles);
+    return this.adminService.setCommissionRate(
+      body.rate,
+      request.user.id,
+      request.user.roles,
+    );
   }
 
   @Post('ads/:id/disable')

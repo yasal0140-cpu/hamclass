@@ -4,6 +4,7 @@ import * as crypto from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import { normalizeUniversityName } from '../src/university/university-normalization';
+import { DEFAULT_SETTINGS } from '../src/settings/setting-defaults';
 
 const prisma = new PrismaClient();
 
@@ -444,6 +445,49 @@ async function main() {
   });
   await grantRole(financeUser.id, 'finance-admin');
 
+  // Support demo account (identity checks and internal notes, no moderation).
+  const supportUser = await prisma.user.upsert({
+    where: { username: 'support_agent' },
+    update: {
+      adultConfirmedAt,
+      status: 'active',
+      emailVerified: true,
+      university: '??????? ?????',
+    },
+    create: {
+      id: '00000000-0000-4000-8000-000000000008',
+      name: 'Support Agent',
+      email: 'support@ut.ac.ir',
+      username: 'support_agent',
+      university: '??????? ?????',
+      universityId: university.id,
+      role: 'user',
+      passwordHash: await hashPassword('support123'),
+      emailVerified: true,
+      adultConfirmedAt,
+    },
+  });
+  await grantRole(supportUser.id, 'support');
+
+  // Version-1 defaults for every versioned setting. Later changes append
+  // versions and never rewrite these rows.
+  for (const setting of DEFAULT_SETTINGS) {
+    await prisma.settingVersion.upsert({
+      where: { key_version: { key: setting.key, version: 1 } },
+      update: {},
+      create: {
+        key: setting.key,
+        value: setting.value,
+        version: 1,
+        status: 'approved',
+        effectiveAt: new Date(0),
+        createdById: adminUser.id,
+        approvedById: adminUser.id,
+        approvedAt: new Date(),
+      },
+    });
+  }
+
   // Seed 10 tutoring ads owned by the tutor user
   const ads = [
     {
@@ -799,6 +843,8 @@ async function main() {
   console.log(`- Suspended: ${suspendedUser.username} (account suspended)`);
   console.log(`- Moderator: ${moderatorUser.username} (moderator)`);
   console.log(`- Finance: ${financeUser.username} (finance-admin)`);
+  console.log(`- Support: ${supportUser.username} (support)`);
+  console.log(`- Versioned settings: ${DEFAULT_SETTINGS.length} defaults`);
   console.log(`- Universities: ${seededUniversities.length}`);
   console.log(`- University: ${university.name} (${university.id})`);
   console.log(`- Courses: ${[calculus.title, physics.title, english.title, programming.title, stats.title, chemistry.title, linearAlgebra.title].join(', ')}`);

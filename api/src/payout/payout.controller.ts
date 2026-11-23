@@ -10,13 +10,17 @@ import {
 } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
 import { VerifiedUserGuard } from '../auth/verified-user.guard';
-import { AdminGuard } from '../auth/admin.guard';
 import { FinanceAdminGuard } from '../auth/finance-admin.guard';
+import { RecentAuthGuard } from '../auth/recent-auth.guard';
+import { AuditService } from '../audit/audit.service';
 import { PayoutService } from './payout.service';
 
 @Controller('payouts')
 export default class PayoutController {
-  constructor(private payoutService: PayoutService) {}
+  constructor(
+    private payoutService: PayoutService,
+    private audit: AuditService,
+  ) {}
 
   @Post('accounts')
   @UseGuards(AuthGuard, VerifiedUserGuard)
@@ -71,9 +75,15 @@ export default class PayoutController {
   // Finance admin endpoints
   @Get('finance/reconciliation')
   @UseGuards(AuthGuard, FinanceAdminGuard)
-  async getReconciliation(@Query('date') date?: string) {
+  async getReconciliation(@Request() req: any, @Query('date') date?: string) {
     const reportDate = date ? new Date(date) : new Date();
-    return this.payoutService.getReconciliationReport(reportDate);
+    const result = await this.payoutService.getReconciliationReport(reportDate);
+    await this.audit.record({
+      actorId: req.user.id,
+      action: 'finance.reconciliation.view',
+      details: JSON.stringify({ date: reportDate.toISOString().slice(0, 10) }),
+    });
+    return result;
   }
 
   @Get('finance/requests')
@@ -112,62 +122,98 @@ export default class PayoutController {
   }
 
   @Post('finance/requests/:id/approve')
-  @UseGuards(AuthGuard, FinanceAdminGuard)
+  @UseGuards(AuthGuard, FinanceAdminGuard, RecentAuthGuard)
   async approvePayout(@Param('id') requestId: string, @Request() req: any) {
-    return this.payoutService.approvePayout(
+    const result = await this.payoutService.approvePayout(
       requestId,
       req.user.id,
       req.user.roles,
     );
+    await this.audit.record({
+      actorId: req.user.id,
+      action: 'finance.payout.approve',
+      targetType: 'payout',
+      targetId: requestId,
+    });
+    return result;
   }
 
   @Post('finance/requests/:id/reject')
-  @UseGuards(AuthGuard, FinanceAdminGuard)
+  @UseGuards(AuthGuard, FinanceAdminGuard, RecentAuthGuard)
   async rejectPayout(
     @Param('id') requestId: string,
     @Body() body: { reason: string },
     @Request() req: any,
   ) {
-    return this.payoutService.rejectPayout(
+    const result = await this.payoutService.rejectPayout(
       requestId,
       req.user.id,
       body.reason,
       req.user.roles,
     );
+    await this.audit.record({
+      actorId: req.user.id,
+      action: 'finance.payout.reject',
+      targetType: 'payout',
+      targetId: requestId,
+      details: JSON.stringify({ reason: body.reason?.slice(0, 200) }),
+    });
+    return result;
   }
 
   @Post('finance/requests/:id/start')
-  @UseGuards(AuthGuard, FinanceAdminGuard)
+  @UseGuards(AuthGuard, FinanceAdminGuard, RecentAuthGuard)
   async startPayout(@Param('id') requestId: string, @Request() req: any) {
-    return this.payoutService.startPayoutProcessing(
+    const result = await this.payoutService.startPayoutProcessing(
       requestId,
       req.user.id,
       req.user.roles,
     );
+    await this.audit.record({
+      actorId: req.user.id,
+      action: 'finance.payout.start',
+      targetType: 'payout',
+      targetId: requestId,
+    });
+    return result;
   }
 
   @Post('finance/requests/:id/complete')
-  @UseGuards(AuthGuard, FinanceAdminGuard)
+  @UseGuards(AuthGuard, FinanceAdminGuard, RecentAuthGuard)
   async completePayout(
     @Param('id') requestId: string,
     @Body() body: { providerRef: string },
     @Request() req: any,
   ) {
-    return this.payoutService.completePayout(
+    const result = await this.payoutService.completePayout(
       requestId,
       req.user.id,
       body.providerRef,
       req.user.roles,
     );
+    await this.audit.record({
+      actorId: req.user.id,
+      action: 'finance.payout.complete',
+      targetType: 'payout',
+      targetId: requestId,
+    });
+    return result;
   }
 
   @Post('finance/requests/:id/cancel')
-  @UseGuards(AuthGuard, FinanceAdminGuard)
+  @UseGuards(AuthGuard, FinanceAdminGuard, RecentAuthGuard)
   async cancelPayout(@Param('id') requestId: string, @Request() req: any) {
-    return this.payoutService.cancelPayout(
+    const result = await this.payoutService.cancelPayout(
       requestId,
       req.user.id,
       req.user.roles,
     );
+    await this.audit.record({
+      actorId: req.user.id,
+      action: 'finance.payout.cancel',
+      targetType: 'payout',
+      targetId: requestId,
+    });
+    return result;
   }
 }

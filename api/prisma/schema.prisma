@@ -98,6 +98,44 @@ model User {
   ledgerAccounts       LedgerAccount[]
   paymentsCreated     Payment[]             @relation("PaymentCreator")
   resourceOrdersCreated ResourceOrder[]      @relation("ResourceOrderCreator")
+  notesAboutMe        UserNote[]            @relation("UserNotes")
+  notesAuthored       UserNote[]            @relation("UserNoteAuthor")
+  settingVersions     SettingVersion[]      @relation("SettingVersionCreator")
+  settingApprovals    SettingVersion[]      @relation("SettingVersionApprover")
+}
+
+model UserNote {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  authorId  String   @db.Uuid
+  body      String
+  createdAt DateTime @default(now()) @db.Timestamptz(6)
+  user      User     @relation("UserNotes", fields: [userId], references: [id], onDelete: Cascade)
+  author    User     @relation("UserNoteAuthor", fields: [authorId], references: [id], onDelete: Restrict)
+
+  @@index([userId, createdAt])
+}
+
+/// Versioned platform settings. Finance settings stay `pending` until a
+/// different finance-admin/super-admin approves them. A version only becomes
+/// effective at `effectiveAt`, so historical snapshots are never rewritten.
+model SettingVersion {
+  id           String    @id @default(uuid()) @db.Uuid
+  key          String
+  value        String
+  version      Int
+  status       String    @default("pending") // "pending" | "approved" | "rejected"
+  effectiveAt  DateTime  @db.Timestamptz(6)
+  createdById  String?   @db.Uuid
+  approvedById String?   @db.Uuid
+  approvedAt   DateTime? @db.Timestamptz(6)
+  createdAt    DateTime  @default(now()) @db.Timestamptz(6)
+  createdBy    User?     @relation("SettingVersionCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  approvedBy   User?     @relation("SettingVersionApprover", fields: [approvedById], references: [id], onDelete: SetNull)
+
+  @@unique([key, version])
+  @@index([key, status, effectiveAt])
+  @@index([status, createdAt])
 }
 
 model University {
@@ -394,6 +432,7 @@ model Session {
   expiresAt         DateTime  @db.Timestamptz(6)
   absoluteExpiresAt DateTime  @db.Timestamptz(6)
   lastActivityAt    DateTime  @default(now()) @db.Timestamptz(6)
+  reauthenticatedAt DateTime? @db.Timestamptz(6)
   revokedAt         DateTime? @db.Timestamptz(6)
   createdAt         DateTime  @default(now()) @db.Timestamptz(6)
 

@@ -21,10 +21,14 @@ import { PayoutModule } from './payout/payout.module';
 import { OriginValidationMiddleware } from './auth/origin-validation.middleware';
 import AvatarModule from './avatar/avatar.module';
 import ReportModule from './report/report.module';
+import AuditModule from './audit/audit.module';
+import SettingsModule from './settings/settings.module';
 
 @Module({
   imports: [
     ConfigModule,
+    AuditModule,
+    SettingsModule,
     AuthModule,
     UserModule,
     AdModule,
