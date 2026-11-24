@@ -1,13 +1,14 @@
 import {
   BadRequestException,
   Injectable,
+  Optional,
 } from '@nestjs/common';
 import { createHash, randomBytes } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import UserService from '../user/user.service';
 import { isStrongPassword, normalizeEmail } from '../user/identity';
 import { FixedWindowLimiter } from './fixed-window-limiter';
-import { appendDevOutbox } from '../email-verification/email-verification.service';
+import { MailService } from '../mail/mail.service';
 
 const RESET_MESSAGE =
   'If an active account matches that email, password reset instructions will be sent.';
@@ -24,6 +25,7 @@ export class PasswordResetService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly users: UserService,
+    @Optional() private readonly mail?: MailService,
   ) {}
 
   async requestReset(email: string, ipAddress = 'unknown') {
@@ -66,13 +68,21 @@ export class PasswordResetService {
     });
 
     const resetUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/reset-password?token=${token}`;
-    console.log(`Password reset instructions for ${user.email}: ${resetUrl}`);
-    appendDevOutbox({
-      kind: 'password-reset',
-      to: user.email,
-      url: resetUrl,
-      token,
-    });
+    console.log(
+      `Password reset instructions for ${user.email}: sent via ${
+        this.mail?.transportKind ?? 'dev-outbox'
+      }`,
+    );
+    try {
+      await this.mail?.sendNow('password-reset', user.email, {
+        recipientName: user.name,
+        actionUrl: resetUrl,
+        token,
+        url: resetUrl,
+      });
+    } catch (error) {
+      console.error('Failed to send the password reset email', error);
+    }
     return { message: RESET_MESSAGE };
   }
 
@@ -126,6 +136,17 @@ export class PasswordResetService {
     });
 
     console.log(`Password changed notification for ${reset.user.email}`);
+    try {
+      await this.mail?.sendNow('security-alert', reset.user.email, {
+        recipientName: reset.user.name,
+        detail:
+          'رمز عبور حساب شما با موفقیت تغییر کرد و همه نشست‌های فعال بسته شدند.',
+        actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/login`,
+        actionLabel: 'ورود دوباره',
+      });
+    } catch (error) {
+      console.error('Failed to send the password changed notice', error);
+    }
     return { message: 'Password has been updated. Please sign in again.' };
   }
 }

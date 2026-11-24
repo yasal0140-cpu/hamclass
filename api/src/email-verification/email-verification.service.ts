@@ -2,31 +2,13 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import * as crypto from 'crypto';
-import * as fs from 'fs';
-import * as path from 'path';
 import { FixedWindowLimiter } from '../auth/fixed-window-limiter';
 import { normalizeEmail } from '../user/identity';
-
-/**
- * Development-only "mail outbox": appends one JSON line per outgoing email to
- * `api/.dev-outbox.log`. This replaces SMTP in local development (no mail
- * server is required) and lets smoke tests read verification links. The file
- * is git-ignored.
- */
-export function appendDevOutbox(message: Record<string, unknown>) {
-  try {
-    // Resolve from this file (src/email-verification -> api/): __dirname is
-    // api/src/email-verification, so two levels up is the api package root.
-    const apiRoot = path.resolve(__dirname, '..', '..');
-    const file = path.join(apiRoot, '.dev-outbox.log');
-    fs.appendFileSync(file, `${JSON.stringify(message)}\n`, 'utf8');
-  } catch {
-    // The outbox is best-effort in development only.
-  }
-}
+import { MailService } from '../mail/mail.service';
 
 const RESEND_MESSAGE =
   'If the account can be verified, a verification email will be sent.';
@@ -36,7 +18,10 @@ const RATE_WINDOW_MS = 15 * 60 * 1000;
 export default class EmailVerificationService {
   private readonly limiter = new FixedWindowLimiter();
 
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private readonly mail?: MailService,
+  ) {}
 
   async createVerificationRecord(userId: string, email: string) {
     // Invalidate any existing unused verification tokens for this user
@@ -57,18 +42,21 @@ export default class EmailVerificationService {
       },
     });
 
-    // In a production environment, send the email via an SMTP provider.
-    // For development, the verification URL is logged and also appended to the
-    // local dev outbox (api/.dev-outbox.log) so scripts and smoke tests can
-    // pick it up without a mail server.
+    // Console transport writes to api/.dev-outbox.log in development so the
+    // smoke script can follow the link without a mail server. SMTP is selected
+    // with MAIL_TRANSPORT=smtp (see docs/email-setup.md).
     const verificationUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/verify-email?token=${token}`;
-    console.log(`📧 Email verification for ${email}: ${verificationUrl}`);
-    appendDevOutbox({
-      kind: 'email-verification',
-      to: email,
-      url: verificationUrl,
-      token,
-    });
+    try {
+      await this.mail?.sendNow('email-verification', email, {
+        actionUrl: verificationUrl,
+        token,
+        url: verificationUrl,
+      });
+    } catch (error) {
+      // Email delivery must never break registration; the outbox worker (item
+      // 2) retries committed messages. This direct path is only for item 1.
+      console.error('Failed to send the verification email', error);
+    }
 
     return { verificationId: verification.id, expiresAt };
   }

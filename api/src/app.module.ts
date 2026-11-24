@@ -23,10 +23,12 @@ import AvatarModule from './avatar/avatar.module';
 import ReportModule from './report/report.module';
 import AuditModule from './audit/audit.module';
 import SettingsModule from './settings/settings.module';
+import MailModule from './mail/mail.module';
 
 @Module({
   imports: [
     ConfigModule,
+    MailModule,
     AuditModule,
     SettingsModule,
     AuthModule,

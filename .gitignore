@@ -7,3 +7,4 @@ dist/
 *.tsbuildinfo
 *.log
 api/private-storage/
+api/email-previews/
