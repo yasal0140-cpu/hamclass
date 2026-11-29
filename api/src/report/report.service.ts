@@ -3,11 +3,13 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { Prisma } from '@prisma/client';
 import { containsProhibitedPublicText } from 'shared';
 import { hasPermission } from '../auth/permissions';
+import { OutboxService } from '../mail/outbox.service';
 import {
   CreateReportDto,
   HIGH_SEVERITY_CATEGORIES,
@@ -21,7 +23,44 @@ export type ReportTargetSnapshot = Record<string, unknown>;
 
 @Injectable()
 export default class ReportService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private readonly outbox?: OutboxService,
+  ) {}
+
+  private async enqueueReportUpdate(
+    report: {
+      id: string;
+      reporterId: string;
+      status: string;
+      targetType: string;
+      resolutionNote: string | null;
+    },
+    detail: string,
+  ) {
+    if (!this.outbox) return;
+    const reporter = await this.prisma.user.findUnique({
+      where: { id: report.reporterId },
+      select: { email: true, name: true },
+    });
+    if (!reporter?.email) return;
+    await this.outbox.enqueue({
+      template: 'report-update',
+      to: reporter.email,
+      userId: report.reporterId,
+      dedupeKey: `report-update:${report.id}:${report.status}`,
+      data: {
+        recipientName: reporter.name,
+        actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/dashboard`,
+        actionLabel: 'مشاهده داشبورد',
+        status: report.status,
+        detail,
+        reference: report.id,
+        courseTitle: `گزارش ${report.targetType}`,
+      },
+    });
+    this.outbox.kick();
+  }
 
   async create(reporterId: string, dto: CreateReportDto) {
     if (dto.explanation && containsProhibitedPublicText(dto.explanation)) {
@@ -180,6 +219,10 @@ export default class ReportService {
         resolutionNote: resolutionNote?.trim() || null,
       },
     });
+    await this.enqueueReportUpdate(
+      updated,
+      'گزارش شما بررسی و به نتیجه رسید. جزئیات در تاریخچه گزارش‌ها قابل مشاهده است.',
+    );
     return this.withoutReporter(updated);
   }
 
@@ -208,6 +251,10 @@ export default class ReportService {
         resolutionNote: resolutionNote?.trim() || null,
       },
     });
+    await this.enqueueReportUpdate(
+      updated,
+      'گزارش شما بررسی شد و موردی برای اقدام تشخیص داده نشد.',
+    );
     return this.withoutReporter(updated);
   }
 

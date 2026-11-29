@@ -8,6 +8,12 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from '../audit/audit.service';
 import { assertPermission, hasPermission } from '../auth/permissions';
+import { OutboxService } from '../mail/outbox.service';
+import { MailService } from '../mail/mail.service';
+import {
+  isMailTemplateName,
+  type MailTemplateName,
+} from '../mail/mail.types';
 
 const ELEVATED_ROLES = ['moderator', 'support', 'finance-admin', 'super-admin'];
 const EXPORT_ROW_CAP = 1000;
@@ -49,6 +55,8 @@ export default class AdminOpsService {
   constructor(
     private prisma: PrismaService,
     @Optional() private audit?: AuditService,
+    @Optional() private outbox?: OutboxService,
+    @Optional() private mail?: MailService,
   ) {}
 
   private async record(
@@ -611,6 +619,69 @@ export default class AdminOpsService {
       { alias: alias.name },
     );
     return { removed: true };
+  }
+
+  // --------------------------------------------------------------- email
+
+  async getOutbox(actor: Actor, status?: string, limit = 50) {
+    assertPermission(actor.roles, 'email:manage');
+    if (!this.outbox) throw new BadRequestException('Outbox is unavailable');
+    const [stats, messages, suppressions] = await Promise.all([
+      this.outbox.stats(),
+      this.outbox.list({ status, limit }),
+      this.outbox.listSuppressions(25),
+    ]);
+    await this.record(actor.id, 'email.outbox.view', 'outbox', undefined, {
+      status: status || 'all',
+    });
+    return { stats, messages, suppressions };
+  }
+
+  async processOutbox(actor: Actor) {
+    assertPermission(actor.roles, 'email:manage');
+    if (!this.outbox) throw new BadRequestException('Outbox is unavailable');
+    const result = await this.outbox.drain();
+    await this.record(actor.id, 'email.outbox.process', 'outbox', undefined, result);
+    return result;
+  }
+
+  async retryOutboxMessage(id: string, actor: Actor) {
+    assertPermission(actor.roles, 'email:manage');
+    if (!this.outbox) throw new BadRequestException('Outbox is unavailable');
+    const result = await this.outbox.retry(id);
+    await this.record(actor.id, 'email.outbox.retry', 'outbox', id);
+    return result;
+  }
+
+  async listEmailTemplates(actor: Actor) {
+    assertPermission(actor.roles, 'email:manage');
+    if (!this.mail) throw new BadRequestException('Mail is unavailable');
+    return this.mail.listTemplates();
+  }
+
+  async previewEmail(template: string, actor: Actor) {    assertPermission(actor.roles, 'email:manage');
+    if (!this.mail) throw new BadRequestException('Mail is unavailable');
+    if (!isMailTemplateName(template)) {
+      throw new BadRequestException('Unknown email template');
+    }
+    await this.record(actor.id, 'email.template.preview', 'email-template', undefined, {
+      template,
+    });
+    return this.mail.preview(template as MailTemplateName, {
+      recipientName: 'کاربر نمونه',
+      actionUrl: 'https://hamclass.example/dashboard',
+      actionLabel: 'مشاهده در داشبورد',
+      courseTitle: 'ریاضی عمومی ۱',
+      resourceTitle: 'جزوه فصل سوم',
+      counterpartName: 'علی رضایی',
+      status: 'accepted',
+      detail: 'این یک پیش‌نمایش با داده نمونه است.',
+      reference: 'PREVIEW-1',
+      startTime: new Date(),
+      amountRials: 1_200_000,
+      refundRials: 600_000,
+      supportEmail: process.env.MAIL_REPLY_TO || 'support@hamclass.local',
+    });
   }
 }
 

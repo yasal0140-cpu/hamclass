@@ -9,6 +9,7 @@ import UserService from '../user/user.service';
 import { isStrongPassword, normalizeEmail } from '../user/identity';
 import { FixedWindowLimiter } from './fixed-window-limiter';
 import { MailService } from '../mail/mail.service';
+import { OutboxService } from '../mail/outbox.service';
 
 const RESET_MESSAGE =
   'If an active account matches that email, password reset instructions will be sent.';
@@ -26,6 +27,7 @@ export class PasswordResetService {
     private readonly prisma: PrismaService,
     private readonly users: UserService,
     @Optional() private readonly mail?: MailService,
+    @Optional() private readonly outbox?: OutboxService,
   ) {}
 
   async requestReset(email: string, ipAddress = 'unknown') {
@@ -57,31 +59,49 @@ export class PasswordResetService {
     const token = randomBytes(32).toString('hex');
     const tokenHash = hashToken(token);
     const expiresAt = new Date(Date.now() + RESET_TTL_MS);
+    const resetUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/reset-password?token=${token}`;
     await this.prisma.$transaction(async (transaction) => {
       await transaction.passwordReset.updateMany({
         where: { userId: user.id, used: false },
         data: { used: true },
       });
-      await transaction.passwordReset.create({
+      const reset = await transaction.passwordReset.create({
         data: { userId: user.id, tokenHash, expiresAt },
       });
+      await this.outbox?.enqueue(
+        {
+          template: 'password-reset',
+          to: user.email,
+          userId: user.id,
+          data: {
+            recipientName: user.name,
+            actionUrl: resetUrl,
+            token,
+            url: resetUrl,
+          },
+          dedupeKey: `password-reset:${reset.id}`,
+        },
+        transaction,
+      );
     });
+    this.outbox?.kick();
 
-    const resetUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/reset-password?token=${token}`;
     console.log(
       `Password reset instructions for ${user.email}: sent via ${
-        this.mail?.transportKind ?? 'dev-outbox'
+        this.outbox ? 'outbox' : this.mail?.transportKind ?? 'dev-outbox'
       }`,
     );
-    try {
-      await this.mail?.sendNow('password-reset', user.email, {
-        recipientName: user.name,
-        actionUrl: resetUrl,
-        token,
-        url: resetUrl,
-      });
-    } catch (error) {
-      console.error('Failed to send the password reset email', error);
+    if (!this.outbox) {
+      try {
+        await this.mail?.sendNow('password-reset', user.email, {
+          recipientName: user.name,
+          actionUrl: resetUrl,
+          token,
+          url: resetUrl,
+        });
+      } catch (error) {
+        console.error('Failed to send the password reset email', error);
+      }
     }
     return { message: RESET_MESSAGE };
   }
@@ -137,15 +157,32 @@ export class PasswordResetService {
 
     console.log(`Password changed notification for ${reset.user.email}`);
     try {
-      await this.mail?.sendNow('security-alert', reset.user.email, {
-        recipientName: reset.user.name,
-        detail:
-          'رمز عبور حساب شما با موفقیت تغییر کرد و همه نشست‌های فعال بسته شدند.',
-        actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/login`,
-        actionLabel: 'ورود دوباره',
-      });
+      if (this.outbox) {
+        await this.outbox.enqueue({
+          template: 'security-alert',
+          to: reset.user.email,
+          userId: reset.userId,
+          dedupeKey: `password-changed:${reset.id}`,
+          data: {
+            recipientName: reset.user.name,
+            detail:
+              'رمز عبور حساب شما با موفقیت تغییر کرد و همه نشست‌های فعال بسته شدند.',
+            actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/login`,
+            actionLabel: 'ورود دوباره',
+          },
+        });
+        this.outbox.kick();
+      } else {
+        await this.mail?.sendNow('security-alert', reset.user.email, {
+          recipientName: reset.user.name,
+          detail:
+            'رمز عبور حساب شما با موفقیت تغییر کرد و همه نشست‌های فعال بسته شدند.',
+          actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/login`,
+          actionLabel: 'ورود دوباره',
+        });
+      }
     } catch (error) {
-      console.error('Failed to send the password changed notice', error);
+      console.error('Failed to enqueue the password changed notice', error);
     }
     return { message: 'Password has been updated. Please sign in again.' };
   }

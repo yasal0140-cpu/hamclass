@@ -87,6 +87,23 @@ function readOutboxLines() {
   }
 }
 
+async function waitForOutbox(predicate, timeoutMs = 12000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const lines = readOutboxLines();
+    for (let i = lines.length - 1; i >= 0; i -= 1) {
+      try {
+        const message = JSON.parse(lines[i]);
+        if (predicate(message)) return message;
+      } catch {
+        // ignore partial/corrupt dev outbox lines
+      }
+    }
+    await sleep(250);
+  }
+  return null;
+}
+
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
@@ -175,19 +192,18 @@ async function main() {
   });
   record('register', r.status < 300, `status=${r.status} body=${JSON.stringify(r.body).slice(0, 200)}`);
 
-  await sleep(300);
-  const outboxLines = readOutboxLines();
-  let verifyToken = null;
-  for (const line of outboxLines.reverse()) {
-    try {
-      const msg = JSON.parse(line);
-      if (msg.kind === 'email-verification' && msg.to === regEmail && msg.token) {
-        verifyToken = msg.token;
-        break;
-      }
-    } catch {}
-  }
-  record('verification link available from dev outbox', Boolean(verifyToken));
+  const verificationMail = await waitForOutbox(
+    (msg) =>
+      msg.kind === 'email-verification' &&
+      msg.to === regEmail &&
+      Boolean(msg.token),
+  );
+  const verifyToken = verificationMail?.token ?? null;
+  record(
+    'verification link available from dev outbox',
+    Boolean(verifyToken),
+    verificationMail ? 'outbox worker delivered' : 'timed out',
+  );
 
   r = await call(
     `/api/v1/email-verification/verify?token=${encodeURIComponent(verifyToken)}`,
@@ -789,6 +805,144 @@ async function main() {
       `status=${r.status} count=${r.body && r.body.data ? r.body.data.length : 'n/a'}`,
     );
   }
+
+  // --- phase 14: transactional outbox, bounce suppression, admin views ------
+  cookies = admin.cookies;
+  r = await call('/api/v1/admin/outbox?limit=20');
+  const outboxBody = r.body || {};
+  record(
+    'admin: outbox stats and messages',
+    r.status === 200 &&
+      outboxBody.stats &&
+      Array.isArray(outboxBody.messages) &&
+      Array.isArray(outboxBody.suppressions),
+    `status=${r.status} transport=${outboxBody.stats?.transport}`,
+  );
+  record(
+    'admin: outbox never exposes payload/token/action URL',
+    !JSON.stringify(outboxBody).includes('"data"') &&
+      !JSON.stringify(outboxBody).includes('"token"') &&
+      !JSON.stringify(outboxBody).includes('verify-email?token'),
+  );
+
+  r = await call('/api/v1/admin/outbox/templates');
+  record(
+    'admin: email template catalog',
+    r.status === 200 && Array.isArray(r.body) && r.body.length >= 14,
+    `status=${r.status} count=${Array.isArray(r.body) ? r.body.length : 'n/a'}`,
+  );
+
+  r = await call('/api/v1/admin/outbox/templates/booking-update/preview');
+  record(
+    'admin: RTL email preview',
+    r.status === 200 &&
+      typeof r.body?.subject === 'string' &&
+      String(r.body?.html).includes('dir="rtl"'),
+    `status=${r.status}`,
+  );
+
+  r = await call('/api/v1/admin/outbox/process', { method: 'POST' });
+  record(
+    'admin: outbox process now',
+    r.status < 300 && typeof r.body?.claimed === 'number',
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 80)}`,
+  );
+
+  cookies = support.cookies;
+  r = await call('/api/v1/admin/outbox');
+  record(
+    'support: outbox requires email:manage -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
+
+  const webhookSecret =
+    process.env.EMAIL_WEBHOOK_SECRET || 'dev-email-webhook-secret';
+  const webhookCall = (kind, body, secret) =>
+    fetch(`${BASE}/api/v1/email-events/${kind}`, {
+      method: 'POST',
+      headers: {
+        Origin: WEB_ORIGIN,
+        Referer: `${WEB_ORIGIN}/`,
+        'Content-Type': 'application/json',
+        ...(secret ? { 'x-email-webhook-secret': secret } : {}),
+      },
+      body: JSON.stringify(body),
+    });
+
+  let webhook = await webhookCall('bounce', { email: regEmail }, null);
+  record(
+    'email webhook: missing secret -> 401',
+    webhook.status === 401,
+    `status=${webhook.status}`,
+  );
+  webhook = await webhookCall('bounce', { email: regEmail }, 'wrong-secret');
+  record(
+    'email webhook: wrong secret -> 401',
+    webhook.status === 401,
+    `status=${webhook.status}`,
+  );
+  webhook = await webhookCall(
+    'bounce',
+    { email: regEmail, source: 'smoke', details: 'hard bounce' },
+    webhookSecret,
+  );
+  record(
+    'email webhook: hard bounce suppressed (202)',
+    webhook.status === 202,
+    `status=${webhook.status}`,
+  );
+  webhook = await webhookCall(
+    'complaint',
+    { email: regEmail, source: 'smoke', details: 'spam complaint' },
+    webhookSecret,
+  );
+  record(
+    'email webhook: complaint suppressed (202)',
+    webhook.status === 202,
+    `status=${webhook.status}`,
+  );
+
+  // A suppressed address must never receive the next transactional message.
+  cookies = {};
+  r = await call('/api/v1/users/password-reset', {
+    method: 'POST',
+    body: { email: regEmail },
+  });
+  record(
+    'suppressed address: reset request still generic',
+    r.status < 300,
+    `status=${r.status}`,
+  );
+  await sleep(800);
+  cookies = admin.cookies;
+  r = await call('/api/v1/admin/outbox?status=suppressed&limit=50');
+  const suppressedRows = Array.isArray(r.body?.messages) ? r.body.messages : [];
+  record(
+    'outbox: suppressed password-reset row recorded',
+    r.status === 200 &&
+      suppressedRows.some(
+        (message) =>
+          message.template === 'password-reset' &&
+          message.status === 'suppressed' &&
+          message.lastError?.includes('suppressed'),
+      ),
+    `status=${r.status} rows=${suppressedRows.length}`,
+  );
+  record(
+    'outbox: suppressed message never hit the mail transport',
+    !readOutboxLines().some((line) => {
+      try {
+        const message = JSON.parse(line);
+        return (
+          message.kind === 'password-reset' && message.to === regEmail
+        );
+      } catch {
+        return false;
+      }
+    }),
+  );
+  cookies = {};
 
   // --- OpenAPI GET sweep: every GET path must never 500 -----------------------
   const uuidStub = '00000000-0000-4000-8000-000000000000';

@@ -36,6 +36,10 @@ export function StatusBadge({ status, size = 'md' }: StatusBadgeProps) {
     released: 'bg-teal-tint text-teal-dark border border-hairline',
     refunded: 'bg-indigo-tint text-indigo-dark border border-hairline',
     failed: 'bg-coral/10 text-coral border border-coral/30',
+    dead: 'bg-coral/10 text-coral border border-coral/30',
+    suppressed: 'bg-neutral-chip text-ink border border-hairline',
+    sending: 'bg-indigo-tint text-indigo-dark border border-hairline',
+    sent: 'bg-teal-tint text-teal-dark border border-hairline',
     suspended: 'bg-neutral-chip text-ink border border-hairline',
     deleted: 'bg-neutral-chip text-ink border border-hairline',
   };

@@ -3,19 +3,55 @@ import {
   Injectable,
   NotFoundException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { LedgerPostingService } from '../ledger/ledger-posting.service';
 import { transitionPayoutRequest } from './payout-request.machine';
 import { hasPermission } from '../auth/permissions';
+import { OutboxService } from '../mail/outbox.service';
 
 @Injectable()
 export class PayoutService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly ledgerPosting: LedgerPostingService,
+    @Optional() private readonly outbox?: OutboxService,
   ) {}
+
+  /** Transaction-aware payout status email (outbox retries failures). */
+  private async enqueuePayoutUpdate(
+    tx: Prisma.TransactionClient,
+    request: { id: string; userId: string; amount: number },
+    status: string,
+    detail: string,
+  ) {
+    if (!this.outbox) return;
+    const user = await tx.user.findUnique({
+      where: { id: request.userId },
+      select: { email: true, name: true },
+    });
+    if (!user?.email) return;
+    await this.outbox.enqueue(
+      {
+        template: 'payout-update',
+        to: user.email,
+        userId: request.userId,
+        dedupeKey: `payout-update:${request.id}:${status}`,
+        data: {
+          recipientName: user.name,
+          actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/dashboard/transactions`,
+          actionLabel: 'مشاهده تراکنش‌ها',
+          status,
+          detail,
+          amountRials: request.amount,
+          reference: request.id,
+        },
+      },
+      tx,
+    );
+  }
 
   async reserve(
     userId: string,
@@ -190,7 +226,7 @@ export class PayoutService {
       throw new ForbiddenException('Finance permission required');
     }
 
-    return this.prisma.$transaction(async (transaction) => {
+    const result = await this.prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw`
         SELECT "id" FROM "PayoutRequest" WHERE "id" = ${requestId}::uuid FOR UPDATE
       `;
@@ -213,9 +249,17 @@ export class PayoutService {
         where: { id: requestId, status: 'pending' },
         data: { status: transition.state },
       });
+      await this.enqueuePayoutUpdate(
+        transaction,
+        updated,
+        'approved',
+        'درخواست تسویه شما تأیید شد و برای پرداخت در صف قرار گرفت.',
+      );
 
       return updated;
     });
+    this.outbox?.kick();
+    return result;
   }
 
   async rejectPayout(
@@ -231,7 +275,7 @@ export class PayoutService {
       throw new BadRequestException('Rejection reason is required');
     }
 
-    return this.prisma.$transaction(async (transaction) => {
+    const result = await this.prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw`
         SELECT "id" FROM "PayoutRequest" WHERE "id" = ${requestId}::uuid FOR UPDATE
       `;
@@ -282,8 +326,16 @@ export class PayoutService {
         ],
       });
 
+      await this.enqueuePayoutUpdate(
+        transaction,
+        updated,
+        'rejected',
+        `درخواست تسویه شما رد شد. دلیل: ${reason.trim()}`,
+      );
       return updated;
     });
+    this.outbox?.kick();
+    return result;
   }
 
   async startPayoutProcessing(
@@ -335,7 +387,7 @@ export class PayoutService {
       throw new BadRequestException('Provider reference is required');
     }
 
-    return this.prisma.$transaction(async (transaction) => {
+    const result = await this.prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw`
         SELECT "id" FROM "PayoutRequest" WHERE "id" = ${requestId}::uuid FOR UPDATE
       `;
@@ -387,8 +439,17 @@ export class PayoutService {
         ],
       });
 
+      await this.enqueuePayoutUpdate(
+        transaction,
+        updated,
+        'paid',
+        'درخواست تسویه شما پرداخت شد.',
+      );
+
       return updated;
     });
+    this.outbox?.kick();
+    return result;
   }
 
   async cancelPayout(

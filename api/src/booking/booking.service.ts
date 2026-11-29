@@ -10,6 +10,9 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import AdService from '../ad/ad.service';
 import NotificationService from '../notification/notification.service';
+import { OutboxService } from '../mail/outbox.service';
+import { createHash } from 'crypto';
+import { Prisma } from '@prisma/client';
 import { hasPermission } from '../auth/permissions';
 import { calculateClassAmounts } from 'shared';
 import {
@@ -52,6 +55,7 @@ export default class BookingService {
     private adService: AdService,
     private notificationService: NotificationService,
     @Optional() private settings?: SettingsService,
+    @Optional() private outbox?: OutboxService,
   ) {}
 
   async createBooking(
@@ -93,7 +97,7 @@ export default class BookingService {
       (await this.settings?.getNumber('commission_rate', 12)) ?? 12;
     const { commissionRials: commission, tutorShareRials: tutorShare } =
       calculateClassAmounts(priceTotal, commissionPercent);
-    return this.prisma.$transaction(
+    const booking = await this.prisma.$transaction(
       async (transaction) => {
         const existingBooking = await transaction.booking.findFirst({
           where: { adId, learnerId },
@@ -112,7 +116,7 @@ export default class BookingService {
           throw new BadRequestException('Learner not found');
         }
 
-        return transaction.booking.create({
+        const created = await transaction.booking.create({
           data: {
             learnerId,
             tutorId: ad.userId,
@@ -150,9 +154,25 @@ export default class BookingService {
             message: message || null,
           },
         });
+        await this.enqueueBookingMail(
+          transaction,
+          {
+            recipientId: ad.userId,
+            template: 'booking-update',
+            dedupeKey: `booking-requested:${created.id}:tutor`,
+            status: 'pending',
+            detail: `${learner.name || learner.username} برای این آگهی درخواست کلاس ثبت کرد.`,
+            amountRials: priceTotal,
+            actionPath: '/dashboard/requests-received',
+          },
+          created,
+        );
+        return created;
       },
       { isolationLevel: 'Serializable' },
     );
+    this.outbox?.kick();
+    return booking;
   }
 
   async getPricePreview(
@@ -193,7 +213,7 @@ export default class BookingService {
   }
 
   async confirmBooking(bookingId: string, actorId?: string) {
-    return this.prisma.$transaction(
+    const confirmed = await this.prisma.$transaction(
       async (transaction) => {
         await transaction.$queryRaw`
           SELECT "id" FROM "Booking" WHERE "id" = ${bookingId}::uuid FOR UPDATE
@@ -236,7 +256,25 @@ export default class BookingService {
         if (changed.count !== 1) {
           throw new BadRequestException('Booking is no longer pending');
         }
-        return transaction.booking.findUnique({ where: { id: bookingId } });
+        const updated = await transaction.booking.findUnique({
+          where: { id: bookingId },
+        });
+        if (updated) {
+          await this.enqueueBookingMail(
+            transaction,
+            {
+              recipientId: updated.learnerId,
+              template: 'booking-update',
+              dedupeKey: `booking-accepted:${updated.id}:learner`,
+              status: 'accepted',
+              detail:
+                'مدرس درخواست شما را پذیرفت. برای ادامه، مبلغ کلاس را پرداخت کنید.',
+              amountRials: updated.priceTotal,
+            },
+            updated,
+          );
+        }
+        return updated;
       },
       { isolationLevel: 'Serializable' },
     ).catch((error) => {
@@ -249,6 +287,8 @@ export default class BookingService {
       }
       throw error;
     });
+    this.outbox?.kick();
+    return confirmed;
   }
 
   async counterPropose(
@@ -258,7 +298,7 @@ export default class BookingService {
     counterEndTime: Date | string,
     counterPrice: number,
   ) {
-    return this.prisma.$transaction(
+    const proposed = await this.prisma.$transaction(
       async (transaction) => {
         const booking = await transaction.booking.findUnique({
           where: { id: bookingId },
@@ -320,16 +360,36 @@ export default class BookingService {
         if (changed.count !== 1) {
           throw new BadRequestException('Booking is no longer pending');
         }
-        return transaction.booking.findUnique({ where: { id: bookingId } });
+        const updated = await transaction.booking.findUnique({
+          where: { id: bookingId },
+        });
+        if (updated) {
+          await this.enqueueBookingMail(
+            transaction,
+            {
+              recipientId: updated.learnerId,
+              template: 'booking-update',
+              dedupeKey: `booking-counter:${updated.id}:${startTime.toISOString()}:${counterPrice}`,
+              status: 'counter_proposed',
+              detail:
+                'مدرس زمان یا مبلغ پیشنهادی جدیدی ارائه کرد. لطفاً پیشنهاد را بررسی کنید.',
+              amountRials: counterPrice,
+            },
+            updated,
+          );
+        }
+        return updated;
       },
       { isolationLevel: 'Serializable' },
     );
+    this.outbox?.kick();
+    return proposed;
   }
 
   async acceptCounterPropose(bookingId: string, learnerId: string) {
     const commissionPercent =
       (await this.settings?.getNumber('commission_rate', 12)) ?? 12;
-    return this.prisma.$transaction(
+    const accepted = await this.prisma.$transaction(
       async (transaction) => {
         await transaction.$queryRaw`
           SELECT "id" FROM "Booking" WHERE "id" = ${bookingId}::uuid FOR UPDATE
@@ -399,7 +459,26 @@ export default class BookingService {
         if (changed.count !== 1) {
           throw new BadRequestException('Booking state changed unexpectedly');
         }
-        return transaction.booking.findUnique({ where: { id: bookingId } });
+        const updated = await transaction.booking.findUnique({
+          where: { id: bookingId },
+        });
+        if (updated) {
+          await this.enqueueBookingMail(
+            transaction,
+            {
+              recipientId: updated.tutorId,
+              template: 'booking-update',
+              dedupeKey: `booking-counter-accepted:${updated.id}:tutor`,
+              status: 'accepted',
+              detail:
+                'زبان‌آموز پیشنهاد متقابل شما را پذیرفت. اکنون منتظر پرداخت باشید.',
+              amountRials: updated.priceTotal,
+              actionPath: '/dashboard/requests-received',
+            },
+            updated,
+          );
+        }
+        return updated;
       },
       { isolationLevel: 'Serializable' },
     ).catch((error) => {
@@ -410,10 +489,12 @@ export default class BookingService {
       }
       throw error;
     });
+    this.outbox?.kick();
+    return accepted;
   }
 
   async declineCounterPropose(bookingId: string, actorId: string) {
-    return this.prisma.$transaction(
+    const declined = await this.prisma.$transaction(
       async (transaction) => {
         const booking = await transaction.booking.findUnique({
           where: { id: bookingId },
@@ -451,10 +532,36 @@ export default class BookingService {
         if (changed.count !== 1) {
           throw new BadRequestException('Booking state changed unexpectedly');
         }
-        return transaction.booking.findUnique({ where: { id: bookingId } });
+        const updated = await transaction.booking.findUnique({
+          where: { id: bookingId },
+        });
+        if (updated) {
+          const recipientId =
+            actor === 'learner' ? updated.tutorId : updated.learnerId;
+          await this.enqueueBookingMail(
+            transaction,
+            {
+              recipientId,
+              template: 'booking-update',
+              dedupeKey: `booking-counter-declined:${updated.id}:${actor}`,
+              status: 'pending',
+              detail:
+                'پیشنهاد متقابل رد شد و درخواست به حالت اولیه بازگشت. می‌توانید زمان یا مبلغ جدیدی پیشنهاد دهید.',
+              amountRials: updated.priceTotal,
+              actionPath:
+                actor === 'learner'
+                  ? '/dashboard/requests-received'
+                  : '/dashboard/my-classes',
+            },
+            updated,
+          );
+        }
+        return updated;
       },
       { isolationLevel: 'Serializable' },
     );
+    this.outbox?.kick();
+    return declined;
   }
 
   async setSessionLink(
@@ -494,10 +601,40 @@ export default class BookingService {
       throw new BadRequestException('Invalid session link URL');
     }
 
-    return this.prisma.booking.update({
+    const updated = await this.prisma.booking.update({
       where: { id: bookingId },
       data: { sessionLink },
     });
+    if (this.outbox) {
+      const learner = await this.prisma.user.findUnique({
+        where: { id: booking.learnerId },
+        select: { email: true, name: true },
+      });
+      if (learner?.email) {
+        await this.outbox.enqueue({
+          template: 'session-update',
+          to: learner.email,
+          userId: booking.learnerId,
+          dedupeKey: `session-updated:${booking.id}:${createHash('sha256')
+            .update(sessionLink)
+            .digest('hex')}`,
+          data: {
+            recipientName: learner.name,
+            actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/dashboard/my-classes`,
+            actionLabel: 'مشاهده کلاس',
+            courseTitle: this.snapshotString(booking.adSnapshot, 'courseTitle'),
+            counterpartName: this.snapshotString(booking.tutorSnapshot, 'name'),
+            startTime: booking.startTime,
+            endTime: booking.endTime,
+            status: 'paid',
+            detail: 'مدرس لینک یا اطلاعات جلسه را به‌روزرسانی کرد.',
+            reference: booking.id,
+          },
+        });
+        this.outbox.kick();
+      }
+    }
+    return updated;
   }
 
   async confirmCompletion(bookingId: string, learnerId: string) {
@@ -542,11 +679,36 @@ export default class BookingService {
       'می‌توانید از صفحه کلاس خود به این کلاس امتیاز بدهید.',
     );
 
+    if (this.outbox) {
+      const learner = await this.prisma.user.findUnique({
+        where: { id: learnerId },
+        select: { email: true, name: true },
+      });
+      if (learner?.email) {
+        await this.outbox.enqueue({
+          template: 'review-reminder',
+          to: learner.email,
+          userId: learnerId,
+          dedupeKey: `review-reminder:${booking.id}`,
+          data: {
+            recipientName: learner.name,
+            actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/dashboard/my-classes`,
+            actionLabel: 'ثبت نظر',
+            courseTitle: this.snapshotString(booking.adSnapshot, 'courseTitle'),
+            startTime: booking.startTime,
+            endTime: booking.endTime,
+            reference: booking.id,
+          },
+        });
+        this.outbox.kick();
+      }
+    }
+
     return confirmed;
   }
 
   async completeBooking(bookingId: string, actorId?: string) {
-    return this.prisma.$transaction(async (transaction) => {
+    const completed = await this.prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw`
         SELECT "id" FROM "Booking" WHERE "id" = ${bookingId}::uuid FOR UPDATE
       `;
@@ -560,15 +722,31 @@ export default class BookingService {
         this.bookingActor(booking, actorId),
       );
       if (transition.idempotent) return booking;
-      return transaction.booking.update({
+      const updated = await transaction.booking.update({
         where: { id: bookingId },
         data: { status: bookingStatusFromState(transition.state) },
       });
+      await this.enqueueBookingMail(
+        transaction,
+        {
+          recipientId: updated.learnerId,
+          template: 'booking-update',
+          dedupeKey: `booking-completed:${updated.id}:learner`,
+          status: 'completed',
+          detail:
+            'کلاس به پایان رسید. لطفاً پس از پایان جلسه، تکمیل کلاس را تأیید کنید.',
+          amountRials: updated.priceTotal,
+        },
+        updated,
+      );
+      return updated;
     });
+    this.outbox?.kick();
+    return completed;
   }
 
   async cancelBooking(bookingId: string, actorId?: string) {
-    return this.prisma.$transaction(async (transaction) => {
+    const cancelled = await this.prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw`
         SELECT "id" FROM "Booking" WHERE "id" = ${bookingId}::uuid FOR UPDATE
       `;
@@ -617,7 +795,7 @@ export default class BookingService {
         tutorRelease = booking.priceTotal;
       }
 
-      return transaction.booking.update({
+      const updated = await transaction.booking.update({
         where: { id: bookingId },
         data: {
           status: bookingStatusFromState(transition.state),
@@ -625,7 +803,43 @@ export default class BookingService {
           tutorRelease,
         },
       });
+      const detail =
+        transition.state === 'DISPUTED'
+          ? 'زمان کلاس گذشته و وضعیت به اختلاف (عدم حضور) منتقل شد. تیم پشتیبانی بررسی می‌کند.'
+          : `کلاس لغو شد. مبلغ بازپرداخت محاسبه‌شده: ${refundAmount} ریال.`;
+      await this.enqueueBookingMail(
+        transaction,
+        {
+          recipientId: updated.learnerId,
+          template: 'booking-cancellation',
+          dedupeKey: `booking-cancelled:${updated.id}:learner`,
+          status:
+            transition.state === 'DISPUTED' ? 'disputed' : 'cancelled',
+          detail,
+          refundRials: refundAmount,
+          amountRials: updated.priceTotal,
+        },
+        updated,
+      );
+      await this.enqueueBookingMail(
+        transaction,
+        {
+          recipientId: updated.tutorId,
+          template: 'booking-cancellation',
+          dedupeKey: `booking-cancelled:${updated.id}:tutor`,
+          status:
+            transition.state === 'DISPUTED' ? 'disputed' : 'cancelled',
+          detail,
+          refundRials: refundAmount,
+          amountRials: updated.priceTotal,
+          actionPath: '/dashboard/requests-received',
+        },
+        updated,
+      );
+      return updated;
     });
+    this.outbox?.kick();
+    return cancelled;
   }
 
   async getBooking(
@@ -765,15 +979,108 @@ export default class BookingService {
           'system',
         );
         if (!transition.idempotent) {
-          await transaction.booking.update({
+          const updated = await transaction.booking.update({
             where: { id: booking.id },
             data: { status: bookingStatusFromState(transition.state) },
           });
+          const detail =
+            'درخواست کلاس به دلیل عدم پاسخ در مهلت مقرر منقضی شد.';
+          await this.enqueueBookingMail(
+            transaction,
+            {
+              recipientId: updated.learnerId,
+              template: 'booking-cancellation',
+              dedupeKey: `booking-expired:${updated.id}:learner`,
+              status: 'cancelled',
+              detail,
+              refundRials: 0,
+              amountRials: updated.priceTotal,
+            },
+            updated,
+          );
+          await this.enqueueBookingMail(
+            transaction,
+            {
+              recipientId: updated.tutorId,
+              template: 'booking-cancellation',
+              dedupeKey: `booking-expired:${updated.id}:tutor`,
+              status: 'cancelled',
+              detail,
+              refundRials: 0,
+              amountRials: updated.priceTotal,
+              actionPath: '/dashboard/requests-received',
+            },
+            updated,
+          );
         }
       });
     }
+    this.outbox?.kick();
 
     return { expired: bookings.length };
+  }
+
+  private snapshotString(snapshot: unknown, key: string): string | undefined {
+    if (!snapshot || typeof snapshot !== 'object') return undefined;
+    const value = (snapshot as Record<string, unknown>)[key];
+    return typeof value === 'string' ? value : undefined;
+  }
+
+  private async enqueueBookingMail(
+    tx: Prisma.TransactionClient,
+    options: {
+      recipientId: string;
+      template: 'booking-update' | 'booking-cancellation' | 'session-update';
+      dedupeKey: string;
+      status?: string | null;
+      detail?: string | null;
+      refundRials?: number | null;
+      amountRials?: number | null;
+      actionPath?: string;
+    },
+    booking: {
+      id: string;
+      startTime: Date;
+      endTime: Date;
+      adSnapshot: unknown;
+      learnerSnapshot: unknown;
+      tutorSnapshot: unknown;
+    },
+  ) {
+    if (!this.outbox) return;
+    const user = await tx.user.findUnique({
+      where: { id: options.recipientId },
+      select: { email: true, name: true },
+    });
+    if (!user?.email) return;
+    const isLearner = options.recipientId === (booking.learnerSnapshot as any)?.id;
+    await this.outbox.enqueue(
+      {
+        template: options.template,
+        to: user.email,
+        userId: options.recipientId,
+        dedupeKey: options.dedupeKey,
+        data: {
+          recipientName: user.name,
+          actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}${
+            options.actionPath || '/dashboard/my-classes'
+          }`,
+          actionLabel: 'مشاهده کلاس',
+          courseTitle: this.snapshotString(booking.adSnapshot, 'courseTitle'),
+          counterpartName: isLearner
+            ? this.snapshotString(booking.tutorSnapshot, 'name')
+            : this.snapshotString(booking.learnerSnapshot, 'name'),
+          startTime: booking.startTime,
+          endTime: booking.endTime,
+          status: options.status,
+          detail: options.detail,
+          refundRials: options.refundRials ?? null,
+          amountRials: options.amountRials ?? null,
+          reference: booking.id,
+        },
+      },
+      tx,
+    );
   }
 
   private bookingActor(

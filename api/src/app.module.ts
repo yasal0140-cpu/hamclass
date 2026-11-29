@@ -24,11 +24,13 @@ import ReportModule from './report/report.module';
 import AuditModule from './audit/audit.module';
 import SettingsModule from './settings/settings.module';
 import MailModule from './mail/mail.module';
+import OutboxModule from './mail/outbox.module';
 
 @Module({
   imports: [
     ConfigModule,
     MailModule,
+    OutboxModule,
     AuditModule,
     SettingsModule,
     AuthModule,

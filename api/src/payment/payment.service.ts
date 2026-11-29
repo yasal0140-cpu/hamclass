@@ -22,6 +22,8 @@ import {
   transitionBooking,
 } from '../booking/booking.machine';
 import { transitionResourceOrder } from '../resource/resource-order.machine';
+import { OutboxService } from '../mail/outbox.service';
+import type { MailTemplateData, MailTemplateName } from '../mail/mail.types';
 
 export type FakePaymentScenario =
   | 'success'
@@ -48,7 +50,45 @@ export default class PaymentService {
     private providerFactory: PaymentProviderFactory,
     @Optional() private settings?: SettingsService,
     @Optional() private audit?: AuditService,
+    @Optional() private outbox?: OutboxService,
   ) {}
+
+  /** Transaction-aware domain email; silently skips users without an email. */
+  private async enqueueMail(
+    tx: Prisma.TransactionClient,
+    options: {
+      userId: string;
+      template: MailTemplateName;
+      dedupeKey: string;
+      data: MailTemplateData;
+    },
+  ) {
+    if (!this.outbox) return;
+    const user = await tx.user.findUnique({
+      where: { id: options.userId },
+      select: { email: true, name: true },
+    });
+    if (!user?.email) return;
+    await this.outbox.enqueue(
+      {
+        template: options.template,
+        to: user.email,
+        userId: options.userId,
+        dedupeKey: options.dedupeKey,
+        data: { ...options.data, recipientName: user.name },
+      },
+      tx,
+    );
+  }
+
+  private snapshotValue(
+    snapshot: unknown,
+    key: string,
+  ): string | undefined {
+    if (!snapshot || typeof snapshot !== 'object') return undefined;
+    const value = (snapshot as Record<string, unknown>)[key];
+    return typeof value === 'string' ? value : undefined;
+  }
 
   async createPayment(data: {
     bookingId?: string;
@@ -324,7 +364,7 @@ export default class PaymentService {
     callback?: PaymentCallbackInput,
     actorId?: string,
   ) {
-    return this.withLockedPayment(paymentId, async (transaction) => {
+    const result = await this.withLockedPayment(paymentId, async (transaction) => {
       const payment = await transaction.payment.findUnique({
         where: { id: paymentId },
         include: { booking: true },
@@ -510,8 +550,30 @@ export default class PaymentService {
       }
 
       await this.markCallbackProcessed(transaction, callback);
+      if (payment.booking) {
+        await this.enqueueMail(transaction, {
+          userId: payment.booking.learnerId,
+          template: 'payment-receipt',
+          dedupeKey: `payment-receipt:${payment.id}`,
+          data: {
+            actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/dashboard/my-classes`,
+            actionLabel: 'مشاهده کلاس',
+            courseTitle: this.snapshotValue(
+              payment.booking.adSnapshot,
+              'courseTitle',
+            ),
+            startTime: payment.booking.startTime,
+            endTime: payment.booking.endTime,
+            amountRials: payment.amount,
+            reference: payment.id,
+            status: 'held',
+          },
+        });
+      }
       return transaction.payment.findUnique({ where: { id: paymentId } });
     });
+    this.outbox?.kick();
+    return result;
   }
 
   async releasePayment(
@@ -589,6 +651,22 @@ export default class PaymentService {
           },
         ],
       });
+      await this.enqueueMail(transaction, {
+        userId: payment.booking.tutorId,
+        template: 'payment-release',
+        dedupeKey: `payment-release:${payment.id}`,
+        data: {
+          actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/dashboard/transactions`,
+          actionLabel: 'مشاهده تراکنش‌ها',
+          courseTitle: this.snapshotValue(
+            payment.booking.adSnapshot,
+            'courseTitle',
+          ),
+          amountRials: payment.tutorShare,
+          reference: payment.id,
+          status: 'released',
+        },
+      });
       return transaction.payment.findUnique({ where: { id: paymentId } });
     });
     if (actorId) {
@@ -599,6 +677,7 @@ export default class PaymentService {
         targetId: paymentId,
       });
     }
+    this.outbox?.kick();
     return result;
   }
 
@@ -1118,6 +1197,21 @@ export default class PaymentService {
       },
     });
 
+    await this.enqueueMail(transaction, {
+      userId: order.buyerId,
+      template: 'resource-delivery',
+      dedupeKey: `resource-delivery:${order.id}`,
+      data: {
+        actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/dashboard/purchases`,
+        actionLabel: 'دریافت فایل‌ها',
+        resourceTitle:
+          this.snapshotValue(order.resourceSnapshot, 'title') || 'منبع خریداری‌شده',
+        amountRials: order.price,
+        reference: order.id,
+        status: 'paid',
+      },
+    });
+
     await this.markCallbackProcessed(transaction, callback);
     return transaction.payment.findUnique({ where: { id: payment.id } });
   }
@@ -1198,6 +1292,20 @@ export default class PaymentService {
           credit: payment.tutorShare,
         },
       ],
+    });
+    await this.enqueueMail(transaction, {
+      userId: listing.sellerId,
+      template: 'payment-release',
+      dedupeKey: `resource-payment-release:${payment.id}`,
+      data: {
+        actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/dashboard/transactions`,
+        actionLabel: 'مشاهده تراکنش‌ها',
+        resourceTitle:
+          this.snapshotValue(order.resourceSnapshot, 'title') || 'فروش منبع',
+        amountRials: payment.tutorShare,
+        reference: payment.id,
+        status: 'released',
+      },
     });
     return transaction.payment.findUnique({ where: { id: payment.id } });
   }

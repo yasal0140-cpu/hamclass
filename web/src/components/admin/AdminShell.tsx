@@ -13,6 +13,7 @@ const links = [
   { href: '/admin/audit', label: 'رویدادهای حسابرسی' },
   { href: '/admin/universities', label: 'دانشگاه‌ها' },
   { href: '/admin/resources', label: 'منابع' },
+  { href: '/admin/outbox', label: 'ایمیل و صندوق ارسال' },
 ];
 
 export function AdminShell({ children }: { children: ReactNode }) {

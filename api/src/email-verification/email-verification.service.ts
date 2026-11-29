@@ -9,6 +9,7 @@ import * as crypto from 'crypto';
 import { FixedWindowLimiter } from '../auth/fixed-window-limiter';
 import { normalizeEmail } from '../user/identity';
 import { MailService } from '../mail/mail.service';
+import { OutboxService } from '../mail/outbox.service';
 
 const RESEND_MESSAGE =
   'If the account can be verified, a verification email will be sent.';
@@ -21,6 +22,7 @@ export default class EmailVerificationService {
   constructor(
     private prisma: PrismaService,
     @Optional() private readonly mail?: MailService,
+    @Optional() private readonly outbox?: OutboxService,
   ) {}
 
   async createVerificationRecord(userId: string, email: string) {
@@ -46,16 +48,30 @@ export default class EmailVerificationService {
     // smoke script can follow the link without a mail server. SMTP is selected
     // with MAIL_TRANSPORT=smtp (see docs/email-setup.md).
     const verificationUrl = `${process.env.FRONTEND_URL || 'http://localhost:3000'}/verify-email?token=${token}`;
+    const data = {
+      actionUrl: verificationUrl,
+      token,
+      url: verificationUrl,
+    };
     try {
-      await this.mail?.sendNow('email-verification', email, {
-        actionUrl: verificationUrl,
-        token,
-        url: verificationUrl,
-      });
+      if (this.outbox) {
+        await this.outbox.enqueue({
+          template: 'email-verification',
+          to: email,
+          userId,
+          data,
+          dedupeKey: `email-verification:${verification.id}`,
+        });
+        this.outbox.kick();
+      } else {
+        // Unit-test/direct-construction fallback (the module always wires the
+        // outbox in the real app).
+        await this.mail?.sendNow('email-verification', email, data);
+      }
     } catch (error) {
-      // Email delivery must never break registration; the outbox worker (item
-      // 2) retries committed messages. This direct path is only for item 1.
-      console.error('Failed to send the verification email', error);
+      // Email delivery must never break registration; the outbox retries
+      // committed messages.
+      console.error('Failed to enqueue the verification email', error);
     }
 
     return { verificationId: verification.id, expiresAt };

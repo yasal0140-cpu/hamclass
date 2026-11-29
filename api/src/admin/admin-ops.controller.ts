@@ -220,6 +220,64 @@ export default class AdminOpsController {
     });
   }
 
+  // ---------------------------------------------------------------- email
+
+  @Get('outbox')
+  @RequirePermissions('email:manage')
+  async outbox(
+    @Request() request: any,
+    @Query('status') status?: string,
+    @Query('limit') limit?: string,
+  ) {
+    return this.ops.getOutbox(
+      { id: request.user.id, roles: request.user.roles ?? [] },
+      status,
+      pageNumber(limit, 50),
+    );
+  }
+
+  @Get('outbox/templates')
+  @RequirePermissions('email:manage')
+  async listEmailTemplates(@Request() request: any) {
+    return this.ops.listEmailTemplates({
+      id: request.user.id,
+      roles: request.user.roles ?? [],
+    });
+  }
+
+  @Get('outbox/templates/:template/preview')
+  @RequirePermissions('email:manage')
+  async previewEmail(
+    @Param('template') template: string,
+    @Request() request: any,
+  ) {
+    return this.ops.previewEmail(template, {
+      id: request.user.id,
+      roles: request.user.roles ?? [],
+    });
+  }
+
+  @Post('outbox/process')
+  @RequirePermissions('email:manage')
+  async processOutbox(@Request() request: any) {
+    return this.ops.processOutbox({
+      id: request.user.id,
+      roles: request.user.roles ?? [],
+    });
+  }
+
+  @Post('outbox/:id/retry')
+  @RequirePermissions('email:manage')
+  async retryOutbox(
+    @Param('id') id: string,
+    @Request() request: any,
+  ) {
+    return this.ops.retryOutboxMessage(id, {
+      id: request.user.id,
+      roles: request.user.roles ?? [],
+    });
+  }
+
   // -------------------------------------------------------------- exports
 
   @Get('exports/:type')

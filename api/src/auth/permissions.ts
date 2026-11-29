@@ -30,7 +30,10 @@ export type Permission =
   | 'payouts:manage'
   | 'metrics:read'
   | 'universities:manage'
-  | 'resources:moderate';
+  | 'resources:moderate'
+  | 'email:manage'
+  | 'analytics:read'
+  | 'ops:read';
 
 const rolePermissions: Record<AppRole, ReadonlySet<Permission>> = {
   user: new Set(),
@@ -44,11 +47,13 @@ const rolePermissions: Record<AppRole, ReadonlySet<Permission>> = {
     'reports:read',
     'reports:resolve',
     'resources:moderate',
+    'ops:read',
   ]),
   support: new Set([
     'users:read',
     'users:note',
     'reports:read',
+    'ops:read',
   ]),
   'finance-admin': new Set([
     'commission:manage',
@@ -61,6 +66,7 @@ const rolePermissions: Record<AppRole, ReadonlySet<Permission>> = {
     'exports:finance',
     'payouts:manage',
     'metrics:read',
+    'ops:read',
   ]),
   'super-admin': new Set([
     'users:suspend',
@@ -86,6 +92,9 @@ const rolePermissions: Record<AppRole, ReadonlySet<Permission>> = {
     'metrics:read',
     'universities:manage',
     'resources:moderate',
+    'email:manage',
+    'analytics:read',
+    'ops:read',
   ]),
 };
 

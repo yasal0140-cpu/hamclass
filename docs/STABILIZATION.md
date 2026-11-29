@@ -159,3 +159,44 @@ idempotency uniques, and trigram indexes remain in place.
 - `pnpm db:psql` is interactive; non-interactive automation uses
   `docker compose exec -T ...` or `pnpm db:check`.
 
+
+## 9. Phase 14 - email, notifications, analytics (in progress)
+
+### Item 1 - transactional sender and Persian templates
+
+- One sender configuration (`MAIL_FROM`, `MAIL_FROM_NAME`, `MAIL_REPLY_TO`,
+  `MAIL_SENDER_DOMAIN`, `MAIL_TRANSPORT=console|smtp`) with 14 shared RTL
+  HTML+text templates, Jalali/Tehran dates, toman money formatting, escaped
+  variables, safe action URLs, a preview command, and `docs/email-setup.md`.
+- The local console transport appends JSON lines to `api/.dev-outbox.log`
+  (git-ignored). Real DNS/SPF/DKIM/DMARC and provider SMTP checks remain an
+  operator step because this environment has no domain or provider account.
+
+### Item 2 - transactional outbox, retries, suppression, admin views
+
+- `OutboxMessage` and `EmailSuppression` are applied by migration
+  `20261124082631_phase14_email_outbox`; schema validation/status/diff are
+  re-run at the end of the phase.
+- Domain email is enqueued in the same transaction as booking, payment,
+  resource, report, payout, verification, reset, and security changes. Unique
+  dedupe keys make enqueue replay-safe.
+- The in-process worker claims due rows with `FOR UPDATE SKIP LOCKED`, reclaims
+  stale `sending` rows, retries with capped exponential backoff plus jitter,
+  dead-letters after `maxAttempts`, and stores `messageId`/`transport`/status.
+  Deterministic `Message-ID` headers make a crash-after-SMTP retry
+  deduplicable by the provider.
+- `POST /api/v1/email-events/bounce|complaint` uses a constant-time shared
+  secret, upserts suppression, and suppresses pending rows. Dead letters log a
+  sanitized error and optionally call `OPS_ALERT_WEBHOOK_URL`.
+- Admin endpoints use the new `email:manage` permission. They expose masked
+  recipients and safe status fields only, never the payload/token/action URL.
+  `/admin/outbox` shows stats, filtered messages, retry/process-now,
+  suppressions, and sandboxed RTL previews.
+- Verification actually run: outbox unit tests (12) pass; `pnpm smoke:api`
+  566/566 PASS, including outbox delivery, admin RBAC/redaction, webhook
+  secret failures, bounce and complaint suppression, and a suppressed
+  password-reset row that never reached the transport.
+
+LIMITATION: real provider bounce/complaint callbacks and the optional alert
+webhook require operator credentials. Local verification calls the webhook
+directly and uses the console transport.
