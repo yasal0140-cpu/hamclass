@@ -1,5 +1,6 @@
 export {
   analyticsEventSchema,
+  analyticsFunnelStages,
   parseAnalyticsEvent,
   type AnalyticsEvent,
 } from './analytics-events';

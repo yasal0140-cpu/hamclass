@@ -2,14 +2,19 @@ import {
   Injectable,
   BadRequestException,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { containsProhibitedPublicText } from 'shared';
+import { AnalyticsService } from '../analytics/analytics.service';
 
 @Injectable()
 export default class ProfileService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private analytics?: AnalyticsService,
+  ) {}
 
   async getProfile(userId: string) {
     const user = await this.prisma.user.findUnique({
@@ -106,6 +111,9 @@ export default class ProfileService {
     if (!user) {
       throw new NotFoundException('User not found');
     }
+    const wasComplete = Boolean(
+      user.name && user.universityId && user.biography,
+    );
 
     // Check username uniqueness if changing
     const username = dto.username?.trim().toLocaleLowerCase('en-US');
@@ -161,6 +169,17 @@ export default class ProfileService {
         updatedAt: true,
       },
     });
+
+    if (
+      !wasComplete &&
+      updated.name &&
+      updated.universityId &&
+      updated.biography
+    ) {
+      await this.analytics?.track('profile_completed', {
+        eventKey: `profile-completed:${updated.id}`,
+      });
+    }
 
     return updated;
   }

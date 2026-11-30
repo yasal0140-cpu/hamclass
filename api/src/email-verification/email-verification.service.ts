@@ -10,6 +10,7 @@ import { FixedWindowLimiter } from '../auth/fixed-window-limiter';
 import { normalizeEmail } from '../user/identity';
 import { MailService } from '../mail/mail.service';
 import { OutboxService } from '../mail/outbox.service';
+import { AnalyticsService } from '../analytics/analytics.service';
 
 const RESEND_MESSAGE =
   'If the account can be verified, a verification email will be sent.';
@@ -23,6 +24,7 @@ export default class EmailVerificationService {
     private prisma: PrismaService,
     @Optional() private readonly mail?: MailService,
     @Optional() private readonly outbox?: OutboxService,
+    @Optional() private readonly analytics?: AnalyticsService,
   ) {}
 
   async createVerificationRecord(userId: string, email: string) {
@@ -113,6 +115,10 @@ export default class EmailVerificationService {
         where: { id: verification.userId },
         data: { emailVerified: true },
       });
+    });
+
+    await this.analytics?.track('email_verified', {
+      eventKey: `email-verified:${verification.userId}`,
     });
 
     return { message: 'Email verified successfully' };

@@ -1,8 +1,9 @@
 "use strict";
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.permissionNames = exports.containsResourceProhibitedText = exports.universitySlug = exports.normalizeUniversityName = exports.tehranDateTimeToUtc = exports.rialsToToman = exports.parseUtcInstant = exports.jalaliDateToGregorian = exports.formatTehranTime = exports.formatToman = exports.formatJalaliDate = exports.containsProhibitedPublicText = exports.calculateClassAmounts = exports.calculateRate = exports.analyticsMetrics = exports.parseAnalyticsEvent = exports.analyticsEventSchema = void 0;
+exports.permissionNames = exports.containsResourceProhibitedText = exports.universitySlug = exports.normalizeUniversityName = exports.tehranDateTimeToUtc = exports.rialsToToman = exports.parseUtcInstant = exports.jalaliDateToGregorian = exports.formatTehranTime = exports.formatToman = exports.formatJalaliDate = exports.containsProhibitedPublicText = exports.calculateClassAmounts = exports.calculateRate = exports.analyticsMetrics = exports.parseAnalyticsEvent = exports.analyticsFunnelStages = exports.analyticsEventSchema = void 0;
 var analytics_events_1 = require("./analytics-events");
 Object.defineProperty(exports, "analyticsEventSchema", { enumerable: true, get: function () { return analytics_events_1.analyticsEventSchema; } });
+Object.defineProperty(exports, "analyticsFunnelStages", { enumerable: true, get: function () { return analytics_events_1.analyticsFunnelStages; } });
 Object.defineProperty(exports, "parseAnalyticsEvent", { enumerable: true, get: function () { return analytics_events_1.parseAnalyticsEvent; } });
 var analytics_metrics_1 = require("./analytics-metrics");
 Object.defineProperty(exports, "analyticsMetrics", { enumerable: true, get: function () { return analytics_metrics_1.analyticsMetrics; } });

@@ -1,4 +1,4 @@
-import { parseAnalyticsEvent } from '../../../packages/shared/src';
+import { analyticsFunnelStages, parseAnalyticsEvent } from '../../../packages/shared/src';
 
 describe('shared analytics event schema', () => {
   const timestamp = '2026-11-01T10:00:00.000Z';
@@ -55,5 +55,25 @@ describe('shared analytics event schema', () => {
         resultCount: 'many',
       }),
     ).toThrow();
+  });
+
+  it('defines a unique, ordered funnel of known events', () => {
+    expect(new Set(analyticsFunnelStages).size).toBe(
+      analyticsFunnelStages.length,
+    );
+    expect(analyticsFunnelStages[0]).toBe('signup_started');
+    expect(analyticsFunnelStages).toContain('payment_verified');
+    expect(analyticsFunnelStages).toContain('resource_delivered');
+    for (const name of analyticsFunnelStages) {
+      expect(() =>
+        parseAnalyticsEvent({
+          name,
+          occurredAt: timestamp,
+          ...(name === 'search_results_viewed'
+            ? { resultCount: '0' as const }
+            : {}),
+        }),
+      ).not.toThrow();
+    }
   });
 });

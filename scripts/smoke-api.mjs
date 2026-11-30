@@ -1006,6 +1006,58 @@ async function main() {
     `status=${r.status}`,
   );
 
+  // --- phase 14 item 4: privacy-reviewed funnel ----------------------------
+  cookies = finance.cookies;
+  r = await call('/api/v1/admin/analytics/funnel');
+  record(
+    'analytics: finance role cannot read funnel -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
+
+  cookies = admin.cookies;
+  r = await call('/api/v1/admin/analytics/funnel?days=30');
+  const funnelStages = Array.isArray(r.body?.stages) ? r.body.stages : [];
+  const funnelCount = (name) =>
+    funnelStages.find((stage) => stage.name === name)?.count ?? 0;
+  record(
+    'analytics: funnel returns all reviewed stages',
+    r.status === 200 &&
+      funnelStages.length === 15 &&
+      funnelStages.every(
+        (stage) => typeof stage.name === 'string' && Number.isInteger(stage.count),
+      ),
+    `status=${r.status} stages=${funnelStages.length}`,
+  );
+  record(
+    'analytics: real smoke flow recorded funnel events',
+    funnelCount('signup_started') > 0 &&
+      funnelCount('email_verified') > 0 &&
+      funnelCount('ad_published') > 0 &&
+      funnelCount('ad_viewed') > 0 &&
+      funnelCount('booking_requested') > 0 &&
+      funnelCount('booking_accepted') > 0 &&
+      funnelCount('payment_verified') > 0 &&
+      funnelCount('booking_released') > 0 &&
+      funnelCount('review_submitted') > 0,
+    `signup=${funnelCount('signup_started')} booking=${funnelCount(
+      'booking_requested',
+    )} payment=${funnelCount('payment_verified')} review=${funnelCount(
+      'review_submitted',
+    )}`,
+  );
+  record(
+    'analytics: funnel response exposes counts, not private fields',
+    funnelStages.every(
+      (stage) =>
+        Object.keys(stage).sort().join(',') === 'count,name,shareOfFirst',
+    ) &&
+      !('email' in r.body) &&
+      !('userId' in r.body) &&
+      !('events' in r.body),
+    `status=${r.status}`,
+  );
+
   cookies = support.cookies;
   r = await call('/api/v1/admin/outbox');
   record(

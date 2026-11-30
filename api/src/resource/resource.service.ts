@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { ResourceFileService } from './resource-file.service';
 import { transitionResourceOrder } from './resource-order.machine';
 import {
@@ -59,6 +60,7 @@ export default class ResourceService {
     private prisma: PrismaService,
     private fileService: ResourceFileService,
     @Optional() private settings?: SettingsService,
+    @Optional() private analytics?: AnalyticsService,
   ) {}
 
   /** Resource commission percent from the versioned platform setting. */
@@ -344,6 +346,9 @@ export default class ResourceService {
       },
     });
     await this.fileService.refreshPreviewMeta(resourceId);
+    await this.analytics?.track('resource_listing_published', {
+      eventKey: `resource-listing-published:${resourceId}`,
+    });
     return updated;
   }
 
@@ -804,6 +809,9 @@ export default class ResourceService {
         targetId: order.resource.id,
         details: `orderId=${order.id} fileId=${file.id} ttlMinutes=${ttlMinutes ?? 10}`,
       },
+    });
+    await this.analytics?.track('resource_delivered', {
+      eventKey: `resource-delivered:${order.id}`,
     });
     return {
       downloadUrl: `/api/v1/resources/downloads/${token}`,

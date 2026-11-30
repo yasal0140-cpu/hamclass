@@ -111,7 +111,7 @@ export default class AdController {
 
   @Get(':id')
   async findOne(@Param('id') adId: string) {
-    return this.adService.findById(adId);
+    return this.adService.findById(adId, true);
   }
 
   @Patch(':id')

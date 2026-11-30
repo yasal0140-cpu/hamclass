@@ -3,8 +3,10 @@ import {
   BadRequestException,
   ForbiddenException,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { containsProhibitedPublicText } from 'shared';
 import { hasPermission } from '../auth/permissions';
 
@@ -18,7 +20,10 @@ export type ReviewStats = {
 
 @Injectable()
 export default class ReviewService {
-  constructor(private prisma: PrismaService) {}
+  constructor(
+    private prisma: PrismaService,
+    @Optional() private analytics?: AnalyticsService,
+  ) {}
 
   private validateRating(rating: unknown): number {
     if (
@@ -96,6 +101,10 @@ export default class ReviewService {
         adId: booking.adId,
         courseSnapshot: booking.ad?.courseTitle ?? null,
       },
+    });
+
+    await this.analytics?.track('review_submitted', {
+      eventKey: `review-submitted:${review.id}`,
     });
 
     return review;

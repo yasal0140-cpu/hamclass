@@ -66,6 +66,25 @@ export const analyticsEventSchema = z.discriminatedUnion('name', [
 
 export type AnalyticsEvent = z.infer<typeof analyticsEventSchema>;
 
+/** Ordered, privacy-reviewed funnel stages shown in the admin console. */
+export const analyticsFunnelStages = [
+  'signup_started',
+  'email_verified',
+  'profile_completed',
+  'ad_published',
+  'search_submitted',
+  'search_results_viewed',
+  'ad_viewed',
+  'booking_requested',
+  'booking_accepted',
+  'payment_verified',
+  'booking_released',
+  'review_submitted',
+  'resource_listing_published',
+  'resource_payment_verified',
+  'resource_delivered',
+] as const satisfies readonly AnalyticsEvent['name'][];
+
 export function parseAnalyticsEvent(value: unknown): AnalyticsEvent {
   return analyticsEventSchema.parse(value);
 }

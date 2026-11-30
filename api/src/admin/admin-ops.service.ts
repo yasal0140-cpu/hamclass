@@ -10,6 +10,7 @@ import { AuditService } from '../audit/audit.service';
 import { assertPermission, hasPermission } from '../auth/permissions';
 import { OutboxService } from '../mail/outbox.service';
 import { MailService } from '../mail/mail.service';
+import { AnalyticsService } from '../analytics/analytics.service';
 import {
   isMailTemplateName,
   type MailTemplateName,
@@ -57,6 +58,7 @@ export default class AdminOpsService {
     @Optional() private audit?: AuditService,
     @Optional() private outbox?: OutboxService,
     @Optional() private mail?: MailService,
+    @Optional() private analytics?: AnalyticsService,
   ) {}
 
   private async record(
@@ -622,6 +624,16 @@ export default class AdminOpsService {
   }
 
   // --------------------------------------------------------------- email
+
+  async getAnalyticsFunnel(actor: Actor, days = 30) {
+    assertPermission(actor.roles, 'analytics:read');
+    if (!this.analytics) {
+      throw new BadRequestException('Analytics is unavailable');
+    }
+    const result = await this.analytics.funnel(days);
+    await this.record(actor.id, 'analytics.funnel.view', 'analytics');
+    return result;
+  }
 
   async getOutbox(actor: Actor, status?: string, limit = 50) {
     assertPermission(actor.roles, 'email:manage');

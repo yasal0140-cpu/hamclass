@@ -12,6 +12,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { AuditService } from '../audit/audit.service';
 import { LedgerPostingService } from '../ledger/ledger-posting.service';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { hasPermission } from '../auth/permissions';
 import { transitionPaymentAttempt } from './payment-attempt.machine';
 import { PaymentProviderFactory } from './payment-provider.factory';
@@ -51,6 +52,7 @@ export default class PaymentService {
     @Optional() private settings?: SettingsService,
     @Optional() private audit?: AuditService,
     @Optional() private outbox?: OutboxService,
+    @Optional() private analytics?: AnalyticsService,
   ) {}
 
   /** Transaction-aware domain email; silently skips users without an email. */
@@ -572,6 +574,15 @@ export default class PaymentService {
       }
       return transaction.payment.findUnique({ where: { id: paymentId } });
     });
+    if (result?.resourceOrderId) {
+      await this.analytics?.track('resource_payment_verified', {
+        eventKey: `resource-payment-verified:${paymentId}`,
+      });
+    } else {
+      await this.analytics?.track('payment_verified', {
+        eventKey: `payment-verified:${paymentId}`,
+      });
+    }
     this.outbox?.kick();
     return result;
   }
@@ -675,6 +686,11 @@ export default class PaymentService {
         action: 'finance.release',
         targetType: 'payment',
         targetId: paymentId,
+      });
+    }
+    if (!result?.resourceOrderId) {
+      await this.analytics?.track('booking_released', {
+        eventKey: `payment-released:${paymentId}`,
       });
     }
     this.outbox?.kick();

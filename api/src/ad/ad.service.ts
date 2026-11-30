@@ -15,6 +15,7 @@ import {
   type AdStatus,
 } from './ad-state-machine';
 import NotificationService from '../notification/notification.service';
+import { AnalyticsService } from '../analytics/analytics.service';
 
 const COMMISSION_PERCENT = 12;
 
@@ -24,6 +25,7 @@ export default class AdService {
     private prisma: PrismaService,
     private notifications: NotificationService,
     @Optional() private settings?: SettingsService,
+    @Optional() private analytics?: AnalyticsService,
   ) {}
 
   private async pricingPolicy() {
@@ -45,7 +47,7 @@ export default class AdService {
     };
   }
 
-  async findById(adId: string) {
+  async findById(adId: string, trackView = false) {
     const ad = await this.prisma.ad.findUnique({
       where: { id: adId },
       include: {
@@ -75,6 +77,9 @@ export default class AdService {
         ? ad.reviews.reduce((sum, r) => sum + r.rating, 0) / ad.reviews.length
         : 0;
     const { universityRel, ...adFields } = ad;
+    if (trackView) {
+      await this.analytics?.track('ad_viewed');
+    }
     return {
       ...adFields,
       university: universityRel,
@@ -275,6 +280,39 @@ export default class AdService {
       filteredAds = adsWithRating.filter((ad) => ad.user.rating >= minRating);
     }
 
+    const hasFilters = Boolean(
+      universitySearch ||
+        courseSearch ||
+        topicsSearch ||
+        deliveryMode ||
+        minPrice !== undefined ||
+        maxPrice !== undefined ||
+        minRating !== undefined,
+    );
+    if (hasFilters) {
+      const queryText = `${courseSearch ?? ''} ${topicsSearch ?? ''}`.trim();
+      const queryLength =
+        queryText.length <= 3 ? '1-3' : queryText.length <= 10 ? '4-10' : '11+';
+      const resultCount =
+        filteredAds.length === 0
+          ? '0'
+          : filteredAds.length <= 5
+            ? '1-5'
+            : filteredAds.length <= 20
+              ? '6-20'
+              : '21+';
+      if (page === 1) {
+        await this.analytics?.track('search_submitted', {
+          dimensions: {
+            ...(queryText ? { queryLength } : {}),
+          },
+        });
+      }
+      await this.analytics?.track('search_results_viewed', {
+        dimensions: { resultCount },
+      });
+    }
+
     return {
       data: filteredAds,
       total: filteredAds.length,
@@ -374,10 +412,15 @@ export default class AdService {
       throw new ForbiddenException('You can only publish your own ads');
     }
     validateTransition(ad.status as AdStatus, 'publish', ['user']);
-    return this.prisma.ad.update({
+    const published = await this.prisma.ad.update({
       where: { id: adId },
       data: { status: 'published' },
     });
+    await this.analytics?.track('ad_published', {
+      eventKey: `ad-published:${adId}`,
+      dimensions: { deliveryMode: ad.deliveryMode as 'online' | 'in_person' | 'both' },
+    });
+    return published;
   }
 
   async pause(adId: string, userId: string) {

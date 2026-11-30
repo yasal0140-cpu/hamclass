@@ -222,6 +222,18 @@ export default class AdminOpsController {
 
   // ---------------------------------------------------------------- email
 
+  @Get('analytics/funnel')
+  @RequirePermissions('analytics:read')
+  async analyticsFunnel(
+    @Request() request: any,
+    @Query('days') days?: string,
+  ) {
+    return this.ops.getAnalyticsFunnel(
+      { id: request.user.id, roles: request.user.roles ?? [] },
+      pageNumber(days, 30),
+    );
+  }
+
   @Get('outbox')
   @RequirePermissions('email:manage')
   async outbox(

@@ -11,6 +11,7 @@ import { SettingsService } from '../settings/settings.service';
 import AdService from '../ad/ad.service';
 import NotificationService from '../notification/notification.service';
 import { OutboxService } from '../mail/outbox.service';
+import { AnalyticsService } from '../analytics/analytics.service';
 import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { hasPermission } from '../auth/permissions';
@@ -56,6 +57,7 @@ export default class BookingService {
     private notificationService: NotificationService,
     @Optional() private settings?: SettingsService,
     @Optional() private outbox?: OutboxService,
+    @Optional() private analytics?: AnalyticsService,
   ) {}
 
   async createBooking(
@@ -172,6 +174,9 @@ export default class BookingService {
       { isolationLevel: 'Serializable' },
     );
     this.outbox?.kick();
+    await this.analytics?.track('booking_requested', {
+      eventKey: `booking-requested:${booking.id}`,
+    });
     return booking;
   }
 
@@ -288,6 +293,9 @@ export default class BookingService {
       throw error;
     });
     this.outbox?.kick();
+    await this.analytics?.track('booking_accepted', {
+      eventKey: `booking-accepted:${bookingId}`,
+    });
     return confirmed;
   }
 

@@ -4,12 +4,14 @@ import {
   NotFoundException,
   HttpException,
   HttpStatus,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { v4 as uuidv4 } from 'uuid';
 import * as bcrypt from 'bcrypt';
 import * as argon2 from 'argon2';
 import EmailVerificationService from '../email-verification/email-verification.service';
+import { AnalyticsService } from '../analytics/analytics.service';
 import {
   isProtectedUsername,
   isStrongPassword,
@@ -29,6 +31,7 @@ export default class UserService {
   constructor(
     private prisma: PrismaService,
     private emailVerificationService: EmailVerificationService,
+    @Optional() private analytics?: AnalyticsService,
   ) {}
 
   async findByEmail(email: string) {
@@ -181,6 +184,10 @@ export default class UserService {
         `📧 Email verification link for ${user.email}: ${process.env.FRONTEND_URL || 'http://localhost:3000'}/verify-email (delivery failed, logged only)`,
       );
     }
+
+    await this.analytics?.track('signup_started', {
+      eventKey: `signup:${user.id}`,
+    });
 
     return { message: REGISTRATION_MESSAGE };
   }
