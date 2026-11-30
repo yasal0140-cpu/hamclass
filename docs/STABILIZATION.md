@@ -160,7 +160,7 @@ idempotency uniques, and trigram indexes remain in place.
   `docker compose exec -T ...` or `pnpm db:check`.
 
 
-## 9. Phase 14 - email, notifications, analytics (in progress)
+## 9. Phase 14 - email, notifications, analytics (complete)
 
 ### Item 1 - transactional sender and Persian templates
 
@@ -200,3 +200,76 @@ idempotency uniques, and trigram indexes remain in place.
 LIMITATION: real provider bounce/complaint callbacks and the optional alert
 webhook require operator credentials. Local verification calls the webhook
 directly and uses the console transport.
+
+### Item 3 - optional preferences and one-click unsubscribe
+
+- `EmailPreference.disabledCategories` stores only optional categories. The
+  catalog marks a category optional only when every template in it is
+  non-essential, so only `review-reminder` can be disabled; account, security,
+  booking, payment, dispute, resource, report, and payout notices stay
+  mandatory and PATCHing them returns 400.
+- `GET/PATCH /api/v1/email-preferences` and `/dashboard/settings` expose the
+  controls. Optional mail carries a Persian RTL footer link plus RFC 8058
+  `List-Unsubscribe`/`List-Unsubscribe-Post` headers backed by a 30-day HMAC
+  token (`EMAIL_UNSUBSCRIBE_SECRET`, falling back to `JWT_SECRET`). The public
+  `POST /api/v1/email-preferences/unsubscribe` endpoint and `/unsubscribe` page
+  reject tampered/expired tokens and essential categories.
+- The outbox re-checks preferences at enqueue and send time, records `skipped`
+  rows, and allows retry after re-enabling. Unit tests cover classification,
+  updates, token tamper/expiry, skipped delivery, and headers;
+  `pnpm smoke:api` 583/583 PASS covers preference persistence, essential
+  rejection, signed one-click unsubscribe, tamper rejection, and an opted-out
+  reminder recorded as `skipped`.
+
+### Item 4 - privacy-reviewed funnel analytics
+
+- `AnalyticsEvent` (migration `20261130100205_phase14_analytics_events`) stores
+  a strict, shared event schema with an allow-listed name and small dimensions;
+  no email, token, payment, session, file, or free-text data is accepted.
+  Tracking is best-effort and never breaks the domain action.
+- Hooks cover signup/verification, profile, ad create/search/view, booking
+  request/acceptance, payment/release, review, resource publish/purchase/
+  delivery. `GET /api/v1/admin/analytics/funnel?days=` (`analytics:read`)
+  aggregates ordered stages with counts and shares; `/admin/analytics` renders
+  them RTL with the existing UI kit.
+- Unit tests and `pnpm smoke:api` 594/594 PASS verify RBAC, strict schema
+  rejection, real funnel progression, and that responses contain counts only.
+
+### Item 5 - operational outcomes and error observability
+
+- `OperationalEvent` (migration `20261130203417_phase14_operational_events`) is
+  separate from the product funnel. It records payment-provider errors
+  (retryable/permanent), unexpected release/refund failures (4xx validation is
+  excluded), resource-download failures (invalid/expired token, unauthorized,
+  unpaid order, revoked entitlement, missing file, checksum mismatch), and
+  report/support-ticket opened/resolved/dismissed outcomes.
+- A central `sanitizeOperationalText`/`safeOperationalError` redacts emails,
+  URLs, bearer/JWT/hex tokens, `password|token|secret|session|card|cvv` pairs,
+  card numbers, and IBANs before storage or logging; the mail outbox error
+  sanitizer reuses it.
+- `GET /api/v1/admin/ops/outcomes?days=1..90` (`ops:read`) returns per-name/
+  outcome counts, 50 sanitized recent events, and live moderation/support queue
+  counts and oldest ages for ads, resources, reviews, and open reports;
+  `/admin/ops` renders them RTL with the existing UI kit.
+- Unit tests cover redaction, best-effort writes, aggregation/clamping, provider
+  errors, and unexpected release failures. `pnpm smoke:api` 606/606 PASS
+  verifies learner 403, a real rejected download recorded as
+  `resource_download_failed`, the real smoke report recorded as
+  `support_ticket_opened`, queue ages present, and sanitized recent details.
+
+LIMITATION: this offline build has no external APM/alerting sink and no
+separate support-ticket product, so support tickets map to the existing user
+report queue; operator dashboards and alert routing remain a deployment step.
+
+### Phase close verification (2026-12-01)
+
+- Clean database `tutoring_clean`: `prisma migrate deploy` applied all 10
+  migrations, `prisma migrate status` reported up to date, and
+  `prisma migrate diff --from-migrations ... --to-schema-datamodel ...` reported
+  `No difference detected.` The scratch clean/shadow databases were dropped.
+- `pnpm test`: 680/680 API tests and 17/17 web tests pass. `pnpm typecheck`,
+  `pnpm lint`, and `pnpm build` pass.
+- `pnpm smoke:api` 606/606 PASS against the real API and PostgreSQL.
+- README assumptions record the single-instance, PostgreSQL-only scope: email
+  retries, funnel/operational analytics, and unsubscribe tokens run in-process
+  with no external queue, APM, support desk, or real provider integration.

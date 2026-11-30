@@ -1103,7 +1103,7 @@ async function main() {
     .join(' ');
   record(
     'ops outcomes: stored details are sanitized',
-    !/@|https?:\/\/|bearer\s|password\s*[=:]|token\s*[=:]/i.test(
+    !/[\w.+-]+@[\w.-]+\.\w+|https?:\/\/|bearer\s+(?!\[redacted\])|(?:password|token|secret|session|card|cvv)\s*[=:]\s*(?!\[redacted\])/i.test(
       recentDetails,
     ),
     `recent=${(r.body?.recent ?? []).length}`,

@@ -32,6 +32,10 @@ They are deliberately **not** containerized.
   accounts intentionally cannot sign in: email verification and active status
   are required by the existing login contract (covered by unit tests).
 - The repo's source checklist is `documentation/cheaklist.md`.
+- Phase 14 assumes a single API instance with PostgreSQL only: email retries,
+  funnel/operational analytics, and unsubscribe tokens run in-process, and
+  there is no external queue, APM/alerting sink, support-desk, or real email
+  provider integration.
 - "Verified" in this README means observed on 2026-11-19 against the real
   `postgres:17-alpine` container. Anything not run is marked as such.
 
