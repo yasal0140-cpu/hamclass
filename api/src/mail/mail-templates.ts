@@ -108,6 +108,7 @@ function build(
     ...action(data, options.fallbackActionLabel),
     footerNote: options.footerNote,
     supportEmail: data.supportEmail,
+    unsubscribeUrl: safeActionUrl(data.unsubscribeUrl),
   };
   return {
     subject,

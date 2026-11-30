@@ -104,7 +104,39 @@ async function waitForOutbox(predicate, timeoutMs = 12000) {
   return null;
 }
 
+function readApiEnv(name) {
+  try {
+    const file = fs.readFileSync(new URL('../api/.env', import.meta.url), 'utf8');
+    for (const line of file.split(/\r?\n/)) {
+      const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (match && match[1] === name) return match[2].replace(/^['"]|['"]$/g, '');
+    }
+  } catch {
+    // fall through
+  }
+  return '';
+}
+
+/** Mirrors api/src/mail/unsubscribe-token.ts for a real end-to-end check. */
+function createUnsubscribeToken(userId, category) {
+  const secret =
+    readApiEnv('EMAIL_UNSUBSCRIBE_SECRET') ||
+    readApiEnv('JWT_SECRET') ||
+    process.env.JWT_SECRET;
+  const payload = {
+    userId,
+    category,
+    exp: Date.now() + 30 * 24 * 60 * 60 * 1000,
+  };
+  const encoded = Buffer.from(JSON.stringify(payload)).toString('base64url');
+  const signature = createHmac('sha256', secret)
+    .update(encoded)
+    .digest('base64url');
+  return `${encoded}.${signature}`;
+}
+
 import fs from 'node:fs';
+import { createHmac } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 // ---------------------------------------------------------------------------
@@ -362,6 +394,16 @@ async function main() {
   record('tutor: complete booking', r.status < 300, `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`);
 
   cookies = learner.cookies;
+  r = await call('/api/v1/email-preferences', {
+    method: 'PATCH',
+    body: { category: 'review', enabled: false },
+  });
+  record(
+    'email preferences: learner disables optional review mail',
+    r.status === 200 && r.body?.enabled === false,
+    `status=${r.status}`,
+  );
+
   r = await call(`/api/v1/bookings/${booking.id}/confirm-completion`, { method: 'POST' });
   record('learner: confirm completion (before end time -> 400)', r.status === 400, `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`);
 
@@ -371,6 +413,19 @@ async function main() {
 
   r = await call(`/api/v1/bookings/${booking.id}/confirm-completion`, { method: 'POST' });
   record('learner: confirm completion after end time', r.status < 300, `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`);
+
+  cookies = admin.cookies;
+  r = await call('/api/v1/admin/outbox?status=skipped&limit=200');
+  const skippedReview = (r.body?.messages || []).find(
+    (message) =>
+      message.dedupeKey === `review-reminder:${booking.id}` &&
+      message.status === 'skipped',
+  );
+  record(
+    'email preferences: opted-out review reminder skipped by outbox',
+    r.status === 200 && Boolean(skippedReview),
+    `status=${r.status} found=${Boolean(skippedReview)}`,
+  );
 
   cookies = tutor.cookies;
   r = await call(`/api/v1/payments/${payment.id}/release`, { method: 'POST' });
@@ -846,6 +901,109 @@ async function main() {
     'admin: outbox process now',
     r.status < 300 && typeof r.body?.claimed === 'number',
     `status=${r.status} ${JSON.stringify(r.body).slice(0, 80)}`,
+  );
+
+  // --- phase 14 item 3: optional-only email preferences/unsubscribe ---------
+  cookies = {};
+  r = await call('/api/v1/users/login', {
+    method: 'POST',
+    body: { identifier: regEmail, password: regPassword },
+  });
+  const prefUserId = r.body?.user?.id;
+  const prefSession = snapshotCookies();
+  record(
+    'email preferences: registered user login',
+    r.status < 300 && Boolean(prefUserId),
+    `status=${r.status}`,
+  );
+
+  cookies = prefSession;
+  r = await call('/api/v1/email-preferences');
+  const prefCategories = Array.isArray(r.body?.categories)
+    ? r.body.categories
+    : [];
+  const reviewPref = prefCategories.find((item) => item.category === 'review');
+  const securityPref = prefCategories.find(
+    (item) => item.category === 'security',
+  );
+  record(
+    'email preferences: review optional, security essential',
+    r.status === 200 &&
+      reviewPref?.optional === true &&
+      reviewPref?.enabled === true &&
+      securityPref?.optional === false &&
+      securityPref?.enabled === true,
+    `status=${r.status}`,
+  );
+
+  r = await call('/api/v1/email-preferences', {
+    method: 'PATCH',
+    body: { category: 'security', enabled: false },
+  });
+  record(
+    'email preferences: essential category opt-out -> 400',
+    r.status === 400,
+    `status=${r.status}`,
+  );
+
+  r = await call('/api/v1/email-preferences', {
+    method: 'PATCH',
+    body: { category: 'review', enabled: false },
+  });
+  record(
+    'email preferences: disable optional review mail',
+    r.status === 200 && r.body?.enabled === false,
+    `status=${r.status}`,
+  );
+
+  const unsubscribeToken = createUnsubscribeToken(prefUserId, 'review');
+  cookies = {};
+  r = await call('/api/v1/email-preferences/unsubscribe', {
+    method: 'POST',
+    body: { token: unsubscribeToken },
+  });
+  record(
+    'email preferences: signed one-click unsubscribe',
+    r.status === 200 &&
+      r.body?.category === 'review' &&
+      typeof r.body?.email === 'string' &&
+      !String(r.body.email).includes(regEmail.split('@')[0]),
+    `status=${r.status}`,
+  );
+
+  const [unsubPayload, unsubSignature] = unsubscribeToken.split('.');
+  const tamperedUnsubscribeToken = `${unsubPayload}.${
+    unsubSignature[0] === 'a' ? 'b' : 'a'
+  }${unsubSignature.slice(1)}`;
+  r = await call('/api/v1/email-preferences/unsubscribe', {
+    method: 'POST',
+    body: { token: tamperedUnsubscribeToken },
+  });
+  record(
+    'email preferences: tampered unsubscribe token -> 400',
+    r.status === 400,
+    `status=${r.status}`,
+  );
+
+  cookies = prefSession;
+  r = await call('/api/v1/email-preferences');
+  const reviewAfter = (r.body?.categories || []).find(
+    (item) => item.category === 'review',
+  );
+  record(
+    'email preferences: unsubscribe reflected in account',
+    r.status === 200 && reviewAfter?.enabled === false,
+    `status=${r.status}`,
+  );
+
+  r = await call('/api/v1/email-preferences', {
+    method: 'PATCH',
+    body: { category: 'review', enabled: true },
+  });
+  record(
+    'email preferences: re-enable optional mail',
+    r.status === 200 && r.body?.enabled === true,
+    `status=${r.status}`,
   );
 
   cookies = support.cookies;

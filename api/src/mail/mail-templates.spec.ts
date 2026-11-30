@@ -81,6 +81,21 @@ describe('Persian transactional templates', () => {
     expect(rendered.text).not.toContain('/downloads/');
   });
 
+  it('renders a signed unsubscribe link only when supplied', () => {
+    const withLink = renderMailTemplate('review-reminder', {
+      ...data,
+      unsubscribeUrl: 'https://hamclass.example/unsubscribe?token=signed',
+    });
+    expect(withLink.html).toContain(
+      'href="https://hamclass.example/unsubscribe?token=signed"',
+    );
+    expect(withLink.text).toContain('لغو دریافت ایمیل‌های اختیاری');
+
+    const withoutLink = renderMailTemplate('password-reset', data);
+    expect(withoutLink.html).not.toContain('unsubscribe?token=');
+    expect(withoutLink.text).not.toContain('لغو دریافت ایمیل‌های اختیاری');
+  });
+
   it('marks only review reminders as optional', () => {
     const optional = MAIL_TEMPLATE_NAMES.filter(
       (name) => !MAIL_TEMPLATES[name].essential,

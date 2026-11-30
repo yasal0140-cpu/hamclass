@@ -25,12 +25,14 @@ import AuditModule from './audit/audit.module';
 import SettingsModule from './settings/settings.module';
 import MailModule from './mail/mail.module';
 import OutboxModule from './mail/outbox.module';
+import EmailPreferencesModule from './mail/email-preferences.module';
 
 @Module({
   imports: [
     ConfigModule,
     MailModule,
     OutboxModule,
+    EmailPreferencesModule,
     AuditModule,
     SettingsModule,
     AuthModule,

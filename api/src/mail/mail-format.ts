@@ -61,6 +61,7 @@ export type MailContent = {
   actionLabel?: string | null;
   footerNote?: string;
   supportEmail?: string | null;
+  unsubscribeUrl?: string | null;
 };
 
 function buttonHtml(url: string, label: string): string {
@@ -106,6 +107,11 @@ export function renderMailLayout(content: MailContent): string {
         content.footerNote,
       )}</p>`
     : '';
+  const unsubscribe = content.unsubscribeUrl
+    ? `<p style="margin:0 0 8px;color:#71717a;font-size:12px;line-height:1.8">این ایمیل اختیاری است. <a href="${escapeHtml(
+        content.unsubscribeUrl,
+      )}" style="color:#3730a3">لغو دریافت ایمیل‌های اختیاری</a></p>`
+    : '';
 
   return `<!doctype html>
 <html lang="fa" dir="rtl">
@@ -130,6 +136,7 @@ ${rows}
 ${action}
 <hr style="border:0;border-top:1px solid #e4e4e7;margin:24px 0 16px">
 ${footer}
+${unsubscribe}
 <p style="margin:0;color:#71717a;font-size:12px;line-height:1.8">این ایمیل توسط سامانه هم‌کلاس ارسال شده است. برای پشتیبانی به <a href="mailto:${escapeHtml(
     support,
   )}" style="color:#3730a3">${escapeHtml(support)}</a> بنویسید.</p>
@@ -155,6 +162,9 @@ export function renderMailText(content: MailContent): string {
     lines.push('', `${content.actionLabel}: ${content.actionUrl}`);
   }
   if (content.footerNote) lines.push('', content.footerNote);
+  if (content.unsubscribeUrl) {
+    lines.push('', `لغو دریافت ایمیل‌های اختیاری: ${content.unsubscribeUrl}`);
+  }
   lines.push(
     '',
     `پشتیبانی: ${content.supportEmail || 'support@hamclass.local'}`,

@@ -95,7 +95,6 @@ export class SmtpMailTransport implements MailTransport {
   private readonly transporter: any;
 
   constructor(config: MailTransportConfig) {
-    // eslint-disable-next-line @typescript-eslint/no-var-requires
     const nodemailer = require('nodemailer');
     if (process.env.SMTP_URL) {
       this.transporter = nodemailer.createTransport(process.env.SMTP_URL);

@@ -102,6 +102,7 @@ model User {
   notesAuthored       UserNote[]            @relation("UserNoteAuthor")
   settingVersions     SettingVersion[]      @relation("SettingVersionCreator")
   settingApprovals    SettingVersion[]      @relation("SettingVersionApprover")
+  emailPreference     EmailPreference?
 }
 
 model UserNote {
@@ -410,6 +411,18 @@ model EmailSuppression {
   source    String?
   details   String?
   createdAt DateTime @default(now()) @db.Timestamptz(6)
+}
+
+/// Optional email categories a user has opted out of. Essential categories
+/// (account, security, payment, booking, etc.) are rejected by the service and
+/// are never written here.
+model EmailPreference {
+  id                 String   @id @default(uuid()) @db.Uuid
+  userId             String   @unique @db.Uuid
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  disabledCategories String[] @default([])
+  createdAt          DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt          DateTime @updatedAt @db.Timestamptz(6)
 }
 
 model Report {

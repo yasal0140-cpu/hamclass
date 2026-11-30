@@ -12,6 +12,7 @@ type OutboxStats = {
   pending: number;
   dead: number;
   suppressed: number;
+  skipped: number;
   oldestDueAt: string | null;
   transport: 'console' | 'smtp';
 };
@@ -55,9 +56,18 @@ const STATUS_LABELS: Record<string, string> = {
   failed: 'ناموفق',
   dead: 'معلق (dead)',
   suppressed: 'مسدود',
+  skipped: 'لغو‌شده توسط کاربر',
 };
 
-const FILTERS = ['all', 'pending', 'failed', 'dead', 'suppressed', 'sent'];
+const FILTERS = [
+  'all',
+  'pending',
+  'failed',
+  'dead',
+  'suppressed',
+  'skipped',
+  'sent',
+];
 
 export default function AdminOutboxPage() {
   const [stats, setStats] = useState<OutboxStats | null>(null);
@@ -189,6 +199,7 @@ export default function AdminOutboxPage() {
           ['در انتظار/تلاش مجدد', stats?.pending ?? 0],
           ['معلق (dead)', stats?.dead ?? 0],
           ['مسدود', stats?.suppressed ?? 0],
+          ['لغو‌شده توسط کاربر', stats?.skipped ?? 0],
           ['ارسال‌شده', stats?.counts.sent ?? 0],
         ].map(([label, value]) => (
           <Card key={String(label)} className="p-4">
@@ -260,7 +271,7 @@ export default function AdminOutboxPage() {
                     {message.lastError ?? '—'}
                   </td>
                   <td className="p-2">
-                    {['failed', 'dead', 'suppressed'].includes(
+                    {['failed', 'dead', 'suppressed', 'skipped'].includes(
                       message.status,
                     ) && (
                       <Button

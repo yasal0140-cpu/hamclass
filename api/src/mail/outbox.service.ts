@@ -16,10 +16,16 @@ import {
   type MailTemplateData,
   type MailTemplateName,
 } from './mail.types';
+import { maskEmail, normalizeRecipient } from './recipient';
+import {
+  createUnsubscribeToken,
+} from './unsubscribe-token';
+
+export { maskEmail, normalizeRecipient } from './recipient';
 
 type OutboxDb = Pick<
   Prisma.TransactionClient,
-  'outboxMessage' | 'emailSuppression'
+  'outboxMessage' | 'emailSuppression' | 'emailPreference'
 >;
 
 type ClaimedRow = {
@@ -51,24 +57,13 @@ export type OutboxProcessResult = {
   failed: number;
   dead: number;
   suppressed: number;
+  skipped: number;
 };
 
 const MAX_BACKOFF_MS = 60 * 60 * 1000;
 const BASE_BACKOFF_MS = 30 * 1000;
 const RECLAIM_AFTER = '5 minutes';
 
-export function normalizeRecipient(email: string): string {
-  return email.trim().toLowerCase();
-}
-
-export function maskEmail(email: string): string {
-  const [local, domain] = email.split('@');
-  if (!domain) return '***';
-  const visible = local.slice(0, 1);
-  return `${visible}***@${domain}`;
-}
-
-/** Error text is persisted and shown in admin views; strip secrets/URLs. */
 export function safeOutboxError(error: unknown): string {
   const message = error instanceof Error ? error.message : String(error);
   return message
@@ -113,8 +108,7 @@ export class OutboxService implements OnModuleInit, OnApplicationShutdown {
    * Persists one email. Passing `tx` writes the outbox row in the same
    * transaction as the domain change; callers kick the worker after commit.
    */
-  async enqueue(input: EnqueueMailInput, tx?: OutboxDb) {
-    const db = tx ?? this.prisma;
+  async enqueue(input: EnqueueMailInput, tx?: OutboxDb) {    const db = tx ?? this.prisma;
     const template = input.template;
     const meta = getMailTemplateMeta(template);
     if (!meta) {
@@ -127,6 +121,10 @@ export class OutboxService implements OnModuleInit, OnApplicationShutdown {
     const suppression = await db.emailSuppression.findUnique({
       where: { email: recipient },
     });
+    const preferenceDisabled =
+      !meta.essential && input.userId
+        ? await this.preferenceDisabled(db, input.userId, meta.category)
+        : false;
     const dedupeKey =
       input.dedupeKey || `${template}:${recipient}:${randomUUID()}`;
 
@@ -140,11 +138,17 @@ export class OutboxService implements OnModuleInit, OnApplicationShutdown {
           recipient,
           userId: input.userId,
           data: (input.data || {}) as Prisma.InputJsonValue,
-          status: suppression ? 'suppressed' : 'pending',
+          status: suppression
+            ? 'suppressed'
+            : preferenceDisabled
+              ? 'skipped'
+              : 'pending',
           maxAttempts: input.maxAttempts ?? 5,
           lastError: suppression
             ? `recipient suppressed (${suppression.reason})`
-            : null,
+            : preferenceDisabled
+              ? `preference disabled (${meta.category})`
+              : null,
         },
       });
       if (!tx) this.kick();
@@ -161,6 +165,18 @@ export class OutboxService implements OnModuleInit, OnApplicationShutdown {
       }
       throw error;
     }
+  }
+
+  private async preferenceDisabled(
+    db: Pick<Prisma.TransactionClient, 'emailPreference'>,
+    userId: string,
+    category: string,
+  ): Promise<boolean> {
+    const preference = await db.emailPreference.findUnique({
+      where: { userId },
+      select: { disabledCategories: true },
+    });
+    return Boolean(preference?.disabledCategories.includes(category));
   }
 
   /** Schedules a background pass without blocking the request. */
@@ -181,7 +197,14 @@ export class OutboxService implements OnModuleInit, OnApplicationShutdown {
    */
   async processBatch(limit = 20): Promise<OutboxProcessResult> {
     if (this.processing) {
-      return { claimed: 0, sent: 0, failed: 0, dead: 0, suppressed: 0 };
+      return {
+        claimed: 0,
+        sent: 0,
+        failed: 0,
+        dead: 0,
+        suppressed: 0,
+        skipped: 0,
+      };
     }
     this.processing = true;
     try {
@@ -218,6 +241,7 @@ export class OutboxService implements OnModuleInit, OnApplicationShutdown {
         failed: 0,
         dead: 0,
         suppressed: 0,
+        skipped: 0,
       };
 
       for (const row of claimed) {
@@ -238,6 +262,7 @@ export class OutboxService implements OnModuleInit, OnApplicationShutdown {
       failed: 0,
       dead: 0,
       suppressed: 0,
+      skipped: 0,
     };
     for (let batch = 0; batch < maxBatches; batch += 1) {
       const result = await this.processBatch(limit);
@@ -246,6 +271,7 @@ export class OutboxService implements OnModuleInit, OnApplicationShutdown {
       total.failed += result.failed;
       total.dead += result.dead;
       total.suppressed += result.suppressed;
+      total.skipped += result.skipped;
       if (result.claimed === 0) break;
     }
     return total;
@@ -253,7 +279,7 @@ export class OutboxService implements OnModuleInit, OnApplicationShutdown {
 
   private async deliver(
     row: ClaimedRow,
-  ): Promise<'sent' | 'failed' | 'dead' | 'suppressed'> {
+  ): Promise<'sent' | 'failed' | 'dead' | 'suppressed' | 'skipped'> {
     try {
       const suppression = await this.prisma.emailSuppression.findUnique({
         where: { email: row.recipient },
@@ -266,11 +292,27 @@ export class OutboxService implements OnModuleInit, OnApplicationShutdown {
         await this.markDead(row.id, 'Unknown template');
         return 'dead';
       }
-      const data =
+      if (
+        !row.essential &&
+        row.userId &&
+        (await this.preferenceDisabled(
+          this.prisma,
+          row.userId,
+          row.category,
+        ))
+      ) {
+        await this.markSkipped(row.id, row.category);
+        return 'skipped';
+      }
+      const baseData =
         row.data && typeof row.data === 'object'
           ? (row.data as MailTemplateData)
           : {};
-      const headers = this.headersFor(row);
+      const unsubscribe = this.unsubscribeFor(row);
+      const data = unsubscribe
+        ? { ...baseData, unsubscribeUrl: unsubscribe.humanUrl }
+        : baseData;
+      const headers = this.headersFor(row, unsubscribe);
       const sent = await this.mail.sendNow(
         row.template,
         row.recipient,
@@ -313,15 +355,43 @@ export class OutboxService implements OnModuleInit, OnApplicationShutdown {
     }
   }
 
-  private headersFor(row: ClaimedRow): Record<string, string> {
+  private unsubscribeFor(row: ClaimedRow): {
+    token: string;
+    humanUrl: string;
+    apiUrl: string;
+  } | null {
+    if (row.essential || !row.userId) return null;
+    const token = createUnsubscribeToken(row.userId, row.category);
+    const frontend = process.env.FRONTEND_URL || 'http://localhost:3000';
+    const api =
+      process.env.API_PUBLIC_URL ||
+      process.env.NEXT_PUBLIC_API_URL ||
+      'http://localhost:3001';
+    return {
+      token,
+      humanUrl: `${frontend}/unsubscribe?token=${encodeURIComponent(token)}`,
+      apiUrl: `${api}/api/v1/email-preferences/unsubscribe?token=${encodeURIComponent(token)}`,
+    };
+  }
+
+  private headersFor(
+    row: ClaimedRow,
+    unsubscribe: { apiUrl: string } | null,
+  ): Record<string, string> {
     const domain = process.env.MAIL_SENDER_DOMAIN || 'hamclass.local';
     // Deterministic Message-ID lets the provider collapse a duplicate delivery
     // if the worker crashes after SMTP accepted the message but before the
-    // outbox row was marked sent. Item 3 adds signed List-Unsubscribe headers.
-    return {
+    // outbox row was marked sent.
+    const headers: Record<string, string> = {
       'Message-ID': `<outbox-${row.id}@${domain}>`,
       'X-Hamclass-Outbox-Id': row.id,
     };
+    if (unsubscribe) {
+      // RFC 8058 one-click unsubscribe for optional categories only.
+      headers['List-Unsubscribe'] = `<${unsubscribe.apiUrl}>`;
+      headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
+    }
+    return headers;
   }
 
   private backoffMs(attempt: number): number {
@@ -339,6 +409,16 @@ export class OutboxService implements OnModuleInit, OnApplicationShutdown {
       data: {
         status: 'suppressed',
         lastError: `recipient suppressed (${reason})`,
+      },
+    });
+  }
+
+  private async markSkipped(id: string, category: string) {
+    await this.prisma.outboxMessage.update({
+      where: { id },
+      data: {
+        status: 'skipped',
+        lastError: `preference disabled (${category})`,
       },
     });
   }
@@ -401,6 +481,7 @@ export class OutboxService implements OnModuleInit, OnApplicationShutdown {
       pending: (counts.pending || 0) + (counts.failed || 0),
       dead: counts.dead || 0,
       suppressed: counts.suppressed || 0,
+      skipped: counts.skipped || 0,
       oldestDueAt: oldest?.nextAttemptAt ?? null,
       transport: this.mail.transportKind,
     };
@@ -452,8 +533,8 @@ export class OutboxService implements OnModuleInit, OnApplicationShutdown {
   async retry(id: string) {
     const row = await this.prisma.outboxMessage.findUnique({ where: { id } });
     if (!row) throw new NotFoundException('Outbox message not found');
-    if (!['failed', 'dead', 'suppressed'].includes(row.status)) {
-      throw new BadRequestException('Only failed/dead messages can be retried');
+    if (!['failed', 'dead', 'suppressed', 'skipped'].includes(row.status)) {
+      throw new BadRequestException('Only failed/dead/skipped messages can be retried');
     }
     const updated = await this.prisma.outboxMessage.update({
       where: { id },

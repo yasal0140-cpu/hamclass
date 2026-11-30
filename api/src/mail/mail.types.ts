@@ -162,6 +162,8 @@ export type MailTemplateData = {
   amountRials?: number | null;
   refundRials?: number | null;
   supportEmail?: string | null;
+  /** Signed link rendered only for optional (non-essential) categories. */
+  unsubscribeUrl?: string | null;
   /** Development-only mail-catcher fields. Never rendered in the message. */
   token?: string | null;
   url?: string | null;
@@ -185,3 +187,45 @@ export function isMailTemplateName(value: string): value is MailTemplateName {
 export function isEssentialMail(name: MailTemplateName): boolean {
   return MAIL_TEMPLATES[name].essential;
 }
+
+export const MAIL_CATEGORY_LABELS: Record<MailCategory, string> = {
+  account: 'حساب کاربری',
+  security: 'امنیت',
+  booking: 'رزرو کلاس',
+  payment: 'پرداخت',
+  reminder: 'یادآوری',
+  dispute: 'اختلاف',
+  review: 'نظر و امتیاز',
+  resource: 'منابع آموزشی',
+  report: 'گزارش‌ها',
+  payout: 'تسویه مالی',
+};
+
+/**
+ * A category is optional only when it contains at least one non-essential
+ * template. Account/security/payment/booking categories can never be disabled.
+ */
+export function isOptionalMailCategory(category: string): boolean {
+  return Object.values(MAIL_TEMPLATES).some(
+    (template) => template.category === category && !template.essential,
+  );
+}
+
+export function listMailCategories() {
+  const categories = Array.from(
+    new Set(Object.values(MAIL_TEMPLATES).map((template) => template.category)),
+  );
+  return categories.map((category) => ({
+    category,
+    label: MAIL_CATEGORY_LABELS[category],
+    optional: isOptionalMailCategory(category),
+    templates: Object.values(MAIL_TEMPLATES)
+      .filter((template) => template.category === category)
+      .map((template) => ({
+        name: template.name,
+        label: template.label,
+        essential: template.essential,
+      })),
+  }));
+}
+

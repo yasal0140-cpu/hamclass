@@ -17,6 +17,10 @@ function createPrismaMock() {
       upsert: jest.fn(),
       findMany: jest.fn(),
     },
+    emailPreference: {
+      findUnique: jest.fn(),
+      upsert: jest.fn(),
+    },
   };
 }
 
@@ -40,6 +44,10 @@ describe('OutboxService', () => {
   let prisma: ReturnType<typeof createPrismaMock>;
   let mail: { sendNow: jest.Mock; transportKind: 'console' };
   let service: OutboxService;
+
+  beforeAll(() => {
+    process.env.JWT_SECRET = process.env.JWT_SECRET || 'test-unsubscribe-secret';
+  });
 
   beforeEach(() => {
     prisma = createPrismaMock();
@@ -103,6 +111,48 @@ describe('OutboxService', () => {
       });
     });
 
+    it('creates skipped rows when an optional category is disabled', async () => {
+      prisma.emailSuppression.findUnique.mockResolvedValue(null);
+      prisma.emailPreference.findUnique.mockResolvedValue({
+        disabledCategories: ['review'],
+      });
+      prisma.outboxMessage.create.mockImplementation(async ({ data }) => ({
+        id: 'outbox-3',
+        ...data,
+      }));
+
+      await service.enqueue({
+        template: 'review-reminder',
+        to: 'learner@example.com',
+        userId: 'user-1',
+        data: {},
+      });
+
+      expect(prisma.outboxMessage.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          status: 'skipped',
+          lastError: 'preference disabled (review)',
+        }),
+      });
+    });
+
+    it('never consults preferences for essential mail', async () => {
+      prisma.emailSuppression.findUnique.mockResolvedValue(null);
+      prisma.outboxMessage.create.mockImplementation(async ({ data }) => ({
+        id: 'outbox-4',
+        ...data,
+      }));
+
+      await service.enqueue({
+        template: 'password-reset',
+        to: 'learner@example.com',
+        userId: 'user-1',
+        data: {},
+      });
+
+      expect(prisma.emailPreference.findUnique).not.toHaveBeenCalled();
+    });
+
     it('rejects unknown templates and invalid addresses', async () => {
       await expect(
         service.enqueue({ template: 'not-a-template' as any, to: 'a@b.co' }),
@@ -131,6 +181,7 @@ describe('OutboxService', () => {
         failed: 0,
         dead: 0,
         suppressed: 0,
+        skipped: 0,
       });
       expect(mail.sendNow).toHaveBeenCalledWith(
         'booking-update',
@@ -169,6 +220,64 @@ describe('OutboxService', () => {
           lastError: 'recipient suppressed (complaint)',
         },
       });
+    });
+
+    it('rechecks an optional-category preference at send time', async () => {
+      prisma.$queryRaw.mockResolvedValue([
+        claimedRow({
+          template: 'review-reminder',
+          category: 'review',
+          essential: false,
+        }),
+      ]);
+      prisma.emailSuppression.findUnique.mockResolvedValue(null);
+      prisma.emailPreference.findUnique.mockResolvedValue({
+        disabledCategories: ['review'],
+      });
+      prisma.outboxMessage.update.mockResolvedValue({});
+
+      const result = await service.processBatch();
+
+      expect(result.skipped).toBe(1);
+      expect(mail.sendNow).not.toHaveBeenCalled();
+      expect(prisma.outboxMessage.update).toHaveBeenCalledWith({
+        where: { id: 'outbox-1' },
+        data: {
+          status: 'skipped',
+          lastError: 'preference disabled (review)',
+        },
+      });
+    });
+
+    it('adds signed one-click unsubscribe headers only to optional mail', async () => {
+      prisma.$queryRaw.mockResolvedValue([
+        claimedRow({
+          template: 'review-reminder',
+          category: 'review',
+          essential: false,
+        }),
+      ]);
+      prisma.emailSuppression.findUnique.mockResolvedValue(null);
+      prisma.emailPreference.findUnique.mockResolvedValue({
+        disabledCategories: [],
+      });
+      mail.sendNow.mockResolvedValue({
+        messageId: '<2@hamclass.local>',
+        transport: 'console',
+      });
+      prisma.outboxMessage.update.mockResolvedValue({});
+
+      const result = await service.processBatch();
+
+      expect(result.sent).toBe(1);
+      const [, , data, headers] = mail.sendNow.mock.calls[0];
+      expect(data.unsubscribeUrl).toContain('/unsubscribe?token=');
+      expect(headers['List-Unsubscribe']).toMatch(
+        /^<http:\/\/localhost:3001\/api\/v1\/email-preferences\/unsubscribe\?token=/,
+      );
+      expect(headers['List-Unsubscribe-Post']).toBe(
+        'List-Unsubscribe=One-Click',
+      );
     });
 
     it('schedules exponential backoff on a transient failure', async () => {
