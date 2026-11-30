@@ -27,6 +27,7 @@ import MailModule from './mail/mail.module';
 import OutboxModule from './mail/outbox.module';
 import EmailPreferencesModule from './mail/email-preferences.module';
 import AnalyticsModule from './analytics/analytics.module';
+import ObservabilityModule from './observability/observability.module';
 
 @Module({
   imports: [
@@ -35,6 +36,7 @@ import AnalyticsModule from './analytics/analytics.module';
     OutboxModule,
     EmailPreferencesModule,
     AnalyticsModule,
+    ObservabilityModule,
     AuditModule,
     SettingsModule,
     AuthModule,

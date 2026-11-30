@@ -234,6 +234,18 @@ export default class AdminOpsController {
     );
   }
 
+  @Get('ops/outcomes')
+  @RequirePermissions('ops:read')
+  async operationalOutcomes(
+    @Request() request: any,
+    @Query('days') days?: string,
+  ) {
+    return this.ops.getOperationalOutcomes(
+      { id: request.user.id, roles: request.user.roles ?? [] },
+      pageNumber(days, 7),
+    );
+  }
+
   @Get('outbox')
   @RequirePermissions('email:manage')
   async outbox(

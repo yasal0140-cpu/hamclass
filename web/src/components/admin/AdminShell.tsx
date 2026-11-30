@@ -15,6 +15,7 @@ const links = [
   { href: '/admin/resources', label: 'منابع' },
   { href: '/admin/outbox', label: 'ایمیل و صندوق ارسال' },
   { href: '/admin/analytics', label: 'تحلیل قیف' },
+  { href: '/admin/ops', label: 'مشاهدات عملیاتی' },
 ];
 
 export function AdminShell({ children }: { children: ReactNode }) {

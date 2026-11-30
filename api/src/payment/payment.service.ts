@@ -3,6 +3,7 @@ import {
   BadRequestException,
   NotFoundException,
   ForbiddenException,
+  Logger,
   Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -13,6 +14,8 @@ import { SettingsService } from '../settings/settings.service';
 import { AuditService } from '../audit/audit.service';
 import { LedgerPostingService } from '../ledger/ledger-posting.service';
 import { AnalyticsService } from '../analytics/analytics.service';
+import { OpsEventsService } from '../observability/ops-events.service';
+import { safeOperationalError } from '../observability/sanitize';
 import { hasPermission } from '../auth/permissions';
 import { transitionPaymentAttempt } from './payment-attempt.machine';
 import { PaymentProviderFactory } from './payment-provider.factory';
@@ -45,6 +48,8 @@ type PaymentCallbackInput = {
 
 @Injectable()
 export default class PaymentService {
+  private readonly logger = new Logger(PaymentService.name);
+
   constructor(
     private prisma: PrismaService,
     private ledgerPosting: LedgerPostingService,
@@ -53,6 +58,7 @@ export default class PaymentService {
     @Optional() private audit?: AuditService,
     @Optional() private outbox?: OutboxService,
     @Optional() private analytics?: AnalyticsService,
+    @Optional() private ops?: OpsEventsService,
   ) {}
 
   /** Transaction-aware domain email; silently skips users without an email. */
@@ -248,16 +254,33 @@ export default class PaymentService {
         }
 
         // Create payment with provider
-        const providerResult = await provider.createPayment({
-          amount,
-          currency: 'IRR',
-          orderId:
-            data.bookingId ?? data.resourceOrderId ?? `payment_${Date.now()}`,
-          description: data.description ?? `Payment for ${data.type}`,
-          callbackUrl: data.callbackUrl ?? this.getDefaultCallbackUrl(),
-          mobile: data.mobile,
-          email: data.email,
-        });
+        let providerResult;
+        try {
+          providerResult = await provider.createPayment({
+            amount,
+            currency: 'IRR',
+            orderId:
+              data.bookingId ?? data.resourceOrderId ?? `payment_${Date.now()}`,
+            description: data.description ?? `Payment for ${data.type}`,
+            callbackUrl: data.callbackUrl ?? this.getDefaultCallbackUrl(),
+            mobile: data.mobile,
+            email: data.email,
+          });
+        } catch (error) {
+          let retryable = false;
+          try {
+            retryable = Boolean(provider.normalizeError(error).retryable);
+          } catch {
+            retryable = false;
+          }
+          await this.ops?.record({
+            name: 'payment_provider_error',
+            outcome: retryable ? 'retryable' : 'permanent',
+            severity: 'error',
+            details: safeOperationalError(error),
+          });
+          throw error;
+        }
 
         const initialTransition = transitionPaymentAttempt(
           'new',
@@ -366,7 +389,7 @@ export default class PaymentService {
     callback?: PaymentCallbackInput,
     actorId?: string,
   ) {
-    const result = await this.withLockedPayment(paymentId, async (transaction) => {
+    const result = await this.withLockedPayment(paymentId, 'confirm', async (transaction) => {
       const payment = await transaction.payment.findUnique({
         where: { id: paymentId },
         include: { booking: true },
@@ -592,7 +615,7 @@ export default class PaymentService {
     actorId?: string,
     roles: readonly string[] = [],
   ) {
-    const result = await this.withLockedPayment(paymentId, async (transaction) => {
+    const result = await this.withLockedPayment(paymentId, 'release', async (transaction) => {
       const payment = await transaction.payment.findUnique({
         where: { id: paymentId },
         include: { booking: true },
@@ -718,8 +741,11 @@ export default class PaymentService {
         await this.releasePayment(payment.id);
         released++;
       } catch (error) {
-        // Log but continue with other payments
-        console.error(`Failed to auto-release payment ${payment.id}:`, error);
+        // The release failure itself is recorded by withLockedPayment; keep
+        // processing the remaining payments and log only sanitized text.
+        this.logger.warn(
+          `Auto-release failed: ${safeOperationalError(error)}`,
+        );
       }
     }
 
@@ -732,7 +758,7 @@ export default class PaymentService {
     actorId?: string,
     roles: readonly string[] = [],
   ) {
-    const result = await this.withLockedPayment(paymentId, async (transaction) => {
+    const result = await this.withLockedPayment(paymentId, 'refund', async (transaction) => {
       const payment = await transaction.payment.findUnique({
         where: { id: paymentId },
         include: { booking: true },
@@ -999,7 +1025,7 @@ export default class PaymentService {
     if (status === 'success' || status === 'completed' || status === 'paid') {
       return this.confirmPayment(payment.id, providerRef, gatewayFee, callback);
     } else if (status === 'failed' || status === 'cancelled') {
-      return this.withLockedPayment(payment.id, async (transaction) => {
+      return this.withLockedPayment(payment.id, 'callback', async (transaction) => {
         const current = await transaction.payment.findUnique({
           where: { id: payment.id },
         });
@@ -1483,19 +1509,41 @@ export default class PaymentService {
     return transaction.payment.findUnique({ where: { id: payment.id } });
   }
 
-  private withLockedPayment<T>(
+  private async withLockedPayment<T>(
     paymentId: string,
+    operationName: 'confirm' | 'release' | 'refund' | 'callback',
     operation: (transaction: Prisma.TransactionClient) => Promise<T>,
   ) {
-    return this.prisma.$transaction(
-      async (transaction) => {
-        await transaction.$queryRaw`
-          SELECT "id" FROM "Payment" WHERE "id" = ${paymentId}::uuid FOR UPDATE
-        `;
-        return operation(transaction);
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
+    try {
+      return await this.prisma.$transaction(
+        async (transaction) => {
+          await transaction.$queryRaw`
+            SELECT "id" FROM "Payment" WHERE "id" = ${paymentId}::uuid FOR UPDATE
+          `;
+          return operation(transaction);
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
+    } catch (error) {
+      // Expected 4xx validation/authorization failures are user outcomes, not
+      // operational incidents; only unexpected/5xx failures are recorded.
+      const status = (error as { getStatus?: () => number })?.getStatus?.();
+      if (
+        (operationName === 'release' || operationName === 'refund') &&
+        (status === undefined || status >= 500)
+      ) {
+        await this.ops?.record({
+          name:
+            operationName === 'release'
+              ? 'payment_release_failed'
+              : 'payment_refund_failed',
+          outcome: 'failure',
+          severity: 'error',
+          details: safeOperationalError(error),
+        });
+      }
+      throw error;
+    }
   }
 
   private async markCallbackProcessed(

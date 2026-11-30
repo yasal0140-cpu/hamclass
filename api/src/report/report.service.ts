@@ -10,6 +10,7 @@ import { Prisma } from '@prisma/client';
 import { containsProhibitedPublicText } from 'shared';
 import { hasPermission } from '../auth/permissions';
 import { OutboxService } from '../mail/outbox.service';
+import { OpsEventsService } from '../observability/ops-events.service';
 import {
   CreateReportDto,
   HIGH_SEVERITY_CATEGORIES,
@@ -26,6 +27,7 @@ export default class ReportService {
   constructor(
     private prisma: PrismaService,
     @Optional() private readonly outbox?: OutboxService,
+    @Optional() private readonly ops?: OpsEventsService,
   ) {}
 
   private async enqueueReportUpdate(
@@ -93,7 +95,7 @@ export default class ReportService {
       ? 'high'
       : 'normal';
 
-    return this.prisma.report.create({
+    const created = await this.prisma.report.create({
       data: {
         reporterId,
         targetType: dto.targetType,
@@ -106,6 +108,12 @@ export default class ReportService {
         status: 'open',
       },
     });
+    await this.ops?.record({
+      name: 'support_ticket_opened',
+      outcome: 'opened',
+      severity: severity === 'high' ? 'warning' : 'info',
+    });
+    return created;
   }
 
   private async buildTargetSnapshot(
@@ -223,6 +231,11 @@ export default class ReportService {
       updated,
       'گزارش شما بررسی و به نتیجه رسید. جزئیات در تاریخچه گزارش‌ها قابل مشاهده است.',
     );
+    await this.ops?.record({
+      name: 'support_ticket_resolved',
+      outcome: 'resolved',
+      severity: 'info',
+    });
     return this.withoutReporter(updated);
   }
 
@@ -255,6 +268,11 @@ export default class ReportService {
       updated,
       'گزارش شما بررسی شد و موردی برای اقدام تشخیص داده نشد.',
     );
+    await this.ops?.record({
+      name: 'support_ticket_dismissed',
+      outcome: 'dismissed',
+      severity: 'info',
+    });
     return this.withoutReporter(updated);
   }
 

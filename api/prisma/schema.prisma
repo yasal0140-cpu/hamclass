@@ -438,6 +438,23 @@ model AnalyticsEvent {
   @@index([name, occurredAt])
 }
 
+/// Operational outcomes kept separate from product conversion events. Details
+/// pass through the central sanitizer; no user content, tokens, URLs, card or
+/// payment data is stored.
+model OperationalEvent {
+  id         String   @id @default(uuid()) @db.Uuid
+  name       String
+  outcome    String
+  severity   String   @default("warning")
+  value      Int?
+  details    String?
+  occurredAt DateTime @db.Timestamptz(6)
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  @@index([name, occurredAt])
+  @@index([occurredAt])
+}
+
 model Report {
   id         String   @id @default(uuid()) @db.Uuid
   reporter   User     @relation(fields: [reporterId], references: [id])

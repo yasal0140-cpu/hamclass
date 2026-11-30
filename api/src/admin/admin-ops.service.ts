@@ -11,6 +11,7 @@ import { assertPermission, hasPermission } from '../auth/permissions';
 import { OutboxService } from '../mail/outbox.service';
 import { MailService } from '../mail/mail.service';
 import { AnalyticsService } from '../analytics/analytics.service';
+import { OpsEventsService } from '../observability/ops-events.service';
 import {
   isMailTemplateName,
   type MailTemplateName,
@@ -59,6 +60,7 @@ export default class AdminOpsService {
     @Optional() private outbox?: OutboxService,
     @Optional() private mail?: MailService,
     @Optional() private analytics?: AnalyticsService,
+    @Optional() private opsEvents?: OpsEventsService,
   ) {}
 
   private async record(
@@ -632,6 +634,16 @@ export default class AdminOpsService {
     }
     const result = await this.analytics.funnel(days);
     await this.record(actor.id, 'analytics.funnel.view', 'analytics');
+    return result;
+  }
+
+  async getOperationalOutcomes(actor: Actor, days = 7) {
+    assertPermission(actor.roles, 'ops:read');
+    if (!this.opsEvents) {
+      throw new BadRequestException('Operational analytics is unavailable');
+    }
+    const result = await this.opsEvents.summary(days);
+    await this.record(actor.id, 'ops.outcomes.view', 'ops');
     return result;
   }
 

@@ -1058,6 +1058,57 @@ async function main() {
     `status=${r.status}`,
   );
 
+  // --- phase 14 item 5: operational outcomes -------------------------------
+  cookies = learner.cookies;
+  r = await call('/api/v1/admin/ops/outcomes');
+  record(
+    'ops outcomes: learner cannot read -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
+
+  cookies = undefined;
+  cookies = {};
+  r = await call('/api/v1/resources/downloads/not-a-real-token');
+  record(
+    'resource download: invalid token rejected (400)',
+    r.status === 400,
+    `status=${r.status}`,
+  );
+
+  cookies = admin.cookies;
+  r = await call('/api/v1/admin/ops/outcomes?days=7');
+  const opsTotals = Array.isArray(r.body?.totals) ? r.body.totals : [];
+  const opsCount = (name) =>
+    opsTotals.find((item) => item.name === name)?.total ?? 0;
+  const queueKeys = Object.keys(r.body?.queues ?? {}).sort().join(',');
+  record(
+    'ops outcomes: counts, recent events and queue ages',
+    r.status === 200 &&
+      queueKeys === 'ads,resources,reviews,supportReports' &&
+      Array.isArray(r.body?.recent) &&
+      r.body?.queues?.supportReports?.count >= 1,
+    `status=${r.status} queues=${queueKeys}`,
+  );
+  record(
+    'ops outcomes: real support and download failures recorded',
+    opsCount('support_ticket_opened') > 0 &&
+      opsCount('resource_download_failed') > 0,
+    `support=${opsCount('support_ticket_opened')} download=${opsCount(
+      'resource_download_failed',
+    )}`,
+  );
+  const recentDetails = (r.body?.recent ?? [])
+    .map((item) => item.details ?? '')
+    .join(' ');
+  record(
+    'ops outcomes: stored details are sanitized',
+    !/@|https?:\/\/|bearer\s|password\s*[=:]|token\s*[=:]/i.test(
+      recentDetails,
+    ),
+    `recent=${(r.body?.recent ?? []).length}`,
+  );
+
   cookies = support.cookies;
   r = await call('/api/v1/admin/outbox');
   record(

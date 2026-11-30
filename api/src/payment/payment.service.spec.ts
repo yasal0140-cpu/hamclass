@@ -87,6 +87,12 @@ describe('PaymentService fake payment flows', () => {
     post: jest.fn().mockResolvedValue({}),
     postInTransaction: jest.fn().mockResolvedValue({}),
   };
+  const ops = { record: jest.fn().mockResolvedValue(undefined) };
+  let fakeProvider: {
+    name: string;
+    createPayment: jest.Mock;
+    normalizeError?: jest.Mock;
+  };
   let transactionTail: Promise<void>;
   prisma.$transaction.mockImplementation(
     (callback: (transaction: typeof prisma) => Promise<unknown>) => {
@@ -184,7 +190,7 @@ describe('PaymentService fake payment flows', () => {
       },
     );
     ledgerPosting.postInTransaction.mockResolvedValue({});
-    const fakeProvider = {
+    fakeProvider = {
       name: 'fake',
       createPayment: jest.fn().mockResolvedValue({
         providerRef: 'fake_ref_new',
@@ -200,6 +206,10 @@ describe('PaymentService fake payment flows', () => {
       ledgerPosting as any,
       providerFactory as any,
       settings as any,
+      undefined,
+      undefined,
+      undefined,
+      ops as any,
     );
   });
 
@@ -792,5 +802,44 @@ describe('PaymentService fake payment flows', () => {
 
     expect(payment.status).toBe('refunded');
     expect(ledgerPosting.postInTransaction).toHaveBeenCalledTimes(1);
+  });
+
+  it('records sanitized provider errors without leaking contact data', async () => {
+    Object.assign(booking, { status: 'confirmed' });
+    fakeProvider.createPayment.mockRejectedValueOnce(
+      new Error('gateway timeout for learner@example.com token=abc123'),
+    );
+
+    await expect(
+      service.createPayment({
+        bookingId: 'booking-1',
+        type: 'class',
+        provider: 'fake',
+        actorId: 'learner-1',
+        idempotencyKey: 'checkout:provider-error',
+      }),
+    ).rejects.toThrow('gateway timeout');
+
+    expect(ops.record).toHaveBeenCalledWith({
+      name: 'payment_provider_error',
+      outcome: 'permanent',
+      severity: 'error',
+      details: 'Error: gateway timeout for [email] token=[redacted]',
+    });
+  });
+
+  it('records unexpected release failures with sanitized details', async () => {
+    prisma.$transaction.mockRejectedValueOnce(new Error('database offline'));
+
+    await expect(service.releasePayment('payment-1')).rejects.toThrow(
+      'database offline',
+    );
+
+    expect(ops.record).toHaveBeenCalledWith({
+      name: 'payment_release_failed',
+      outcome: 'failure',
+      severity: 'error',
+      details: 'Error: database offline',
+    });
   });
 });

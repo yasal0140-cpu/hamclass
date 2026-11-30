@@ -9,6 +9,8 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { SettingsService } from '../settings/settings.service';
 import { AnalyticsService } from '../analytics/analytics.service';
+import { OpsEventsService } from '../observability/ops-events.service';
+import type { OperationalOutcome } from '../observability/ops-events.service';
 import { ResourceFileService } from './resource-file.service';
 import { transitionResourceOrder } from './resource-order.machine';
 import {
@@ -61,6 +63,7 @@ export default class ResourceService {
     private fileService: ResourceFileService,
     @Optional() private settings?: SettingsService,
     @Optional() private analytics?: AnalyticsService,
+    @Optional() private ops?: OpsEventsService,
   ) {}
 
   /** Resource commission percent from the versioned platform setting. */
@@ -823,11 +826,23 @@ export default class ResourceService {
   }
 
   /** Streams one clean file after re-checking entitlement/order in the DB. */
+  private async recordDownloadFailure(
+    outcome: OperationalOutcome,
+    severity: 'warning' | 'error' = 'warning',
+  ) {
+    await this.ops?.record({
+      name: 'resource_download_failed',
+      outcome,
+      severity,
+    });
+  }
+
   async downloadByToken(token: string, viewerId?: string) {
     let payload;
     try {
       payload = verifyDownloadToken(token);
     } catch {
+      await this.recordDownloadFailure('invalid_token');
       throw new BadRequestException('Invalid download token');
     }
     const order = await this.prisma.resourceOrder.findUnique({
@@ -838,6 +853,7 @@ export default class ResourceService {
       },
     });
     if (!order) {
+      await this.recordDownloadFailure('invalid_token');
       throw new NotFoundException('Order not found');
     }
     const audit = async (action: string, details: string) => {
@@ -854,14 +870,17 @@ export default class ResourceService {
 
     if (isTokenExpired(payload)) {
       await audit('resource.download.expired', 'outcome=expired');
+      await this.recordDownloadFailure('expired');
       throw new BadRequestException('Download link has expired');
     }
     if (viewerId && viewerId !== order.buyerId) {
       await audit('resource.download.unauthorized', `outcome=unauthorized viewer=${viewerId}`);
+      await this.recordDownloadFailure('unauthorized');
       throw new ForbiddenException('This download link belongs to another buyer');
     }
     if (!['paid', 'completed'].includes(order.status)) {
       await audit('resource.download.unauthorized', 'outcome=order_not_paid');
+      await this.recordDownloadFailure('order_not_paid');
       throw new ForbiddenException('This order is no longer valid');
     }
     const entitlement = order.entitlements.find(
@@ -869,12 +888,14 @@ export default class ResourceService {
     );
     if (!entitlement || entitlement.status !== 'active') {
       await audit('resource.download.revoked', 'outcome=entitlement_revoked');
+      await this.recordDownloadFailure('revoked');
       throw new ForbiddenException('This purchase is no longer active');
     }
     const file = await this.resolveDownloadFile(order.resource.id, payload.fileId);
     const buffer = await this.fileService.getPrivateFile(file.storageKey);
     if (!buffer) {
       await audit('resource.download.failed', 'outcome=file_missing');
+      await this.recordDownloadFailure('file_missing', 'error');
       throw new NotFoundException('File is missing from storage');
     }
     if (
@@ -882,6 +903,7 @@ export default class ResourceService {
       createHash('sha256').update(buffer).digest('hex') !== file.checksumSha256
     ) {
       await audit('resource.download.failed', `outcome=checksum_mismatch fileId=${file.id}`);
+      await this.recordDownloadFailure('checksum_mismatch', 'error');
       throw new BadRequestException('File failed its integrity check');
     }
     await audit('resource.download.success', `outcome=success fileId=${file.id}`);

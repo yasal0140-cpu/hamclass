@@ -9,6 +9,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { sanitizeOperationalText } from '../observability/sanitize';
 import { MailService } from './mail.service';
 import {
   getMailTemplateMeta,
@@ -65,13 +66,10 @@ const BASE_BACKOFF_MS = 30 * 1000;
 const RECLAIM_AFTER = '5 minutes';
 
 export function safeOutboxError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  return message
-    .replace(/https?:\/\/\S+/gi, '[url]')
-    .replace(/\bBearer\s+\S+/gi, 'Bearer [redacted]')
-    .replace(/\b(token|secret|password|api[_-]?key)\s*[=:]\s*\S+/gi, '$1=[redacted]')
-    .replace(/\b[a-f0-9]{32,}\b/gi, '[redacted]')
-    .slice(0, 500);
+  return sanitizeOperationalText(
+    error instanceof Error ? error.message : error,
+    500,
+  );
 }
 
 @Injectable()
