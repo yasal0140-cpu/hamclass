@@ -19,6 +19,8 @@ import { HealthModule } from './health/health.module';
 import { RequestLoggingMiddleware } from './logging/request-logging.middleware';
 import { PayoutModule } from './payout/payout.module';
 import { OriginValidationMiddleware } from './auth/origin-validation.middleware';
+import { SecurityHeadersMiddleware } from './security/security-headers.middleware';
+import { HttpsEnforcementMiddleware } from './security/https-enforcement.middleware';
 import AvatarModule from './avatar/avatar.module';
 import ReportModule from './report/report.module';
 import AuditModule from './audit/audit.module';
