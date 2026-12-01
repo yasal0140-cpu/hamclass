@@ -72,7 +72,11 @@ describe('HttpsEnforcementMiddleware', () => {
     const response = createResponse();
     const next = jest.fn();
 
-    middleware.use({ path: '/health', url: '/health', headers: {} }, response, next);
+    middleware.use(
+      { path: '/health', url: '/health', headers: {} },
+      response,
+      next,
+    );
 
     expect(next).toHaveBeenCalled();
     expect(response.redirect).not.toHaveBeenCalled();

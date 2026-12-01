@@ -1,4 +1,7 @@
-import { SecurityHeadersMiddleware, isDocsPath } from './security-headers.middleware';
+import {
+  SecurityHeadersMiddleware,
+  isDocsPath,
+} from './security-headers.middleware';
 
 function createResponse() {
   const headers = new Map<string, string>();
@@ -15,7 +18,11 @@ describe('SecurityHeadersMiddleware', () => {
     const response = createResponse();
     const next = jest.fn();
 
-    middleware.use({ path: '/api/v1/universities', headers: {} }, response, next);
+    middleware.use(
+      { path: '/api/v1/universities', headers: {} },
+      response,
+      next,
+    );
 
     expect(next).toHaveBeenCalled();
     expect(response.headers.get('X-Content-Type-Options')).toBe('nosniff');

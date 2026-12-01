@@ -1,4 +1,5 @@
 import { MiddlewareConsumer, Module, NestModule } from '@nestjs/common';
+import { APP_GUARD } from '@nestjs/core';
 import ConfigModule from './config/config.module';
 import AuthModule from './auth/auth.module';
 import UserModule from './user/user.module';
@@ -19,8 +20,7 @@ import { HealthModule } from './health/health.module';
 import { RequestLoggingMiddleware } from './logging/request-logging.middleware';
 import { PayoutModule } from './payout/payout.module';
 import { OriginValidationMiddleware } from './auth/origin-validation.middleware';
-import { SecurityHeadersMiddleware } from './security/security-headers.middleware';
-import { HttpsEnforcementMiddleware } from './security/https-enforcement.middleware';
+import { RateLimitGuard } from './security/rate-limit.guard';
 import AvatarModule from './avatar/avatar.module';
 import ReportModule from './report/report.module';
 import AuditModule from './audit/audit.module';
@@ -61,6 +61,7 @@ import ObservabilityModule from './observability/observability.module';
     AvatarModule,
     ReportModule,
   ],
+  providers: [{ provide: APP_GUARD, useClass: RateLimitGuard }],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

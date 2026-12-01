@@ -17,4 +17,11 @@ export class FixedWindowLimiter {
   clear(key: string) {
     this.entries.delete(key);
   }
+
+  /** Drops windows older than the given age to bound memory usage. */
+  prune(olderThanMs: number, now = Date.now()) {
+    for (const [key, entry] of this.entries) {
+      if (now - entry.startedAt >= olderThanMs) this.entries.delete(key);
+    }
+  }
 }

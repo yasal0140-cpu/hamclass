@@ -28,7 +28,9 @@ function sleep(ms) {
 }
 
 function setCookies(response) {
-  const raw = response.headers.getSetCookie ? response.headers.getSetCookie() : [];
+  const raw = response.headers.getSetCookie
+    ? response.headers.getSetCookie()
+    : [];
   for (const line of raw) {
     const [pair] = line.split(';');
     const idx = pair.indexOf('=');
@@ -45,11 +47,14 @@ function cookieHeader() {
     .join('; ');
 }
 
-async function call(path, { method = 'GET', body, role } = {}) {
+async function call(
+  path,
+  { method = 'GET', body, role, origin, omitOrigin } = {},
+) {
   const headers = {
-    Origin: WEB_ORIGIN,
     Referer: `${WEB_ORIGIN}/`,
   };
+  if (!omitOrigin) headers.Origin = origin ?? WEB_ORIGIN;
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   if (role) {
     for (const [k, v] of Object.entries(role.cookies)) {
@@ -106,10 +111,14 @@ async function waitForOutbox(predicate, timeoutMs = 12000) {
 
 function readApiEnv(name) {
   try {
-    const file = fs.readFileSync(new URL('../api/.env', import.meta.url), 'utf8');
+    const file = fs.readFileSync(
+      new URL('../api/.env', import.meta.url),
+      'utf8',
+    );
     for (const line of file.split(/\r?\n/)) {
       const match = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
-      if (match && match[1] === name) return match[2].replace(/^['"]|['"]$/g, '');
+      if (match && match[1] === name)
+        return match[2].replace(/^['"]|['"]$/g, '');
     }
   } catch {
     // fall through
@@ -149,9 +158,26 @@ async function main() {
   // --- infrastructure ------------------------------------------------------
   let r = await call('/health');
   record('health endpoint', r.status === 200, `status=${r.status}`);
+  const apiCsp = r.response.headers.get('content-security-policy') || '';
+  record(
+    'security headers: nosniff, frame deny, strict CSP',
+    r.response.headers.get('x-content-type-options') === 'nosniff' &&
+      r.response.headers.get('x-frame-options') === 'DENY' &&
+      r.response.headers.get('referrer-policy') === 'no-referrer' &&
+      apiCsp.includes("default-src 'none'") &&
+      apiCsp.includes("frame-ancestors 'none'"),
+    `csp=${apiCsp.slice(0, 60)}`,
+  );
 
   r = await call('/api/v1/docs');
   record('Swagger UI (/api/v1/docs)', r.status === 200, `status=${r.status}`);
+  record(
+    'security headers: Swagger CSP allows its own scripts',
+    (r.response.headers.get('content-security-policy') || '').includes(
+      "script-src 'self' 'unsafe-inline'",
+    ),
+    `csp=${(r.response.headers.get('content-security-policy') || '').slice(0, 60)}`,
+  );
 
   // Short alias used by README/DEMO. Follow the redirect manually because the
   // helper uses redirect: 'manual'.
@@ -193,7 +219,9 @@ async function main() {
   record(
     'public universities list (11 required present)',
     r.status === 200 && missing.length === 0,
-    missing.length ? `missing: ${missing.join(', ')}` : `${unis.length} universities`,
+    missing.length
+      ? `missing: ${missing.join(', ')}`
+      : `${unis.length} universities`,
   );
 
   r = await call('/api/universities?search=');
@@ -222,7 +250,11 @@ async function main() {
       privacyAccepted: true,
     },
   });
-  record('register', r.status < 300, `status=${r.status} body=${JSON.stringify(r.body).slice(0, 200)}`);
+  record(
+    'register',
+    r.status < 300,
+    `status=${r.status} body=${JSON.stringify(r.body).slice(0, 200)}`,
+  );
 
   const verificationMail = await waitForOutbox(
     (msg) =>
@@ -241,18 +273,54 @@ async function main() {
     `/api/v1/email-verification/verify?token=${encodeURIComponent(verifyToken)}`,
     { method: 'POST' },
   );
-  record('verify email token', r.status < 300, `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`);
+  record(
+    'verify email token',
+    r.status < 300,
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`,
+  );
 
   r = await call('/api/v1/users/login', {
     method: 'POST',
     body: { identifier: regUsername, password: regPassword },
   });
-  record('login (registered user)', r.status < 300 && cookies['session'], `status=${r.status}`);
+  record(
+    'login (registered user)',
+    r.status < 300 && cookies['session'],
+    `status=${r.status}`,
+  );
   const regUserId = r.body && r.body.user ? r.body.user.id : undefined;
   const regSession = { session: cookies['session'] };
 
   r = await call('/api/v1/profile/me');
-  record('protected call with session cookie', r.status === 200, `status=${r.status}`);
+  record(
+    'protected call with session cookie',
+    r.status === 200,
+    `status=${r.status}`,
+  );
+
+  // Cookie-authenticated state changes must come from the configured web
+  // origin; missing or foreign origins are rejected before the handler.
+  r = await call('/api/v1/users/logout', {
+    method: 'POST',
+    origin: 'https://evil.example',
+  });
+  record(
+    'origin validation: cross-site logout rejected',
+    r.status === 403,
+    `status=${r.status}`,
+  );
+  r = await call('/api/v1/users/logout', { method: 'POST', omitOrigin: true });
+  record(
+    'origin validation: missing Origin rejected',
+    r.status === 403,
+    `status=${r.status}`,
+  );
+  r = await call('/api/v1/profile/me');
+  record(
+    'origin validation: session kept after rejected requests',
+    r.status === 200,
+    `status=${r.status}`,
+  );
 
   // Account export (GDPR-style) must work with the user's own password while
   // the session is live.
@@ -260,12 +328,20 @@ async function main() {
     method: 'POST',
     body: { password: regPassword },
   });
-  record('registered user: account export', r.status < 300, `status=${r.status} ${JSON.stringify(r.body).slice(0, 120)}`);
+  record(
+    'registered user: account export',
+    r.status < 300,
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 120)}`,
+  );
 
   r = await call('/api/v1/users/logout', { method: 'POST' });
   record('logout', r.status < 300, `status=${r.status}`);
   r = await call('/api/v1/profile/me');
-  record('session invalid after logout', r.status === 401, `status=${r.status}`);
+  record(
+    'session invalid after logout',
+    r.status === 401,
+    `status=${r.status}`,
+  );
   cookies = {};
 
   // --- demo accounts --------------------------------------------------------
@@ -290,7 +366,10 @@ async function main() {
     const pass =
       account.expect === 'ok'
         ? loggedIn
-        : res.status === 401 || res.status === 403 || res.status === 429 || !loggedIn;
+        : res.status === 401 ||
+          res.status === 403 ||
+          res.status === 429 ||
+          !loggedIn;
     record(
       `login ${account.u} (expect ${account.expect})`,
       pass,
@@ -338,7 +417,11 @@ async function main() {
     },
   });
   const ad = r.body;
-  record('tutor: create ad (draft)', r.status < 300 && ad && ad.id, `status=${r.status}`);
+  record(
+    'tutor: create ad (draft)',
+    r.status < 300 && ad && ad.id,
+    `status=${r.status}`,
+  );
 
   r = await call(`/api/v1/ads/${ad.id}/publish`, { method: 'POST' });
   record('tutor: publish ad', r.status < 300, `status=${r.status}`);
@@ -349,28 +432,49 @@ async function main() {
   r = await call(`/api/v1/ads/${ad.id}/resume`, { method: 'POST' });
   record('tutor: resume ad', r.status < 300, `status=${r.status}`);
 
-  r = await call(`/api/v1/ads?courseTitle=${encodeURIComponent('Smoke Test Ad')}`);
+  r = await call(
+    `/api/v1/ads?courseTitle=${encodeURIComponent('Smoke Test Ad')}`,
+  );
   record(
     'public ads list finds the ad',
-    r.status === 200 && r.body && r.body.data && r.body.data.some((a) => a.id === ad.id),
+    r.status === 200 &&
+      r.body &&
+      r.body.data &&
+      r.body.data.some((a) => a.id === ad.id),
     `status=${r.status}`,
   );
 
   r = await call(`/api/v1/ads/${ad.id}`);
-  record('public ad detail', r.status === 200 && r.body && r.body.id === ad.id, `status=${r.status}`);
+  record(
+    'public ad detail',
+    r.status === 200 && r.body && r.body.id === ad.id,
+    `status=${r.status}`,
+  );
 
   // --- learner booking -> payment -> review ---------------------------------
   cookies = learner.cookies;
   r = await call('/api/v1/bookings', {
     method: 'POST',
-    body: { adId: ad.id, startTime: start.toISOString(), endTime: end.toISOString() },
+    body: {
+      adId: ad.id,
+      startTime: start.toISOString(),
+      endTime: end.toISOString(),
+    },
   });
   const booking = r.body;
-  record('learner: booking request', r.status < 300 && booking && booking.id, `status=${r.status} ${JSON.stringify(booking).slice(0, 150)}`);
+  record(
+    'learner: booking request',
+    r.status < 300 && booking && booking.id,
+    `status=${r.status} ${JSON.stringify(booking).slice(0, 150)}`,
+  );
 
   cookies = tutor.cookies;
   r = await call(`/api/v1/bookings/${booking.id}/confirm`, { method: 'POST' });
-  record('tutor: accept booking', r.status < 300, `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`);
+  record(
+    'tutor: accept booking',
+    r.status < 300,
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`,
+  );
 
   cookies = learner.cookies;
   const amount = booking.priceTotal;
@@ -379,19 +483,31 @@ async function main() {
     body: { bookingId: booking.id, type: 'class', amount, provider: 'mock' },
   });
   const payment = r.body;
-  record('learner: create (mock) payment', r.status < 300 && payment && payment.id, `status=${r.status} ${JSON.stringify(payment).slice(0, 150)}`);
+  record(
+    'learner: create (mock) payment',
+    r.status < 300 && payment && payment.id,
+    `status=${r.status} ${JSON.stringify(payment).slice(0, 150)}`,
+  );
 
   r = await call(`/api/v1/payments/${payment.id}/simulate`, {
     method: 'POST',
     body: { scenario: 'success' },
   });
-  record('learner: payment simulate success', r.status < 300, `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`);
+  record(
+    'learner: payment simulate success',
+    r.status < 300,
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`,
+  );
 
   // completion: either party can complete a paid booking; the learner can only
   // *confirm* completion after the scheduled end time has passed.
   cookies = tutor.cookies;
   r = await call(`/api/v1/bookings/${booking.id}/complete`, { method: 'POST' });
-  record('tutor: complete booking', r.status < 300, `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`);
+  record(
+    'tutor: complete booking',
+    r.status < 300,
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`,
+  );
 
   cookies = learner.cookies;
   r = await call('/api/v1/email-preferences', {
@@ -404,15 +520,29 @@ async function main() {
     `status=${r.status}`,
   );
 
-  r = await call(`/api/v1/bookings/${booking.id}/confirm-completion`, { method: 'POST' });
-  record('learner: confirm completion (before end time -> 400)', r.status === 400, `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`);
+  r = await call(`/api/v1/bookings/${booking.id}/confirm-completion`, {
+    method: 'POST',
+  });
+  record(
+    'learner: confirm completion (before end time -> 400)',
+    r.status === 400,
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`,
+  );
 
   const waitMs = Math.max(0, end.getTime() - Date.now()) + 1500;
-  console.log(`   waiting ${Math.round(waitMs / 1000)}s for the booking slot to end...`);
+  console.log(
+    `   waiting ${Math.round(waitMs / 1000)}s for the booking slot to end...`,
+  );
   await sleep(waitMs);
 
-  r = await call(`/api/v1/bookings/${booking.id}/confirm-completion`, { method: 'POST' });
-  record('learner: confirm completion after end time', r.status < 300, `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`);
+  r = await call(`/api/v1/bookings/${booking.id}/confirm-completion`, {
+    method: 'POST',
+  });
+  record(
+    'learner: confirm completion after end time',
+    r.status < 300,
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`,
+  );
 
   cookies = admin.cookies;
   r = await call('/api/v1/admin/outbox?status=skipped&limit=200');
@@ -446,13 +576,21 @@ async function main() {
     },
   });
   const review = r.body;
-  record('learner: review tutor', r.status < 300 && review && review.id, `status=${r.status} ${JSON.stringify(review).slice(0, 150)}`);
+  record(
+    'learner: review tutor',
+    r.status < 300 && review && review.id,
+    `status=${r.status} ${JSON.stringify(review).slice(0, 150)}`,
+  );
 
   // --- admin ----------------------------------------------------------------
   cookies = learner.cookies;
   r = await call('/api/v1/universities/suggest', {
     method: 'POST',
-    body: { name: `Smoke University ${suffix}`, city: 'Tehran', reason: 'smoke test' },
+    body: {
+      name: `Smoke University ${suffix}`,
+      city: 'Tehran',
+      reason: 'smoke test',
+    },
   });
   const suggestion = r.body;
   record(
@@ -469,20 +607,36 @@ async function main() {
     `status=${r.status}`,
   );
   if (suggestion && suggestion.id) {
-    const rApprove = await call(`/api/v1/universities/suggestions/${suggestion.id}/approve`, {
-      method: 'POST',
-      body: {},
-    });
-    record('admin: approve university suggestion', rApprove.status < 300, `status=${rApprove.status}`);
+    const rApprove = await call(
+      `/api/v1/universities/suggestions/${suggestion.id}/approve`,
+      {
+        method: 'POST',
+        body: {},
+      },
+    );
+    record(
+      'admin: approve university suggestion',
+      rApprove.status < 300,
+      `status=${rApprove.status}`,
+    );
   }
 
   cookies = learner.cookies;
   r = await call('/api/v1/reports', {
     method: 'POST',
-    body: { targetType: 'ad', targetId: ad.id, category: 'other', explanation: 'smoke test report' },
+    body: {
+      targetType: 'ad',
+      targetId: ad.id,
+      category: 'other',
+      explanation: 'smoke test report',
+    },
   });
   const report = r.body;
-  record('learner: report ad', r.status < 300 && report && (report.id || r.body), `status=${r.status} ${JSON.stringify(report).slice(0, 120)}`);
+  record(
+    'learner: report ad',
+    r.status < 300 && report && (report.id || r.body),
+    `status=${r.status} ${JSON.stringify(report).slice(0, 120)}`,
+  );
 
   cookies = moderator.cookies;
   r = await call('/api/v1/admin/moderation/queue');
@@ -501,7 +655,10 @@ async function main() {
   // settings service is exercised through /admin/commission; the API contract
   // field is `rate` (a wrong field name used to persist "undefined").
   cookies = admin.cookies;
-  r = await call('/api/v1/admin/commission', { method: 'POST', body: { rate: 12 } });
+  r = await call('/api/v1/admin/commission', {
+    method: 'POST',
+    body: { rate: 12 },
+  });
   record(
     'admin: set commission (settings)',
     r.status < 300 && r.body && r.body.value === '12',
@@ -554,29 +711,53 @@ async function main() {
     `/api/v1/admin/users/${sessions.learner_physics.user.id}/suspend`,
     { method: 'POST', body: { reason: 'smoke wrong role' } },
   );
-  record('support: suspend user -> 403', r.status === 403, `status=${r.status}`);
+  record(
+    'support: suspend user -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
 
   r = await call('/api/v1/admin/finance/summary');
-  record('support: finance view -> 403', r.status === 403, `status=${r.status}`);
+  record(
+    'support: finance view -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
 
   r = await call('/api/v1/admin/settings');
-  record('support: settings view -> 403', r.status === 403, `status=${r.status}`);
+  record(
+    'support: settings view -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
 
   r = await call('/api/v1/admin/audit');
   record('support: audit view -> 403', r.status === 403, `status=${r.status}`);
 
   cookies = moderator.cookies;
   r = await call('/api/v1/admin/finance/summary');
-  record('moderator: finance view -> 403', r.status === 403, `status=${r.status}`);
+  record(
+    'moderator: finance view -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
 
   r = await call('/api/v1/admin/settings', {
     method: 'POST',
     body: { key: 'currency_display', value: 'toman' },
   });
-  record('moderator: change setting -> 403', r.status === 403, `status=${r.status}`);
+  record(
+    'moderator: change setting -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
 
   r = await call('/api/v1/admin/audit');
-  record('moderator: audit view -> 403', r.status === 403, `status=${r.status}`);
+  record(
+    'moderator: audit view -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
 
   cookies = finance.cookies;
   const financePaths = [
@@ -609,13 +790,25 @@ async function main() {
   );
 
   r = await call('/api/v1/admin/exports/users');
-  record('finance-admin: user export -> 403', r.status === 403, `status=${r.status}`);
+  record(
+    'finance-admin: user export -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
 
   r = await call('/api/v1/admin/audit');
-  record('finance-admin: audit view -> 403', r.status === 403, `status=${r.status}`);
+  record(
+    'finance-admin: audit view -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
 
   r = await call('/api/v1/admin/users/search?q=learner');
-  record('finance-admin: user search -> 403', r.status === 403, `status=${r.status}`);
+  record(
+    'finance-admin: user search -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
 
   cookies = admin.cookies;
 
@@ -646,7 +839,11 @@ async function main() {
       `status=${r.status}`,
     );
   } else {
-    record('admin: suspend user with reason', false, 'missing registered user id');
+    record(
+      'admin: suspend user with reason',
+      false,
+      'missing registered user id',
+    );
   }
 
   r = await call('/api/v1/admin/audit?limit=50&action=admin.user.view');
@@ -676,7 +873,10 @@ async function main() {
   });
   record(
     'admin: non-finance setting auto-approved with version',
-    r.status < 300 && r.body && r.body.status === 'approved' && r.body.version > 0,
+    r.status < 300 &&
+      r.body &&
+      r.body.status === 'approved' &&
+      r.body.version > 0,
     `status=${r.status} ${JSON.stringify(r.body).slice(0, 140)}`,
   );
 
@@ -687,7 +887,9 @@ async function main() {
   const pendingFinanceVersion = r.body;
   record(
     'admin: finance setting requires second approval',
-    r.status < 300 && pendingFinanceVersion && pendingFinanceVersion.status === 'pending',
+    r.status < 300 &&
+      pendingFinanceVersion &&
+      pendingFinanceVersion.status === 'pending',
     `status=${r.status} ${JSON.stringify(r.body).slice(0, 140)}`,
   );
 
@@ -703,7 +905,11 @@ async function main() {
       `status=${r.status}`,
     );
   } else {
-    record('finance-admin: second approval of finance setting', false, 'missing pending version');
+    record(
+      'finance-admin: second approval of finance setting',
+      false,
+      'missing pending version',
+    );
   }
 
   r = await call('/api/v1/admin/settings', {
@@ -713,7 +919,9 @@ async function main() {
   const selfApprovalCandidate = r.body;
   record(
     'finance-admin: creates pending commission change',
-    r.status < 300 && selfApprovalCandidate && selfApprovalCandidate.status === 'pending',
+    r.status < 300 &&
+      selfApprovalCandidate &&
+      selfApprovalCandidate.status === 'pending',
     `status=${r.status}`,
   );
 
@@ -739,7 +947,11 @@ async function main() {
       `status=${r.status}`,
     );
   } else {
-    record('finance-admin: self-approval rejected (403)', false, 'missing pending version');
+    record(
+      'finance-admin: self-approval rejected (403)',
+      false,
+      'missing pending version',
+    );
   }
 
   cookies = admin.cookies;
@@ -755,7 +967,11 @@ async function main() {
 
   cookies = {};
   r = await call('/api/v1/admin/settings/effective');
-  record('anonymous: settings effective -> 401', r.status === 401, `status=${r.status}`);
+  record(
+    'anonymous: settings effective -> 401',
+    r.status === 401,
+    `status=${r.status}`,
+  );
   r = await call('/api/v1/ads');
   record(
     'public browsing works while checkout is paused',
@@ -767,7 +983,10 @@ async function main() {
   r = await call('/api/v1/admin/settings/effective');
   record(
     'admin: checkout pause effective',
-    r.status === 200 && r.body && r.body.checkout_paused && r.body.checkout_paused.value === 'true',
+    r.status === 200 &&
+      r.body &&
+      r.body.checkout_paused &&
+      r.body.checkout_paused.value === 'true',
     `status=${r.status}`,
   );
 
@@ -783,7 +1002,11 @@ async function main() {
 
   cookies = learner.cookies;
   r = await call('/api/v1/admin/settings');
-  record('learner: settings view -> 403', r.status === 403, `status=${r.status}`);
+  record(
+    'learner: settings view -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
 
   // --- resources ------------------------------------------------------------
   cookies = tutor.cookies;
@@ -813,14 +1036,22 @@ async function main() {
 
   cookies = moderator.cookies;
   r = await call('/api/v1/resources/moderation');
-  record('moderator: resource moderation queue', r.status === 200, `status=${r.status}`);
+  record(
+    'moderator: resource moderation queue',
+    r.status === 200,
+    `status=${r.status}`,
+  );
 
   // --- notifications ----------------------------------------------------------
   cookies = learner.cookies;
   r = await call('/api/v1/notifications');
   record('learner: notifications list', r.status === 200, `status=${r.status}`);
   r = await call('/api/v1/notifications/unread');
-  record('learner: unread notifications', r.status === 200, `status=${r.status}`);
+  record(
+    'learner: unread notifications',
+    r.status === 200,
+    `status=${r.status}`,
+  );
 
   // --- access control ---------------------------------------------------------
   cookies = {};
@@ -832,23 +1063,38 @@ async function main() {
   record('anonymous: profile -> 401', r.status === 401, `status=${r.status}`);
 
   r = await call('/api/v1/admin/users');
-  record('anonymous: admin users -> 401/403', r.status === 401 || r.status === 403, `status=${r.status}`);
+  record(
+    'anonymous: admin users -> 401/403',
+    r.status === 401 || r.status === 403,
+    `status=${r.status}`,
+  );
 
   cookies = learner.cookies;
   r = await call('/api/v1/admin/users');
   record('learner: admin users -> 403', r.status === 403, `status=${r.status}`);
 
   cookies = learner.cookies;
-  r = await call(`/api/v1/admin/users/${sessions.learner_physics.user.id}/suspend`, {
-    method: 'POST',
-    body: { reason: 'smoke' },
-  });
-  record('learner: suspend user -> 403', r.status === 403, `status=${r.status}`);
+  r = await call(
+    `/api/v1/admin/users/${sessions.learner_physics.user.id}/suspend`,
+    {
+      method: 'POST',
+      body: { reason: 'smoke' },
+    },
+  );
+  record(
+    'learner: suspend user -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
 
   cookies = learner.cookies;
   r = await call('/api/v1/admin/users');
   // learner must never see another user's data via admin endpoints
-  record('learner: admin endpoints never 500/200-with-data', r.status === 403, `status=${r.status}`);
+  record(
+    'learner: admin endpoints never 500/200-with-data',
+    r.status === 403,
+    `status=${r.status}`,
+  );
 
   // --- university UUID filter -------------------------------------------------
   cookies = {};
@@ -1025,7 +1271,8 @@ async function main() {
     r.status === 200 &&
       funnelStages.length === 15 &&
       funnelStages.every(
-        (stage) => typeof stage.name === 'string' && Number.isInteger(stage.count),
+        (stage) =>
+          typeof stage.name === 'string' && Number.isInteger(stage.count),
       ),
     `status=${r.status} stages=${funnelStages.length}`,
   );
@@ -1081,7 +1328,9 @@ async function main() {
   const opsTotals = Array.isArray(r.body?.totals) ? r.body.totals : [];
   const opsCount = (name) =>
     opsTotals.find((item) => item.name === name)?.total ?? 0;
-  const queueKeys = Object.keys(r.body?.queues ?? {}).sort().join(',');
+  const queueKeys = Object.keys(r.body?.queues ?? {})
+    .sort()
+    .join(',');
   record(
     'ops outcomes: counts, recent events and queue ages',
     r.status === 200 &&
@@ -1195,9 +1444,7 @@ async function main() {
     !readOutboxLines().some((line) => {
       try {
         const message = JSON.parse(line);
-        return (
-          message.kind === 'password-reset' && message.to === regEmail
-        );
+        return message.kind === 'password-reset' && message.to === regEmail;
       } catch {
         return false;
       }
@@ -1264,7 +1511,9 @@ async function main() {
   // --- summary ----------------------------------------------------------------
   const failed = results.filter((res) => !res.pass);
   console.log('\n================ SMOKE SUMMARY ================');
-  console.log(`Total: ${results.length}  PASS: ${results.length - failed.length}  FAIL: ${failed.length}`);
+  console.log(
+    `Total: ${results.length}  PASS: ${results.length - failed.length}  FAIL: ${failed.length}`,
+  );
   if (failed.length) {
     console.log('\nFailed checks:');
     for (const f of failed) console.log(` - ${f.name} (${f.detail})`);
