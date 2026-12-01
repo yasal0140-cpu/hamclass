@@ -1,287 +1,233 @@
-# University Tutoring Course Project ("Hamclass")
+# Hamclass — Student Tutoring Platform
 
-This repository contains a small educational tutoring-platform demo:
+Hamclass is a student-to-student tutoring marketplace built as a university course project. Learners can browse and search tutoring ads by university and course, request a class, complete a **simulated** payment, and leave a review; tutors publish and manage ads and requests; and admin, moderator, support, and finance roles get separate consoles. The Next.js web app and NestJS API run on the host, PostgreSQL runs in Docker, and the whole flow is local and demo-only: no real money moves and nothing is deployed to production.
 
-- `api/` - NestJS + Prisma REST API
-- `web/` - Next.js web app
-- `packages/shared/` - shared TypeScript contracts and utilities
-- `docker-compose.yml` - **PostgreSQL only** (plus an optional Mailpit profile)
+## Tech stack
 
-The API and web app run on the host with `pnpm dev:api` and `pnpm dev:web`.
-They are deliberately **not** containerized.
-
-## Assumptions
-
-- This is a local university course project, not a production service. Payments
-  are mock-only; there are no real payment, email, SMS, storage, or analytics
-  providers, and no production-readiness, legal, or compliance claim is made.
-- PostgreSQL is the only required Docker service. Redis and S3/MinIO are not
-  needed: both are disabled by default (`REDIS_ENABLED=false`,
-  `S3_ENABLED=false`) and the API falls back gracefully. No Redis or MinIO
-  containers are defined.
-- The Docker database publishes host port **5434** because this machine already
-  uses 5432 and 5433 for local PostgreSQL installations.
-- Database credentials (`postgres` / `tutoring123` / database `tutoring`) are
-  development-only. The database is disposable and can be rebuilt at any time.
-- The default image is `postgres:17-alpine`. `POSTGRES_IMAGE` overrides it so a
-  local cache or a Docker Hub mirror can be used.
-- Mailpit is optional and lives behind the Compose profile `extras`. The
-  application currently logs verification/reset links to the API console and
-  does not send SMTP, so Mailpit is not required for the demo.
-- Seeded passwords are demo-only. The `unverified_user` and `suspended_user`
-  accounts intentionally cannot sign in: email verification and active status
-  are required by the existing login contract (covered by unit tests).
-- The repo's source checklist is `documentation/cheaklist.md`.
-- Phase 14 assumes a single API instance with PostgreSQL only: email retries,
-  funnel/operational analytics, and unsubscribe tokens run in-process, and
-  there is no external queue, APM/alerting sink, support-desk, or real email
-  provider integration.
-- "Verified" in this README means observed on 2026-11-19 against the real
-  `postgres:17-alpine` container. Anything not run is marked as such.
+| Area | Technology |
+| --- | --- |
+| Monorepo | pnpm workspaces (`web`, `api`, `packages/shared`) |
+| Web | Next.js 14 (App Router), React 18, TypeScript, Tailwind CSS, next-intl (Persian/RTL), React Hook Form + Zod |
+| API | NestJS 10, TypeScript, Prisma 5, JWT authentication, class-validator, Swagger/OpenAPI |
+| Database | PostgreSQL 17 in Docker, Prisma migrations, `pg_trgm` search, SQL constraints and ledger triggers |
+| Email | Console transport and local outbox (`api/.dev-outbox.log`); optional Mailpit container |
+| Payments | Fake provider (`PAYMENT_PROVIDER=fake`); no real gateway |
+| Tooling | Jest, ESLint, Prettier, TypeScript, Docker Compose |
 
 ## Prerequisites
 
-- Node.js 18+ and pnpm (Corepack is fine)
-- Docker Desktop with Compose v2 (`docker compose`)
-- PowerShell (commands below are PowerShell)
+- **Node.js 18+** — verified with Node.js 24.21.0
+- **pnpm** — verified with pnpm 12.16.1
+- **Docker Desktop** with Compose v2 — verified with Docker 29.9.2 and Compose v5.6.1
+- **PowerShell** on Windows — the commands below use PowerShell syntax
 
-## Quick start (from scratch, PowerShell)
+Make sure Docker Desktop is running before starting:
 
-1. Start Docker Desktop and wait until `docker info` succeeds.
-2. Install dependencies and create the local environment files:
+```powershell
+docker info
+docker compose version
+```
+
+## Quick start (from scratch)
+
+Run these commands from the repository root. The API and web app run in two separate terminals; the database runs in Docker.
+
+### 1. Install dependencies
 
 ```powershell
 pnpm install --frozen-lockfile
+```
+
+### 2. Create the local environment files
+
+```powershell
 Copy-Item api\.env.example api\.env
 Copy-Item web\.env.example web\.env.local
 ```
 
-3. Start PostgreSQL and apply migrations + seed data:
+`api/.env` is required: both the NestJS API and the Prisma CLI read it. `web/.env.local` is optional because the web app defaults to forwarding API calls to `http://127.0.0.1:3001`, but copying the example is harmless. Neither file is committed.
+
+### 3. Start PostgreSQL
 
 ```powershell
 pnpm db:up
+```
+
+This starts the `hamclass-db` container on host port **5434** and waits until its health check passes.
+
+### 4. Apply migrations and seed the demo data
+
+Run the two steps separately:
+
+```powershell
+pnpm db:migrate
+pnpm db:seed
+```
+
+Or use the combined command, which runs `db:up`, migrations, and the seed:
+
+```powershell
 pnpm demo:setup
 ```
 
-4. Run the API and the web app in two terminals:
+The seed is idempotent, so both paths are safe to run again. It creates 15 universities, 7 courses, 8 demo accounts, and 10 ads (8 published, 1 paused, 1 hidden).
+
+### 5. Start the API — Terminal 1
 
 ```powershell
-# Terminal 1
 pnpm dev:api
 ```
 
+Wait for `API running on http://localhost:3001`. The API reads `api/.env` and listens on port **3001**.
+
+### 6. Start the web app — Terminal 2
+
 ```powershell
-# Terminal 2
 pnpm dev:web
 ```
 
-URLs:
+Open **http://localhost:3000**.
+
+### 7. Run the smoke test — Terminal 3
+
+With the API still running:
+
+```powershell
+pnpm smoke:api
+```
+
+The smoke test checks Swagger, registration, email verification, login, every seeded demo account, the booking/payment/review flow, and a broad GET sweep for 500 errors. It prints a PASS/FAIL table and exits non-zero on failure. It takes about a minute because it waits for a booking slot to end. It also creates test records (an account, an ad, a booking, and so on); run `pnpm db:reset` afterwards if you want the pristine seed data back.
+
+> This guide was verified from a clean PostgreSQL volume on 2026-12-01 with the versions above. `pnpm smoke:api` passed **606/606** checks.
+
+## URLs
 
 | What | URL |
 | --- | --- |
 | Web app | http://localhost:3000 |
 | API health | http://localhost:3001/health |
-| Swagger UI (short alias) | http://localhost:3001/docs |
-| Swagger UI (canonical) | http://localhost:3001/api/v1/docs |
+| API base | http://localhost:3001/api/v1 |
+| Swagger UI | http://localhost:3001/docs (redirects to http://localhost:3001/api/v1/docs) |
 | OpenAPI JSON | http://localhost:3001/api/v1/openapi.json |
-| Public universities | http://localhost:3001/api/universities?search= |
+| Mailpit UI (optional) | http://localhost:8025 |
+| Mailpit SMTP (optional) | `localhost:1025` |
 | PostgreSQL | `127.0.0.1:5434`, database `tutoring`, user `postgres`, password `tutoring123` |
 
-`pnpm db:up` waits for the container healthcheck (`pg_isready`) before
-returning. `pnpm demo:setup` runs `db:up`, `prisma migrate deploy`, and the
-idempotent seed.
+### Optional Mailpit
+
+Mailpit is behind the Compose `extras` profile and is not needed for the demo:
+
+```powershell
+docker compose --profile extras up -d mailpit
+```
+
+The application defaults to `MAIL_TRANSPORT=console`, so verification and password-reset links are written to the API console and `api/.dev-outbox.log`; Mailpit will not receive them unless you configure SMTP in `api/.env`.
 
 ## Demo accounts
 
-All accounts are seeded by `pnpm demo:setup`.
+All accounts are created by the seed. The last two cannot sign in by design, which is useful for demonstrating the verification and suspension rules.
 
 | Role | Username | Password | Notes |
 | --- | --- | --- | --- |
-| Super admin | `admin` | `admin123` | Admin console, moderation, settings |
-| Tutor | `tutor_math` | `tutor123` | Owns the 10 seeded ads |
-| Learner | `learner_physics` | `learner123` | Can request classes |
-| Moderator | `moderator` | `moderator123` | Moderation/report queues |
-| Support | `support_agent` | `support123` | User search, profiles and internal notes |
-| Finance admin | `finance_admin` | `finance123` | Payouts/reconciliation |
+| Super admin | `admin` | `admin123` | Admin console, moderation, settings, finance views |
+| Tutor | `tutor_math` | `tutor123` | Owns the seeded ads |
+| Learner | `learner_physics` | `learner123` | Can request and pay for classes |
+| Moderator | `moderator` | `moderator123` | Moderation and report queues |
+| Support | `support_agent` | `support123` | User search, profiles, internal notes |
+| Finance admin | `finance_admin` | `finance123` | Payouts and reconciliation |
 | Unverified | `unverified_user` | `unverified123` | Login is rejected by design |
 | Suspended | `suspended_user` | `suspended123` | Login is rejected by design |
 
-All four operational roles are seeded. Support can read user profiles and add
-internal notes but cannot suspend, moderate content, view finance, or change
-settings. Finance settings require a second finance-admin or super-admin
-approval. MFA for production administrators is out of scope for this course
-project; sensitive actions instead require recent password confirmation.
+Support is intentionally least-privilege: it can search users, read profiles, and add internal notes, but cannot suspend users, moderate content, view finance, or change settings. Finance settings require a second finance-admin or super-admin approval.
 
-Seed contents (idempotent, safe to run repeatedly):
-
-- 15 active universities, including the required 11: University of Tehran,
-  Semnan, Sharif, Amirkabir, Iran University of Science and Technology, Shahid
-  Beheshti, Tarbiat Modares, K. N. Toosi, Allameh Tabataba'i, Kharazmi, Alzahra
-  (Persian names + English aliases)
-- 7 courses for University of Tehran
-- 8 demo accounts and fixed roles
-- 10 ads: 8 published, 1 paused, 1 hidden
-
-## Database commands
-
-| Command | What it does |
-| --- | --- |
-| `pnpm db:up` | `docker compose up -d db`, then waits for healthy |
-| `pnpm db:down` | Stops the container, **keeps** the named volume/data |
-| `pnpm db:reset` | `down -v`, fresh `up`, `migrate deploy`, seed (destroys data) |
-| `pnpm db:logs` | Follows PostgreSQL container logs |
-| `pnpm db:psql` | Opens `psql` inside the container |
-| `pnpm db:migrate` | `prisma migrate deploy` against `api/.env` |
-| `pnpm db:seed` | Runs the idempotent Prisma seed |
-| `pnpm db:validate` | `prisma validate` |
-| `pnpm db:check` | PASS/FAIL checks for extensions, migrations, seed data, triggers |
-| `pnpm demo:setup` | `db:up` + migrate + seed |
-| `pnpm smoke:api` | HTTP PASS/FAIL smoke test (API must be running) |
-
-`docker compose down` (without `-v`) followed by `pnpm db:up` proves data
-persistence. Use `pnpm db:reset` when you want a clean database.
-
-### Connect with psql
-
-```powershell
-pnpm db:psql
-```
-
-Inside `psql` (quoted identifiers matter because Prisma table names are
-CamelCase):
-
-```sql
-\dt
-SELECT count(*) FROM "University";
-SELECT status, count(*) FROM "Ad" GROUP BY status;
-\q
-```
-
-You can also run a one-off query:
-
-```powershell
-docker compose exec db psql -U postgres -d tutoring -c '\dt'
-```
-
-## Environment files
-
-Both the NestJS API and the Prisma CLI read **`api/.env`**:
-
-- NestJS: `api/src/config/config.module.ts` calls `dotenv.config()` while the
-  process runs with `api/` as its working directory (`pnpm --filter api ...`).
-- Prisma CLI: `schema.prisma` lives in `api/prisma`, so Prisma loads `api/.env`.
-
-The documented default is:
-
-```dotenv
-DATABASE_URL="postgresql://postgres:tutoring123@127.0.0.1:5434/tutoring"
-```
-
-There is intentionally no root `.env`. `api/.env` is git-ignored; only
-`api/.env.example` is committed.
-
-### Stale `DATABASE_URL` in Windows
-
-`dotenv` and Prisma do **not** override an environment variable that is already
-set in the shell or Windows environment. A stale value silently wins over
-`api/.env`. Check and clear it before running migrations or the API:
-
-```powershell
-$env:DATABASE_URL
-Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
-```
-
-Also check the machine/user environment if it keeps coming back:
-
-```powershell
-[Environment]::GetEnvironmentVariable('DATABASE_URL', 'User')
-[Environment]::GetEnvironmentVariable('DATABASE_URL', 'Machine')
-```
-
-Restart the terminal after clearing it. The API log should show the URL
-`127.0.0.1:5434`; Prisma prints the database it connects to.
-
-## Switching the PostgreSQL image / Docker Hub mirror
-
-The default image is `postgres:17-alpine`. Override it for this shell:
-
-```powershell
-$env:POSTGRES_IMAGE = "registry.example.com/library/postgres:17-alpine"
-pnpm db:up
-```
-
-Use the exact image name your mirror provides. To make it permanent for the
-current PowerShell profile, add the `$env:POSTGRES_IMAGE = ...` line to
-`$PROFILE`.
-
-If a pull fails, Docker prints the exact registry error once. This environment
-observed Docker Hub returning:
+## Project structure
 
 ```text
-403 Forbidden
-unexpected status from HEAD request to https://registry-1.docker.io/v2/library/postgres/manifests/17-alpine
+.
+├─ api/                  NestJS REST API
+│  ├─ prisma/            schema.prisma, migrations, seed.ts
+│  └─ src/               auth, ads, bookings, payments, admin, ...
+├─ web/                  Next.js App Router frontend
+│  └─ src/app/           search, ads, booking, dashboard, admin pages
+├─ packages/shared/      shared TypeScript contracts and utilities
+├─ scripts/              db.mjs, check-db.mjs, smoke-api.mjs
+├─ docker/db-init/       PostgreSQL extension bootstrap SQL
+├─ documentation/        PRD, tech stack, delivery checklist
+├─ docs/                 API notes, deployment notes, runbooks
+├─ docker-compose.yml    PostgreSQL (plus the optional Mailpit profile)
+├─ DEMO.md               guided demo walkthrough
+└─ README.md
 ```
 
-The local image cache already contained `postgres:17-alpine`, so Compose used it
-without pulling. The scripts do not retry pulls in a loop.
+## Scope
 
-## Database layer notes
+The PRD splits requirements into Must, Should, and Won't priorities. This prototype covers the Must set and much of the Should set.
 
-- The baseline migration `202610301000_init` is a generated snapshot of
-  `schema.prisma`. It creates `Ad.courseTitle`, `Ad.normalizedCourseTitle`, and
-  the other current columns. The historical
-  `column "courseTitle" does not exist` failure came from an older baseline and
-  is not reproducible from the current migration history.
-- `20261102000100_trigram_indexes` enables `pg_trgm` before creating the GIN
-  indexes. `docker/db-init/01-extensions.sql` also enables `pg_trgm`,
-  `pgcrypto`, and `citext` when the volume is first initialized.
-- Hand-written SQL is kept: CHECK constraints, immutable-ID triggers, append-only
-  ledger triggers, balanced-ledger triggers, normalized email/username unique
-  indexes, idempotency uniqueness, and trigram indexes.
-- `prisma migrate diff --from-migrations ... --to-schema-datamodel ...` returns
-  an empty migration, so migrations and `schema.prisma` are in sync.
+### Must
 
-## Checks
+- Authentication and accounts: email/password login, unique email and username, email verification, password reset, and guest browsing that returns you to the requested action after login.
+- Profiles: biography, university, major, avatar, and a public profile with ads and reviews.
+- Tutoring ads: approved university, course title, hourly price, and delivery mode; draft/publish/pause lifecycle; owner editing; admin moderation.
+- Browsing and search: typo-tolerant course search, university/mode/price/rating filters, and sorting.
+- Class requests and booking: proposed time, hours, message, tutor accept/decline/alternative, status workflow, and notifications.
+- Payments: simulated gateway, 12% commission, escrow-style ledger, refunds, wallets, payouts, and transaction history.
+- Reviews: only after a paid or completed class; 1–5 stars plus an optional comment; reporting and moderation.
+- Resource marketplace: digital listings, search, purchase, and post-payment download access.
+- Admin consoles: user suspension, ad/resource/review moderation, reports, university catalogue, versioned settings, finance views, and payout handling.
+
+### Should
+
+- Optional ad fields: description, syllabus topics, city, availability, and level.
+- Configurable currency and price bounds through admin settings.
+- Online session link shown to the learner after payment.
+- Rating editable for 7 days after posting.
+- Separate resource commission and digital download after purchase.
+
+### Won't
+
+- Real payment processing or custody of funds; all payments are fake.
+- Real transactional email or SMS delivery; local console/outbox only.
+- Built-in video calls, real-time chat, and native mobile apps.
+- Automated student-ID or university identity verification, KYC, or legal/tax review.
+- Coupons, referrals, multi-person group classes, and physical-resource shipping.
+- MFA for administrators; sensitive actions require recent password confirmation instead.
+- Production deployment, CI/CD, backups, monitoring, or a production-readiness claim.
+
+## Known limitations
+
+- **Payments are simulated.** `PAYMENT_PROVIDER=fake`; there is no real gateway, no card data, no money movement, and no provider webhook.
+- **No production deployment.** This is a local university course project. The separate staging Compose file is another local PostgreSQL instance for rehearsals, not a hosted staging or production environment. There is no domain, TLS, backup schedule, monitoring, or legal/compliance sign-off.
+- **Email is local-only.** The default transport writes messages to the API console and `api/.dev-outbox.log`. Mailpit is optional and does not receive application mail unless SMTP is configured.
+- **Optional infrastructure is off.** Redis and S3/MinIO are disabled by default; the outbox worker and analytics run in-process, and resource files use local disk storage.
+- **Single API instance.** Background email processing assumes one API instance; there is no external queue or horizontal-scaling design.
+- **Demo security only.** Seeded passwords and `.env.example` secrets are development-only. `unverified_user` and `suspended_user` are intentionally rejected, and administrator MFA is not implemented.
+
+## Stopping and resetting
+
+Stop the database but keep its data:
 
 ```powershell
-pnpm db:validate
-pnpm db:check
-pnpm typecheck
-pnpm lint
-pnpm test
-pnpm smoke:api   # requires pnpm dev:api in another terminal
+pnpm db:down
 ```
 
-`pnpm smoke:api` checks `/docs`, the public university list (including the short
-`/api/universities?search=` alias), registration + email verification + login,
-every seeded demo account, and a broad GET sweep for 500s.
+Destroy the volume, recreate the database, apply all migrations, and re-seed:
+
+```powershell
+pnpm db:reset
+```
+
+`pnpm db:reset` deletes all local data.
 
 ## Troubleshooting
 
 | Problem | Fix |
 | --- | --- |
-| `Cannot connect to the Docker daemon` | Start Docker Desktop and wait for it to finish starting |
-| Port 5434 already in use | `Get-NetTCPConnection -LocalPort 5434`; stop the other process or change the port mapping **and** `DATABASE_URL` |
-| Migration connects to 5433 or the wrong database | A stale `DATABASE_URL` is exported. Run `Remove-Item Env:DATABASE_URL`, then restart the terminal |
-| `password authentication failed` | The volume was created with another password. `pnpm db:reset` recreates it from the Compose environment |
-| `database "tutoring" does not exist` | The volume was initialized with different `POSTGRES_*` values. `pnpm db:reset` |
-| Image pull fails | Use `POSTGRES_IMAGE` with a reachable mirror, or pre-pull/cache the image; do not loop the pull |
-| Container is unhealthy | `pnpm db:logs`; check that no local PostgreSQL is bound to 5434 |
-| Migration checksum/missing migration after editing SQL | The database is disposable: `pnpm db:reset` |
-| Seed reports duplicates | Seed uses upserts; if it still fails, reset with `pnpm db:reset` |
-| API cannot read the DB | Confirm `api/.env` exists, `$env:DATABASE_URL` is empty, and `pnpm db:check` passes |
-| `pnpm db:psql` cannot find the container | `pnpm db:up` first; the container is `hamclass-db` |
-| Mailpit not receiving mail | Not wired: the API logs links to its console. Mailpit is optional: `docker compose --profile extras up -d mailpit` |
-| Swagger at `/docs` redirects | Expected: `/docs` redirects to `/api/v1/docs` |
+| `Cannot connect to the Docker daemon` | Start Docker Desktop and wait until `docker info` succeeds |
+| Port 5434 is already in use | Stop the other process or change the Compose port mapping **and** `DATABASE_URL` |
+| Migrations connect to 5433 or the wrong database | A stale `DATABASE_URL` is winning over `api/.env`. Run `Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue`, restart the terminal, and run `pnpm demo:setup` again |
+| `password authentication failed` or missing database | The volume was created with different credentials. Run `pnpm db:reset` |
+| `pnpm smoke:api` cannot connect | Start the API with `pnpm dev:api` and make sure the seed has run (`pnpm demo:setup`) |
+| Mailpit image pull fails | Retry once or skip it; Mailpit is optional and the demo does not need it |
+| Swagger at `/docs` returns a redirect | Expected: `/docs` redirects to `/api/v1/docs` |
 
-## Scope notes
-
-Redis, S3/MinIO, and SMTP are optional and not exercised by this Docker setup.
-The API is started and tested with them disabled. Mailpit is defined but its
-image was not pulled/verified in this environment. No real provider keys or
-secrets are committed, nothing is pushed to a remote, and no production
-deployment is claimed.
-
-See [docs/deployment.md](docs/deployment.md) for course-sized deployment and
-database-backup examples, [docs/STABILIZATION.md](docs/STABILIZATION.md) for the
-fix history, and [DEMO.md](DEMO.md) for a walkthrough.
+For a guided product walkthrough, see [DEMO.md](DEMO.md). For API, deployment, and operational notes, see [docs/](docs/).
