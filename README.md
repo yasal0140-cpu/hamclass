@@ -200,7 +200,7 @@ The PRD splits requirements into Must, Should, and Won't priorities. This protot
 - **Email is local-only.** The default transport writes messages to the API console and `api/.dev-outbox.log`. Mailpit is optional and does not receive application mail unless SMTP is configured.
 - **Optional infrastructure is off.** Redis and S3/MinIO are disabled by default; the outbox worker and analytics run in-process, and resource files use local disk storage.
 - **Single API instance.** Background email processing assumes one API instance; there is no external queue or horizontal-scaling design.
-- **Demo security only.** Seeded passwords and `.env.example` secrets are development-only. `unverified_user` and `suspended_user` are intentionally rejected, and administrator MFA is not implemented.
+- **Demo security only.** Seeded passwords and `.env.example` secrets are development-only. `unverified_user` and `suspended_user` are intentionally rejected, and administrator MFA is not implemented. The repository includes a tracked-file secret scan and `docs/SECURITY.md`, but secret-manager isolation, log-store ACLs, and image scanning are deployment responsibilities.
 
 ## Stopping and resetting
 
