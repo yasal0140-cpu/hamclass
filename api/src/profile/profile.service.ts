@@ -75,7 +75,9 @@ export default class ProfileService {
       id: user.id,
       name: user.name,
       username: user.username,
-      avatarUrl: user.photo ? `/api/v1/avatar/${user.photo}` : null,
+      avatarUrl: user.photo
+        ? `/api/v1/avatar/${encodeURIComponent(user.photo)}`
+        : null,
       university: user.universityRel?.name ?? user.university,
       universityId: user.universityId,
       major: user.major,

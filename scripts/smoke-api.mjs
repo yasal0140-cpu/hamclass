@@ -198,6 +198,17 @@ async function main() {
   );
   const openapi = r.body;
 
+  // Avatar serving must not escape its storage directory via encoded segments.
+  const traversal = await fetch(`${BASE}/api/v1/avatar/..%2F..%2Fapi%2F.env`, {
+    redirect: 'manual',
+  });
+  const traversalText = await traversal.text();
+  record(
+    'avatar path traversal rejected',
+    traversal.status >= 400 && !traversalText.includes('JWT_SECRET'),
+    `status=${traversal.status}`,
+  );
+
   // --- universities --------------------------------------------------------
   r = await call('/api/v1/universities');
   const unis = r.body || [];

@@ -40,9 +40,10 @@ describe('detectMagicMime', () => {
   it('detects WebP magic bytes', () => {
     expect(
       detectMagicMime(
-        Buffer.from(
-          [0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42, 0x50],
-        ),
+        Buffer.from([
+          0x52, 0x49, 0x46, 0x46, 0x00, 0x00, 0x00, 0x00, 0x57, 0x45, 0x42,
+          0x50,
+        ]),
       ),
     ).toBe('image/webp');
   });
@@ -64,18 +65,37 @@ describe('LocalAvatarStorage', () => {
     await storage.delete('test/file.webp');
     expect(await storage.get('test/file.webp')).toBeNull();
   });
+
+  it('rejects traversal and absolute keys', async () => {
+    const storage = new LocalAvatarStorage('./test-avatars');
+    for (const key of [
+      '../api/.env',
+      '../../api/.env',
+      'avatars/../../api/.env',
+      '/etc/passwd',
+      'C:\\Windows\\win.ini',
+      'avatars\\..\\secret.webp',
+    ]) {
+      await expect(storage.get(key)).rejects.toThrow(
+        'Invalid avatar storage key',
+      );
+      await expect(
+        storage.put(key, Buffer.from('x'), 'image/webp'),
+      ).rejects.toThrow('Invalid avatar storage key');
+    }
+  });
 });
 
 describe('AvatarService.validateFile', () => {
   it('rejects non-image MIME types', () => {
     // Access private method via casting
     const validateFile = (service as any).validateFile.bind(service);
-    expect(() =>
-      validateFile(Buffer.from('data'), 'text/html'),
-    ).toThrow(BadRequestException);
-    expect(() =>
-      validateFile(Buffer.from('data'), 'image/svg+xml'),
-    ).toThrow(BadRequestException);
+    expect(() => validateFile(Buffer.from('data'), 'text/html')).toThrow(
+      BadRequestException,
+    );
+    expect(() => validateFile(Buffer.from('data'), 'image/svg+xml')).toThrow(
+      BadRequestException,
+    );
   });
 
   it('rejects oversized files', () => {
@@ -96,14 +116,16 @@ describe('AvatarService.validateFile', () => {
 
   it('rejects undetectable magic bytes', () => {
     const validateFile = (service as any).validateFile.bind(service);
-    expect(() =>
-      validateFile(Buffer.from([0x3c, 0x3f, 0x78, 0x6d]), 'image/png'), // XML
+    expect(
+      () => validateFile(Buffer.from([0x3c, 0x3f, 0x78, 0x6d]), 'image/png'), // XML
     ).toThrow(BadRequestException);
   });
 });
 
 describe('uploadAvatar', () => {
-  const validBuffer = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]); // PNG magic bytes
+  const validBuffer = Buffer.from([
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+  ]); // PNG magic bytes
   const userId = 'user-1';
 
   it('uploads avatar and returns URL', async () => {
@@ -111,14 +133,24 @@ describe('uploadAvatar', () => {
       id: userId,
       photo: null,
     });
-    mockPrismaService.user.update.mockResolvedValue({ id: userId, photo: 'key' });
+    mockPrismaService.user.update.mockResolvedValue({
+      id: userId,
+      photo: 'key',
+    });
     mockStorage.put.mockResolvedValue(undefined);
-    jest.spyOn(service as any, 'processImage').mockResolvedValue(Buffer.from('processed'));
+    jest
+      .spyOn(service as any, 'processImage')
+      .mockResolvedValue(Buffer.from('processed'));
 
-    const result = await service.uploadAvatar(userId, validBuffer, 'image/png', 'test.png');
-    expect(result.avatarUrl).toMatch(/^\/api\/v1\/avatar\/avatars\//);
+    const result = await service.uploadAvatar(
+      userId,
+      validBuffer,
+      'image/png',
+      'test.png',
+    );
+    expect(result.avatarUrl).toMatch(/^\/api\/v1\/avatar\/avatars%2F/);
     expect(mockStorage.put).toHaveBeenCalledWith(
-      expect.stringMatching(/avatars\//),
+      expect.stringMatching(/^avatars\/[0-9a-f-]{36}\.webp$/),
       Buffer.from('processed'),
       'image/webp',
     );
@@ -126,7 +158,9 @@ describe('uploadAvatar', () => {
 
   it('throws when user not found', async () => {
     mockPrismaService.user.findUnique.mockResolvedValue(null);
-    jest.spyOn(service as any, 'processImage').mockResolvedValue(Buffer.from('processed'));
+    jest
+      .spyOn(service as any, 'processImage')
+      .mockResolvedValue(Buffer.from('processed'));
     await expect(
       service.uploadAvatar(userId, validBuffer, 'image/png', 'test.png'),
     ).rejects.toThrow(BadRequestException);
@@ -137,10 +171,15 @@ describe('uploadAvatar', () => {
       id: userId,
       photo: 'old-key.webp',
     });
-    mockPrismaService.user.update.mockResolvedValue({ id: userId, photo: 'key' });
+    mockPrismaService.user.update.mockResolvedValue({
+      id: userId,
+      photo: 'key',
+    });
     mockStorage.put.mockResolvedValue(undefined);
     mockStorage.delete.mockResolvedValue(undefined);
-    jest.spyOn(service as any, 'processImage').mockResolvedValue(Buffer.from('processed'));
+    jest
+      .spyOn(service as any, 'processImage')
+      .mockResolvedValue(Buffer.from('processed'));
 
     await service.uploadAvatar(userId, validBuffer, 'image/png', 'test.png');
     expect(mockStorage.delete).toHaveBeenCalledWith('old-key.webp');
@@ -194,6 +233,19 @@ describe('getAvatar', () => {
     const result = await service.getAvatar('key.webp');
     expect(result?.buffer.toString()).toBe('data');
     expect(result?.contentType).toBe('image/webp');
+  });
+
+  it('rejects traversal keys before touching storage', async () => {
+    for (const key of [
+      '../api/.env',
+      '../../api/.env',
+      'avatars/../../api/.env',
+      '/etc/passwd',
+      'C:\\Windows\\win.ini',
+    ]) {
+      await expect(service.getAvatar(key)).resolves.toBeNull();
+    }
+    expect(mockStorage.get).not.toHaveBeenCalled();
   });
 
   it('returns null when avatar not found', async () => {

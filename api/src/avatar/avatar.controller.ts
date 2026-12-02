@@ -25,8 +25,14 @@ const upload = {
     file: Express.Multer.File,
     cb: (error: Error | null, acceptFile: boolean) => void,
   ) => {
-    if (!file.mimetype || !['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
-      return cb(new BadRequestException('Only JPEG, PNG, and WebP images are allowed'), false);
+    if (
+      !file.mimetype ||
+      !['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)
+    ) {
+      return cb(
+        new BadRequestException('Only JPEG, PNG, and WebP images are allowed'),
+        false,
+      );
     }
     cb(null, true);
   },

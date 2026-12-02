@@ -5,7 +5,11 @@ import {
   ObjectStorageService,
   S3_CLIENT,
 } from '../storage/object-storage.service';
-import { S3Client, GetObjectCommand, PutObjectCommand } from '@aws-sdk/client-s3';
+import {
+  S3Client,
+  GetObjectCommand,
+  PutObjectCommand,
+} from '@aws-sdk/client-s3';
 
 /**
  * Private storage for resource original files (phase 12).
@@ -29,30 +33,48 @@ const LOCAL_DIR =
   process.env.RESOURCE_STORAGE_DIR ||
   path.join(process.cwd(), 'private-storage', 'resources');
 
+/** Rejects absolute, drive-qualified, dot-segment, and backslash keys. */
+export function isSafeStorageKey(key: string): boolean {
+  if (!key || key.length > 500) return false;
+  if (key.startsWith('/') || /[\\\0]/.test(key)) return false;
+  if (/^[a-z]:/i.test(key)) return false;
+  return key
+    .split('/')
+    .every((part) => part !== '' && part !== '.' && part !== '..');
+}
+
 export class LocalResourceFileStorage implements ResourceFileStorage {
   private readonly dir: string;
 
   constructor(dir: string = LOCAL_DIR) {
-    this.dir = dir;
+    this.dir = path.resolve(dir);
     if (!fs.existsSync(this.dir)) {
       fs.mkdirSync(this.dir, { recursive: true });
     }
   }
 
-  async put(key: string, buffer: Buffer): Promise<void> {
-    if (key.startsWith('/') || key.split('/').includes('..')) {
+  private resolveKey(key: string): string {
+    if (!isSafeStorageKey(key)) {
       throw new Error('Invalid storage key');
     }
-    const filePath = path.join(this.dir, key);
+    const filePath = path.resolve(this.dir, key);
+    if (
+      filePath !== this.dir &&
+      !filePath.startsWith(`${this.dir}${path.sep}`)
+    ) {
+      throw new Error('Invalid storage key');
+    }
+    return filePath;
+  }
+
+  async put(key: string, buffer: Buffer): Promise<void> {
+    const filePath = this.resolveKey(key);
     await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
     await fs.promises.writeFile(filePath, buffer);
   }
 
   async get(key: string): Promise<Buffer | null> {
-    if (key.startsWith('/') || key.split('/').includes('..')) {
-      throw new Error('Invalid storage key');
-    }
-    const filePath = path.join(this.dir, key);
+    const filePath = this.resolveKey(key);
     if (!fs.existsSync(filePath)) {
       return null;
     }
@@ -74,6 +96,9 @@ export class S3ResourceFileStorage implements ResourceFileStorage {
     if (!this.client) {
       throw new Error('S3 client is not configured');
     }
+    if (!isSafeStorageKey(key)) {
+      throw new Error('Invalid storage key');
+    }
     await this.client.send(
       new PutObjectCommand({
         Bucket: this.bucket(),
@@ -87,6 +112,9 @@ export class S3ResourceFileStorage implements ResourceFileStorage {
   async get(key: string): Promise<Buffer | null> {
     if (!this.client) {
       throw new Error('S3 client is not configured');
+    }
+    if (!isSafeStorageKey(key)) {
+      throw new Error('Invalid storage key');
     }
     try {
       const response = await this.client.send(
@@ -110,5 +138,7 @@ export class S3ResourceFileStorage implements ResourceFileStorage {
 export function createResourceFileStorage(
   s3Enabled: boolean = process.env.S3_ENABLED === 'true',
 ): ResourceFileStorage {
-  return s3Enabled ? new S3ResourceFileStorage() : new LocalResourceFileStorage();
+  return s3Enabled
+    ? new S3ResourceFileStorage()
+    : new LocalResourceFileStorage();
 }

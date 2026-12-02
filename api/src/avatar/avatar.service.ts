@@ -19,6 +19,16 @@ const AVATAR_SIZE = 400;
 
 const ALLOWED_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
+/** Rejects absolute, drive-qualified, dot-segment, and backslash keys. */
+export function isSafeAvatarKey(key: string): boolean {
+  if (!key || key.length > 300) return false;
+  if (key.startsWith('/') || /[\\\0]/.test(key)) return false;
+  if (/^[a-z]:/i.test(key)) return false;
+  return key
+    .split('/')
+    .every((part) => part !== '' && part !== '.' && part !== '..');
+}
+
 function isWebp(buffer: Buffer): boolean {
   return (
     buffer.length >= 12 &&
@@ -57,14 +67,28 @@ export class LocalAvatarStorage implements AvatarStorage {
   private dir: string;
 
   constructor(dir: string = AVATAR_DIR) {
-    this.dir = dir;
+    this.dir = path.resolve(dir);
     if (!fs.existsSync(this.dir)) {
       fs.mkdirSync(this.dir, { recursive: true });
     }
   }
 
+  private resolveKey(key: string): string {
+    if (!isSafeAvatarKey(key)) {
+      throw new Error('Invalid avatar storage key');
+    }
+    const filePath = path.resolve(this.dir, key);
+    if (
+      filePath !== this.dir &&
+      !filePath.startsWith(`${this.dir}${path.sep}`)
+    ) {
+      throw new Error('Invalid avatar storage key');
+    }
+    return filePath;
+  }
+
   async put(key: string, buffer: Buffer, contentType: string): Promise<void> {
-    const filePath = path.join(this.dir, key);
+    const filePath = this.resolveKey(key);
     await fs.promises.mkdir(path.dirname(filePath), { recursive: true });
     await fs.promises.writeFile(filePath, buffer);
   }
@@ -72,23 +96,27 @@ export class LocalAvatarStorage implements AvatarStorage {
   async get(
     key: string,
   ): Promise<{ buffer: Buffer; contentType: string } | null> {
-    const filePath = path.join(this.dir, key);
+    const filePath = this.resolveKey(key);
     if (!fs.existsSync(filePath)) return null;
     const buffer = await fs.promises.readFile(filePath);
+    // Trust the bytes, not the extension: all new avatars are re-encoded WebP,
+    // while legacy files may still carry their original extension.
+    const detected = detectMagicMime(buffer);
     const ext = path.extname(key).toLowerCase();
     const contentType =
-      ext === '.jpg' || ext === '.jpeg'
+      detected ??
+      (ext === '.jpg' || ext === '.jpeg'
         ? 'image/jpeg'
         : ext === '.png'
           ? 'image/png'
           : ext === '.webp'
             ? 'image/webp'
-            : 'application/octet-stream';
+            : 'application/octet-stream');
     return { buffer, contentType };
   }
 
   async delete(key: string): Promise<void> {
-    const filePath = path.join(this.dir, key);
+    const filePath = this.resolveKey(key);
     if (fs.existsSync(filePath)) {
       await fs.promises.unlink(filePath);
     }
@@ -155,24 +183,22 @@ export default class AvatarService {
       .toBuffer();
   }
 
-  private generateKey(originalName: string): string {
-    const ext = path.extname(originalName).toLowerCase();
-    const safeExt = ['.jpg', '.jpeg', '.png', '.webp'].includes(ext)
-      ? ext
-      : '.webp';
-    return `avatars/${uuidv4()}${safeExt}`;
+  private generateKey(): string {
+    // The processed output is always WebP; keeping the original extension
+    // would make the served Content-Type disagree with the bytes.
+    return `avatars/${uuidv4()}.webp`;
   }
 
   async uploadAvatar(
     userId: string,
     buffer: Buffer,
     mimeType: string,
-    originalName: string,
+    _originalName: string,
   ): Promise<{ avatarUrl: string }> {
     this.validateFile(buffer, mimeType);
 
     const processed = await this.processImage(buffer);
-    const key = this.generateKey(originalName);
+    const key = this.generateKey();
 
     await this.storage.put(key, processed, 'image/webp');
 
@@ -193,7 +219,7 @@ export default class AvatarService {
       data: { photo: key },
     });
 
-    return { avatarUrl: `/api/v1/avatar/${key}` };
+    return { avatarUrl: `/api/v1/avatar/${encodeURIComponent(key)}` };
   }
 
   async deleteAvatar(userId: string): Promise<{ message: string }> {
@@ -227,6 +253,7 @@ export default class AvatarService {
   async getAvatar(
     key: string,
   ): Promise<{ buffer: Buffer; contentType: string } | null> {
+    if (!isSafeAvatarKey(key)) return null;
     return this.storage.get(key);
   }
 }
