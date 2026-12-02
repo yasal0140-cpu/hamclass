@@ -96,32 +96,7 @@ export default class PayoutController {
     @Query('page') page?: string,
     @Query('limit') limit?: string,
   ) {
-    const skip = (parseInt(page ?? '1', 10) - 1) * parseInt(limit ?? '20', 10);
-    const take = Math.min(parseInt(limit ?? '20', 10), 100);
-
-    const where = status ? { status } : {};
-
-    const [requests, total] = await Promise.all([
-      this.payoutService['prisma'].payoutRequest.findMany({
-        where,
-        skip,
-        take,
-        orderBy: { createdAt: 'desc' },
-        include: {
-          user: { select: { id: true, name: true, email: true } },
-          payoutAccount: true,
-        },
-      }),
-      this.payoutService['prisma'].payoutRequest.count({ where }),
-    ]);
-
-    return {
-      data: requests,
-      total,
-      page: parseInt(page ?? '1', 10),
-      limit: take,
-      totalPages: Math.ceil(total / take),
-    };
+    return this.payoutService.getPayoutRequestsForFinance(status, page, limit);
   }
 
   @Post('finance/requests/:id/approve')

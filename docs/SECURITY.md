@@ -9,6 +9,7 @@ that still belong to the operator.
 | Secret | Used for | Rotation impact |
 | --- | --- | --- |
 | `JWT_SECRET` | Session JWT signing and verification (minimum 32 random characters) | Rotating invalidates all existing sessions; users sign in again |
+| `FIELD_ENCRYPTION_KEY` | AES-256-GCM encryption of payout account references (32-byte base64 or 64 hex chars) | Old payout references cannot be decrypted; rotate only with a re-encryption migration |
 | `DATABASE_URL` | PostgreSQL credentials | Rotate the DB role password, then restart the API |
 | `PAYMENT_WEBHOOK_SECRET` | `x-payment-webhook-secret` on payment callbacks | Update the provider and API together; missing configuration fails closed |
 | `EMAIL_WEBHOOK_SECRET` | Bounce/complaint callback shared secret | Update the mail provider and API together |

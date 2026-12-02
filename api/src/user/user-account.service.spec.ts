@@ -1,5 +1,6 @@
 import { ForbiddenException, UnauthorizedException } from '@nestjs/common';
 import { UserAccountService } from './user-account.service';
+import { encryptField } from '../security/field-encryption';
 
 describe('UserAccountService', () => {
   const user = {
@@ -115,6 +116,27 @@ describe('UserAccountService', () => {
         }),
       }),
     );
+  });
+
+  it('decrypts payout references in the requester export', async () => {
+    process.env.FIELD_ENCRYPTION_KEY = Buffer.alloc(32, 3).toString('base64');
+    users.validateUser.mockResolvedValue(true);
+    transaction.payoutAccount.findMany.mockResolvedValue([
+      {
+        id: 'account-1',
+        provider: 'bank',
+        reference: encryptField('IR820540102680020817909002'),
+        status: 'active',
+        createdAt: new Date(),
+      },
+    ]);
+
+    const result = await service.exportAccount('user-1', 'current-password');
+
+    expect(result.payoutAccounts[0].reference).toBe(
+      'IR820540102680020817909002',
+    );
+    delete process.env.FIELD_ENCRYPTION_KEY;
   });
 
   it('audits a failed password confirmation before denying export', async () => {

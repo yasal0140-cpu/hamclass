@@ -75,7 +75,10 @@ describe('ProfileService', () => {
       expect(result).not.toHaveProperty('emailVerified');
       expect(result).not.toHaveProperty('role');
       expect(result).not.toHaveProperty('photo');
+      expect(result).not.toHaveProperty('passwordHash');
+      expect(result).not.toHaveProperty('payoutAccounts');
       expect(result.reviews[0]).not.toHaveProperty('learnerUsername');
+      expect(result.reviews[0]).not.toHaveProperty('booking');
       expect(mockPrismaService.user.findUnique).toHaveBeenCalledWith(
         expect.objectContaining({
           select: expect.objectContaining({

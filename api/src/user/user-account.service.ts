@@ -7,6 +7,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import UserService from './user.service';
 import { hasPermission } from '../auth/permissions';
+import { decryptField } from '../security/field-encryption';
 
 @Injectable()
 export class UserAccountService {
@@ -300,7 +301,10 @@ export class UserAccountService {
           reviews,
           notifications,
           reports,
-          payoutAccounts,
+          payoutAccounts: payoutAccounts.map((account) => ({
+            ...account,
+            reference: decryptField(account.reference),
+          })),
           payoutRequests,
           entitlements,
           sessions,

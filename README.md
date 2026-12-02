@@ -201,6 +201,7 @@ The PRD splits requirements into Must, Should, and Won't priorities. This protot
 - **Optional infrastructure is off.** Redis and S3/MinIO are disabled by default; the outbox worker and analytics run in-process, and resource files use local disk storage.
 - **Single API instance.** Background email processing assumes one API instance; there is no external queue or horizontal-scaling design.
 - **Demo security only.** Seeded passwords and `.env.example` secrets are development-only. `unverified_user` and `suspended_user` are intentionally rejected, and administrator MFA is not implemented. The repository includes a tracked-file secret scan and `docs/SECURITY.md`, but secret-manager isolation, log-store ACLs, and image scanning are deployment responsibilities.
+- **Privacy baseline only.** `docs/PRIVACY.md` and `/policies#privacy` are course-project documentation, not legal advice or an approved privacy program. Payout account references are encrypted at rest with AES-256-GCM (`FIELD_ENCRYPTION_KEY`), but no scheduled retention purge, data-subject request queue, or processor agreement is implemented; an operator must add those before using real personal or financial data.
 
 ## Stopping and resetting
 

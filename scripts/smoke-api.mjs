@@ -462,6 +462,18 @@ async function main() {
     `status=${r.status}`,
   );
 
+  r = await call(`/api/v1/profile/${sessions.tutor_math.user.id}`);
+  record(
+    'public profile minimizes personal data',
+    r.status === 200 &&
+      r.body &&
+      !('email' in r.body) &&
+      !('passwordHash' in r.body) &&
+      !('payoutAccounts' in r.body) &&
+      !('photo' in r.body),
+    `status=${r.status}`,
+  );
+
   // --- learner booking -> payment -> review ---------------------------------
   cookies = learner.cookies;
   r = await call('/api/v1/bookings', {

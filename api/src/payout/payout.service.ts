@@ -11,6 +11,7 @@ import { LedgerPostingService } from '../ledger/ledger-posting.service';
 import { transitionPayoutRequest } from './payout-request.machine';
 import { hasPermission } from '../auth/permissions';
 import { OutboxService } from '../mail/outbox.service';
+import { decryptField, encryptField } from '../security/field-encryption';
 
 @Injectable()
 export class PayoutService {
@@ -173,6 +174,28 @@ export class PayoutService {
   }
 
   // Payout account management
+  private decryptPayoutAccount<T extends { reference: string }>(account: T): T {
+    return {
+      ...account,
+      reference: decryptField(account.reference),
+    } as T;
+  }
+
+  private validateReference(reference: string): string {
+    const value = reference?.trim();
+    if (
+      !value ||
+      value.length < 4 ||
+      value.length > 128 ||
+      /[\0\r\n]/.test(value)
+    ) {
+      throw new BadRequestException(
+        'Payout reference must be 4-128 characters without control characters',
+      );
+    }
+    return value;
+  }
+
   async createPayoutAccount(
     userId: string,
     data: {
@@ -181,21 +204,58 @@ export class PayoutService {
       accountHolderName: string;
     },
   ) {
-    return this.prisma.payoutAccount.create({
+    const account = await this.prisma.payoutAccount.create({
       data: {
         userId,
         provider: data.provider,
-        reference: data.reference,
+        reference: encryptField(this.validateReference(data.reference)),
         status: 'pending_verification',
       },
     });
+    return this.decryptPayoutAccount(account);
   }
 
   async getPayoutAccounts(userId: string) {
-    return this.prisma.payoutAccount.findMany({
+    const accounts = await this.prisma.payoutAccount.findMany({
       where: { userId },
       orderBy: { createdAt: 'desc' },
     });
+    return accounts.map((account) => this.decryptPayoutAccount(account));
+  }
+
+  async getPayoutRequestsForFinance(
+    status: string | undefined,
+    page: string | undefined,
+    limit: string | undefined,
+  ) {
+    const skip = (parseInt(page ?? '1', 10) - 1) * parseInt(limit ?? '20', 10);
+    const take = Math.min(parseInt(limit ?? '20', 10), 100);
+    const where = status ? { status } : {};
+
+    const [requests, total] = await Promise.all([
+      this.prisma.payoutRequest.findMany({
+        where,
+        skip,
+        take,
+        orderBy: { createdAt: 'desc' },
+        include: {
+          user: { select: { id: true, name: true, email: true } },
+          payoutAccount: true,
+        },
+      }),
+      this.prisma.payoutRequest.count({ where }),
+    ]);
+
+    return {
+      data: requests.map((request) => ({
+        ...request,
+        payoutAccount: this.decryptPayoutAccount(request.payoutAccount),
+      })),
+      total,
+      page: parseInt(page ?? '1', 10),
+      limit: take,
+      totalPages: Math.ceil(total / take),
+    };
   }
 
   async verifyPayoutAccount(
@@ -210,10 +270,11 @@ export class PayoutService {
     if (account.userId !== actorId && !hasPermission(roles, 'payouts:manage')) {
       throw new ForbiddenException('Not your payout account');
     }
-    return this.prisma.payoutAccount.update({
+    const updated = await this.prisma.payoutAccount.update({
       where: { id: accountId },
       data: { status: 'active' },
     });
+    return this.decryptPayoutAccount(updated);
   }
 
   // Finance payout processing
@@ -558,6 +619,10 @@ export class PayoutService {
     const payoutsTotal = payouts
       .filter((p) => p.status === 'paid')
       .reduce((sum, p) => sum + p.amount, 0);
+    const decryptedPayouts = payouts.map((payout) => ({
+      ...payout,
+      payoutAccount: this.decryptPayoutAccount(payout.payoutAccount),
+    }));
 
     return {
       date,
@@ -571,7 +636,7 @@ export class PayoutService {
       paymentCount: payments.length,
       payoutCount: payouts.length,
       refundCount: refunds.length,
-      details: { payments, payouts, refunds },
+      details: { payments, payouts: decryptedPayouts, refunds },
     };
   }
 
