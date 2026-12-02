@@ -6,13 +6,8 @@ import {
   Post,
   UnauthorizedException,
 } from '@nestjs/common';
-import {
-  IsEmail,
-  IsOptional,
-  IsString,
-  MaxLength,
-} from 'class-validator';
-import { timingSafeEqual } from 'crypto';
+import { IsEmail, IsOptional, IsString, MaxLength } from 'class-validator';
+import { webhookSecretMatches } from '../security/webhook-secret';
 import { OutboxService } from './outbox.service';
 
 class EmailEventDto {
@@ -32,11 +27,7 @@ class EmailEventDto {
 }
 
 function secretMatches(provided: string | undefined): boolean {
-  const expected = process.env.EMAIL_WEBHOOK_SECRET;
-  if (!expected || !provided) return false;
-  const a = Buffer.from(provided);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
+  return webhookSecretMatches(provided, 'EMAIL_WEBHOOK_SECRET');
 }
 
 /**

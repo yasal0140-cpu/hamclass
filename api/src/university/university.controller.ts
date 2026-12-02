@@ -16,12 +16,14 @@ import {
 } from './dto/create-university.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { AdminGuard } from '../auth/admin.guard';
+import { RateLimit } from '../security/rate-limit.decorator';
 
 @Controller('universities')
 export default class UniversityController {
   constructor(private universityService: UniversityService) {}
 
   @Get()
+  @RateLimit({ name: 'search:universities', limit: 120, windowMs: 60_000 })
   async listUniversities(@Query('search') search?: string) {
     return this.universityService.listUniversities(search);
   }

@@ -24,6 +24,7 @@ import CreateListingDto from './dto/create-listing.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { VerifiedUserGuard } from '../auth/verified-user.guard';
 import { assertPermission } from '../auth/permissions';
+import { RateLimit } from '../security/rate-limit.decorator';
 import {
   MAX_FILE_SIZE_BYTES,
 } from './resource-file-validation';
@@ -78,6 +79,7 @@ export default class ResourceController {
 
   @Post('listings/:id/files')
   @UseGuards(AuthGuard, VerifiedUserGuard)
+  @RateLimit({ name: 'uploads:resource', limit: 30, windowMs: 60 * 60_000 })
   @UseInterceptors(FileInterceptor('file', upload))
   async uploadFile(
     @Param('id', ParseUUIDPipe) resourceId: string,
@@ -124,6 +126,7 @@ export default class ResourceController {
 
   @Post('orders')
   @UseGuards(AuthGuard, VerifiedUserGuard)
+  @RateLimit({ name: 'resources:orders', limit: 30, windowMs: 60_000 })
   async createOrder(
     @Body() body: { resourceId?: string; idempotencyKey?: string },
     @Request() req: any,
@@ -152,6 +155,7 @@ export default class ResourceController {
 
   @Post('orders/:orderId/download-url')
   @UseGuards(AuthGuard, VerifiedUserGuard)
+  @RateLimit({ name: 'resources:download-url', limit: 60, windowMs: 60_000 })
   async issueDownloadUrl(
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() body: { ttlMinutes?: number; fileId?: string },
@@ -168,6 +172,7 @@ export default class ResourceController {
   // The signed token itself authenticates the buyer; the route is public so a
   // freshly minted link works even if the session cookie has expired.
   @Get('downloads/:token')
+  @RateLimit({ name: 'resources:downloads', limit: 60, windowMs: 60_000 })
   async downloadByToken(
     @Param('token') token: string,
     @Request() req: any,
@@ -255,6 +260,7 @@ export default class ResourceController {
   // ------------------------------------------------------------------ public
 
   @Get('search')
+  @RateLimit({ name: 'search:resources', limit: 120, windowMs: 60_000 })
   async search(
     @Query('q') q?: string,
     @Query('course') course?: string,

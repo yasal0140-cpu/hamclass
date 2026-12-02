@@ -29,6 +29,7 @@ import { AccountRequestDto } from './dto/account-request.dto';
 import { UserAccountService } from './user-account.service';
 import { ReauthenticateDto } from './dto/reauthenticate.dto';
 import { AuditService } from '../audit/audit.service';
+import { RateLimit } from '../security/rate-limit.decorator';
 
 @Controller('users')
 export default class UserController {
@@ -41,6 +42,7 @@ export default class UserController {
   ) {}
 
   @Post('register')
+  @RateLimit({ name: 'auth:register', limit: 30, windowMs: 60 * 60_000 })
   async register(@Body() dto: CreateUserDto) {
     return this.userService.create({
       name: dto.name,
@@ -151,6 +153,7 @@ export default class UserController {
   }
 
   @Post('password-reset')
+  @RateLimit({ name: 'auth:password-reset', limit: 30, windowMs: 60 * 60_000 })
   async requestPasswordReset(
     @Body() dto: PasswordResetRequestDto,
     @Request() request: { ip?: string },
@@ -159,6 +162,11 @@ export default class UserController {
   }
 
   @Post('password-reset/confirm')
+  @RateLimit({
+    name: 'auth:password-reset-confirm',
+    limit: 60,
+    windowMs: 60 * 60_000,
+  })
   async confirmPasswordReset(@Body() dto: PasswordResetConfirmDto) {
     return this.passwordResets.resetPassword(dto.token, dto.password);
   }

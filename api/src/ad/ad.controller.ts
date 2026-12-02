@@ -14,6 +14,7 @@ import AdService from './ad.service';
 import { CreateAdDto } from './dto/create-ad.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { VerifiedUserGuard } from '../auth/verified-user.guard';
+import { RateLimit } from '../security/rate-limit.decorator';
 
 @Controller('ads')
 export default class AdController {
@@ -77,6 +78,7 @@ export default class AdController {
   }
 
   @Get()
+  @RateLimit({ name: 'search:ads', limit: 120, windowMs: 60_000 })
   async findAll(
     @Query('university') university?: string,
     @Query('courseTitle') courseTitle?: string,

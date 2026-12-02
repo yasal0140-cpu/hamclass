@@ -480,7 +480,22 @@ async function main() {
   const amount = booking.priceTotal;
   r = await call('/api/v1/payments', {
     method: 'POST',
-    body: { bookingId: booking.id, type: 'class', amount, provider: 'mock' },
+    body: {
+      bookingId: booking.id,
+      type: 'class',
+      amount,
+      provider: 'mock',
+    },
+  });
+  record(
+    'payment schema: unknown provider field rejected',
+    r.status === 400,
+    `status=${r.status}`,
+  );
+
+  r = await call('/api/v1/payments', {
+    method: 'POST',
+    body: { bookingId: booking.id, type: 'class', amount },
   });
   const payment = r.body;
   record(
@@ -1411,6 +1426,45 @@ async function main() {
     'email webhook: complaint suppressed (202)',
     webhook.status === 202,
     `status=${webhook.status}`,
+  );
+
+  // Payment callbacks are public but must present the provider shared secret.
+  const paymentWebhookSecret =
+    process.env.PAYMENT_WEBHOOK_SECRET ||
+    readApiEnv('PAYMENT_WEBHOOK_SECRET') ||
+    'dev-payment-webhook-secret';
+  const paymentWebhookCall = (secret) =>
+    fetch(`${BASE}/api/v1/payments/webhook`, {
+      method: 'POST',
+      headers: {
+        Origin: WEB_ORIGIN,
+        'Content-Type': 'application/json',
+        ...(secret ? { 'x-payment-webhook-secret': secret } : {}),
+      },
+      body: JSON.stringify({
+        provider: 'fake',
+        providerRef: `smoke_missing_${suffix}`,
+        status: 'success',
+      }),
+      redirect: 'manual',
+    });
+  let paymentWebhook = await paymentWebhookCall(null);
+  record(
+    'payment webhook: missing secret -> 401',
+    paymentWebhook.status === 401,
+    `status=${paymentWebhook.status}`,
+  );
+  paymentWebhook = await paymentWebhookCall('wrong-secret');
+  record(
+    'payment webhook: wrong secret -> 401',
+    paymentWebhook.status === 401,
+    `status=${paymentWebhook.status}`,
+  );
+  paymentWebhook = await paymentWebhookCall(paymentWebhookSecret);
+  record(
+    'payment webhook: valid secret reaches provider lookup (404)',
+    paymentWebhook.status === 404,
+    `status=${paymentWebhook.status}`,
   );
 
   // A suppressed address must never receive the next transactional message.

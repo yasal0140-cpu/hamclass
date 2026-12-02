@@ -14,6 +14,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { AuthGuard } from '../auth/auth.guard';
+import { RateLimit } from '../security/rate-limit.decorator';
 import AvatarService from './avatar.service';
 
 const upload = {
@@ -37,6 +38,7 @@ export default class AvatarController {
 
   @Post('upload')
   @UseGuards(AuthGuard)
+  @RateLimit({ name: 'uploads:avatar', limit: 20, windowMs: 60 * 60_000 })
   @UseInterceptors(FileInterceptor('avatar', upload))
   async uploadAvatar(
     @UploadedFile() file: Express.Multer.File,

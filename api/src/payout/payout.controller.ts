@@ -14,6 +14,7 @@ import { FinanceAdminGuard } from '../auth/finance-admin.guard';
 import { RecentAuthGuard } from '../auth/recent-auth.guard';
 import { AuditService } from '../audit/audit.service';
 import { PayoutService } from './payout.service';
+import { RateLimit } from '../security/rate-limit.decorator';
 
 @Controller('payouts')
 export default class PayoutController {
@@ -24,6 +25,7 @@ export default class PayoutController {
 
   @Post('accounts')
   @UseGuards(AuthGuard, VerifiedUserGuard)
+  @RateLimit({ name: 'payouts:accounts', limit: 20, windowMs: 60 * 60_000 })
   async createPayoutAccount(
     @Body()
     body: { provider: string; reference: string; accountHolderName: string },
@@ -53,6 +55,7 @@ export default class PayoutController {
 
   @Post('reserve')
   @UseGuards(AuthGuard, VerifiedUserGuard)
+  @RateLimit({ name: 'payouts:reserve', limit: 30, windowMs: 60_000 })
   async reservePayout(
     @Body()
     body: { payoutAccountId: string; amount: number; idempotencyKey: string },

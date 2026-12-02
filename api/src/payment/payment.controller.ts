@@ -3,7 +3,10 @@ import {
   Post,
   Body,
   Get,
+  Headers,
+  HttpCode,
   Param,
+  UnauthorizedException,
   UseGuards,
   Request,
   Query,
@@ -12,6 +15,10 @@ import PaymentService from './payment.service';
 import { AuthGuard } from '../auth/auth.guard';
 import { VerifiedUserGuard } from '../auth/verified-user.guard';
 import { RecentAuthGuard } from '../auth/recent-auth.guard';
+import { RateLimit } from '../security/rate-limit.decorator';
+import { webhookSecretMatches } from '../security/webhook-secret';
+import CreatePaymentDto from './dtos/create-payment.dto';
+import { PaymentWebhookDto } from './dtos/payment-webhook.dto';
 
 @Controller('payments')
 export default class PaymentController {
@@ -19,7 +26,8 @@ export default class PaymentController {
 
   @Post()
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async create(@Body() body: any, @Request() req: any) {
+  @RateLimit({ name: 'payments:create', limit: 30, windowMs: 60_000 })
+  async create(@Body() body: CreatePaymentDto, @Request() req: any) {
     return this.paymentService.createPayment({
       bookingId: body.bookingId,
       resourceOrderId: body.resourceOrderId,
@@ -54,6 +62,7 @@ export default class PaymentController {
 
   @Post(':id/confirm')
   @UseGuards(AuthGuard, VerifiedUserGuard)
+  @RateLimit({ name: 'payments:confirm', limit: 30, windowMs: 60_000 })
   async confirm(
     @Param('id') paymentId: string,
     @Body() body: { providerRef: string; gatewayFee?: number },
@@ -70,6 +79,7 @@ export default class PaymentController {
 
   @Post(':id/simulate')
   @UseGuards(AuthGuard, VerifiedUserGuard)
+  @RateLimit({ name: 'payments:simulate', limit: 30, windowMs: 60_000 })
   async simulate(
     @Param('id') paymentId: string,
     @Body()
@@ -94,6 +104,7 @@ export default class PaymentController {
 
   @Post(':id/release')
   @UseGuards(AuthGuard, VerifiedUserGuard)
+  @RateLimit({ name: 'payments:release', limit: 30, windowMs: 60_000 })
   async release(@Param('id') paymentId: string, @Request() req: any) {
     return this.paymentService.releasePayment(
       paymentId,
@@ -104,6 +115,7 @@ export default class PaymentController {
 
   @Post(':id/refund')
   @UseGuards(AuthGuard, VerifiedUserGuard, RecentAuthGuard)
+  @RateLimit({ name: 'payments:refund', limit: 10, windowMs: 60_000 })
   async refund(
     @Param('id') paymentId: string,
     @Body() body: { refundAmount: number },
@@ -118,16 +130,15 @@ export default class PaymentController {
   }
 
   @Post('webhook')
+  @HttpCode(200)
+  @RateLimit({ name: 'payments:webhook', limit: 120, windowMs: 60_000 })
   async webhook(
-    @Body()
-    body: {
-      provider: string;
-      providerRef: string;
-      status: string;
-      gatewayFee?: number;
-      idempotencyKey?: string;
-    },
+    @Body() body: PaymentWebhookDto,
+    @Headers('x-payment-webhook-secret') secret?: string,
   ) {
+    if (!webhookSecretMatches(secret, 'PAYMENT_WEBHOOK_SECRET')) {
+      throw new UnauthorizedException('Invalid payment webhook secret');
+    }
     return this.paymentService.handleWebhook(
       body.provider,
       body.providerRef,
