@@ -26,6 +26,7 @@ audit details, tickets, chat, or logs.
 | Support identity check                         | [support-identity-check.md](support-identity-check.md)               |
 | Staging incident rehearsal                     | [staging-rehearsal.md](staging-rehearsal.md)                         |
 | Restore, rollback and migration recovery drill | [restore-drill.md](restore-drill.md)                                 |
+| Load test and performance margin               | [load-test.md](load-test.md)                                         |
 
 ## Operational controls
 
@@ -115,3 +116,21 @@ local dump with no schedule, encryption, retention, or off-host copy; the
 restore is in place; no previous artifact was redeployed; and the API was kept
 running with stale pooled connections (the first requests retried). The 3.4 s
 restore and 20.7 s drill are not a production RTO proof.
+
+## Load test and performance margin
+
+**Status: executed 2026-12-05 in isolated local staging. The pilot-margin run
+passed 368/368 checks and every PRD/SLO latency target; the 8-way same-tutor
+stress run stayed functional but missed some write and download SLOs.** The
+full report is [load-test.md](load-test.md); machine-readable evidence is
+[load-test-evidence.json](load-test-evidence.json) and
+[load-test-stress-evidence.json](load-test-stress-evidence.json).
+
+The script mixes 20 public-read workers, 40 full booking/checkout/callback/
+release lifecycles, and 60 download authorization/transfer checks against the
+isolated staging stack. Public page/search p95 stayed below the stricter
+300 ms SLO in both scenarios. The stress run intentionally serializes
+confirmations on one tutor row and issues ten download tokens on one host,
+which is the known single-node capacity limit. This is not a production
+capacity or soak proof; the dataset, duration, host, and mock provider are
+all local.

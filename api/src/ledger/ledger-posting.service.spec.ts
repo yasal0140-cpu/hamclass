@@ -36,7 +36,8 @@ describe('LedgerPostingService', () => {
       findUnique: jest.fn(),
       create: jest.fn(),
     },
-    ledgerAccount: { upsert: jest.fn() },
+    ledgerAccount: { findUnique: jest.fn() },
+    $queryRaw: jest.fn(),
     ledgerPosting: {
       create: jest.fn(),
       aggregate: jest.fn(),
@@ -53,11 +54,8 @@ describe('LedgerPostingService', () => {
     jest.clearAllMocks();
     transaction.ledgerTransaction.findUnique.mockResolvedValue(null);
     transaction.ledgerTransaction.create.mockResolvedValue({ id: 'tx-1' });
-    transaction.ledgerAccount.upsert.mockImplementation(
-      async ({ where }: { where: { code: string } }) => ({
-        id: where.code,
-      }),
-    );
+    transaction.ledgerAccount.findUnique.mockResolvedValue(null);
+    transaction.$queryRaw.mockResolvedValue([{ id: 'account-1' }]);
     transaction.ledgerPosting.create.mockImplementation(
       async ({ data }: { data: Record<string, unknown> }) => data,
     );
@@ -79,6 +77,18 @@ describe('LedgerPostingService', () => {
     expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), {
       isolationLevel: 'Serializable',
     });
+    expect(transaction.ledgerPosting.create).toHaveBeenCalledTimes(3);
+    expect(transaction.$queryRaw).toHaveBeenCalledTimes(3);
+  });
+
+  it('reads existing accounts instead of writing them', async () => {
+    transaction.ledgerAccount.findUnique.mockResolvedValue({
+      id: 'existing-account',
+    });
+
+    await service.post(input);
+
+    expect(transaction.$queryRaw).not.toHaveBeenCalled();
     expect(transaction.ledgerPosting.create).toHaveBeenCalledTimes(3);
   });
 

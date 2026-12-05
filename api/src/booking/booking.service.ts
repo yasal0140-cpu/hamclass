@@ -7,6 +7,7 @@ import {
   Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { retrySerializable } from '../prisma/retry-serializable';
 import { SettingsService } from '../settings/settings.service';
 import AdService from '../ad/ad.service';
 import NotificationService from '../notification/notification.service';
@@ -99,80 +100,94 @@ export default class BookingService {
       (await this.settings?.getNumber('commission_rate', 12)) ?? 12;
     const { commissionRials: commission, tutorShareRials: tutorShare } =
       calculateClassAmounts(priceTotal, commissionPercent);
-    const booking = await this.prisma.$transaction(
-      async (transaction) => {
-        const existingBooking = await transaction.booking.findFirst({
-          where: { adId, learnerId },
-        });
-        if (existingBooking) {
-          throw new BadRequestException(
-            'You already have a booking for this ad',
-          );
-        }
+    // READ COMMITTED is sufficient here: pending requests do not reserve tutor
+    // time and the unique (learnerId, adId) index rejects duplicate races.
+    // Serializable only added false-positive SSI aborts under concurrent writes.
+    const booking = await retrySerializable(() =>
+      this.prisma.$transaction(
+        async (transaction) => {
+          const existingBooking = await transaction.booking.findFirst({
+            where: { adId, learnerId },
+          });
+          if (existingBooking) {
+            throw new BadRequestException(
+              'You already have a booking for this ad',
+            );
+          }
 
-        const learner = await transaction.user.findUnique({
-          where: { id: learnerId },
-          select: { id: true, name: true, username: true },
-        });
-        if (!learner) {
-          throw new BadRequestException('Learner not found');
-        }
+          const learner = await transaction.user.findUnique({
+            where: { id: learnerId },
+            select: { id: true, name: true, username: true },
+          });
+          if (!learner) {
+            throw new BadRequestException('Learner not found');
+          }
 
-        const created = await transaction.booking.create({
-          data: {
-            learnerId,
-            tutorId: ad.userId,
-            adId,
-            status: 'pending',
-            startTime,
-            endTime,
-            priceTotal,
-            commission,
-            tutorShare,
-            commissionPolicySnapshot: {
-              version: 'mvp-12-percent-v1',
-              rateBps: 1200,
-              currency: 'IRR',
-            },
-            learnerSnapshot: learner,
-            tutorSnapshot: {
-              id: ad.user.id,
-              name: ad.user.name,
-              username: ad.user.username,
-            },
-            adSnapshot: {
-              id: ad.id,
-              courseTitle: ad.courseTitle,
-              universityId: ad.universityId,
-              deliveryMode: ad.deliveryMode,
-              pricePerHour: ad.pricePerHour,
-            },
-            priceSnapshot: {
-              currency: 'IRR',
-              amount: priceTotal,
+          const created = await transaction.booking.create({
+            data: {
+              learnerId,
+              tutorId: ad.userId,
+              adId,
+              status: 'pending',
+              startTime,
+              endTime,
+              priceTotal,
               commission,
               tutorShare,
+              commissionPolicySnapshot: {
+                version: 'mvp-12-percent-v1',
+                rateBps: 1200,
+                currency: 'IRR',
+              },
+              learnerSnapshot: learner,
+              tutorSnapshot: {
+                id: ad.user.id,
+                name: ad.user.name,
+                username: ad.user.username,
+              },
+              adSnapshot: {
+                id: ad.id,
+                courseTitle: ad.courseTitle,
+                universityId: ad.universityId,
+                deliveryMode: ad.deliveryMode,
+                pricePerHour: ad.pricePerHour,
+              },
+              priceSnapshot: {
+                currency: 'IRR',
+                amount: priceTotal,
+                commission,
+                tutorShare,
+              },
+              message: message || null,
             },
-            message: message || null,
-          },
-        });
-        await this.enqueueBookingMail(
-          transaction,
-          {
-            recipientId: ad.userId,
-            template: 'booking-update',
-            dedupeKey: `booking-requested:${created.id}:tutor`,
-            status: 'pending',
-            detail: `${learner.name || learner.username} برای این آگهی درخواست کلاس ثبت کرد.`,
-            amountRials: priceTotal,
-            actionPath: '/dashboard/requests-received',
-          },
-          created,
-        );
-        return created;
-      },
-      { isolationLevel: 'Serializable' },
-    );
+          });
+          await this.enqueueBookingMail(
+            transaction,
+            {
+              recipientId: ad.userId,
+              template: 'booking-update',
+              dedupeKey: `booking-requested:${created.id}:tutor`,
+              status: 'pending',
+              detail: `${learner.name || learner.username} برای این آگهی درخواست کلاس ثبت کرد.`,
+              amountRials: priceTotal,
+              actionPath: '/dashboard/requests-received',
+            },
+            created,
+          );
+          return created;
+        },
+      ),
+    ).catch((error) => {
+      // The unique (learnerId, adId) index is the final arbiter when two
+      // requests for the same learner and ad race past the pre-check.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new BadRequestException('You already have a booking for this ad');
+      }
+      throw error;
+    });
     this.outbox?.kick();
     await this.analytics?.track('booking_requested', {
       eventKey: `booking-requested:${booking.id}`,

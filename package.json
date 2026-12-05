@@ -33,6 +33,7 @@
     "staging:api": "node scripts/staging.mjs api",
     "staging:rehearsal": "node scripts/staging.mjs rehearsal",
     "staging:restore-drill": "node scripts/restore-drill.mjs",
+    "staging:load-test": "node scripts/load-test.mjs",
     "scan:secrets": "node scripts/scan-secrets.mjs",
     "start:api": "pnpm --filter api start",
     "start:web": "pnpm --filter web start"

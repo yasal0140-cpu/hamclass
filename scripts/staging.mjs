@@ -39,6 +39,13 @@ const DEFAULTS = {
   API_URL: 'http://127.0.0.1:3101',
   FRONTEND_URL: 'http://localhost:3100',
   CORS_ORIGIN: 'http://localhost:3100',
+  // Local staging only: trust the first proxy hop so the load test can model
+  // distinct client IPs with X-Forwarded-For. Never trust client-supplied
+  // forwarding headers in production; only enable this behind a proxy that
+  // overwrites them.
+  TRUST_PROXY: 'true',
+  // Query-per-statement logging dominates local staging latency under load.
+  PRISMA_QUERY_LOG: 'false',
   NODE_ENV: 'staging',
   JWT_EXPIRATION: '1d',
   REDIS_ENABLED: 'false',

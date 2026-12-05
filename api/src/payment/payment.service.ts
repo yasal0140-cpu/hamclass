@@ -10,6 +10,7 @@ import {
 import { createHash } from 'crypto';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { retrySerializable } from '../prisma/retry-serializable';
 import { SettingsService } from '../settings/settings.service';
 import { AuditService } from '../audit/audit.service';
 import { LedgerPostingService } from '../ledger/ledger-posting.service';
@@ -122,8 +123,12 @@ export default class PaymentService {
     }
     const provider = this.providerFactory.getProvider(data.provider);
 
-    return this.prisma.$transaction(
-      async (transaction) => {
+    // READ COMMITTED is sufficient: the target booking/order is locked FOR
+    // UPDATE and unique bookingId/resourceOrderId/idempotency keys reject
+    // duplicates. Serializable only added false-positive aborts under
+    // concurrent checkout. The provider call stays inside this transaction, so
+    // this operation is intentionally not retried automatically.
+    return this.prisma.$transaction(async (transaction) => {
         // Resolve the immutable amount split server-side only.
         let amount: number;
         let commission: number;
@@ -314,9 +319,7 @@ export default class PaymentService {
             },
           },
         });
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
-    );
+    });
   }
 
   private getDefaultCallbackUrl(): string {
@@ -1515,14 +1518,17 @@ export default class PaymentService {
     operation: (transaction: Prisma.TransactionClient) => Promise<T>,
   ) {
     try {
-      return await this.prisma.$transaction(
-        async (transaction) => {
+      // READ COMMITTED is sufficient: the payment row is locked FOR UPDATE and
+      // each transition is guarded by status checks, idempotency keys, unique
+      // callback keys, and the append-only ledger. Serializable caused
+      // false-positive P2034 aborts under concurrent callbacks.
+      return await retrySerializable(() =>
+        this.prisma.$transaction(async (transaction) => {
           await transaction.$queryRaw`
             SELECT "id" FROM "Payment" WHERE "id" = ${paymentId}::uuid FOR UPDATE
           `;
           return operation(transaction);
-        },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        }),
       );
     } catch (error) {
       // Expected 4xx validation/authorization failures are user outcomes, not

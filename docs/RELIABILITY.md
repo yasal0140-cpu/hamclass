@@ -11,10 +11,10 @@ deliberately modest and must be re-approved before any pilot.
 | Indicator                                                          | Target                                  | How it would be measured                                                             | Current state                                                             |
 | ------------------------------------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
 | API availability (non-5xx responses / all responses)               | 99.5% per calendar month                | `RequestLoggingMiddleware` request id/route/latency/status lines; count 5xx vs total | Target only; no external probe, dashboard, or alerting                    |
-| Public reads (ad list/search, public profile, resource detail) p95 | <= 300 ms                               | Request logs by route                                                                | Target only; load test still to be done (checklist item 8)                |
-| Booking, checkout, callback, release p95                           | <= 500 ms                               | Request logs by route                                                                | Target only; provider is simulated, no real gateway latency               |
-| Download authorization p95                                         | <= 300 ms                               | Request logs for download-token and download routes                                  | Target only                                                               |
-| Payment callback success (valid signature, non-5xx)                | >= 99%                                  | Payment/callback rows plus operational events                                        | Target only; no alerting                                                  |
+| Public reads (ad list/search, public profile, resource detail) p95 | <= 300 ms                               | Request logs by route                                                                | Local staging load test 2026-12-05: p95 174-242 ms at pilot margin; short synthetic burst only |
+| Booking, checkout, callback, release p95                           | <= 500 ms                               | Request logs by route                                                                | Local staging pilot margin: p95 264-399 ms; 8-way same-tutor stress missed (see load-test runbook) |
+| Download authorization p95                                         | <= 300 ms                               | Request logs for download-token and download routes                                  | Local staging pilot margin: p95 286 ms; 10-way stress 875 ms |
+| Payment callback success (valid signature, non-5xx)                | >= 99%                                  | Payment/callback rows plus operational events                                        | 40/40 mock callbacks succeeded in the final load run; no real provider or alerting |
 | Transactional email delivery                                       | 95% within 5 minutes, 99% within 1 hour | `OutboxMessage.createdAt` to `sentAt`                                                | Target only; local console transport in development                       |
 | Dead-letter review                                                 | 100% triaged within 1 business day      | Admin outbox `dead` rows and incident notes                                          | Target only; manual review                                                |
 | Finance write durability                                           | No acknowledged finance write lost      | PostgreSQL transaction + append-only ledger/audit rows                               | Verified by unit tests and DB triggers; no chaos/failover test            |
@@ -24,6 +24,36 @@ deliberately modest and must be re-approved before any pilot.
 Error budget: 0.5% monthly unavailability. A 50% burn should trigger a
 reliability review; 100% burn freezes non-essential changes until the cause is
 fixed. This is a policy target, not an automated control.
+
+## Load-test baseline
+
+`scripts/load-test.mjs` (`pnpm staging:load-test`) measures public ad/list and
+search reads, the full booking -> confirm -> checkout -> callback -> release
+lifecycle, and resource download authorization/transfer against the isolated
+local staging stack. It uses synthetic learners, distinct `X-Forwarded-For`
+values, and the mock payment provider. The pass criterion is the stricter of
+the PRD target and the SLO above.
+
+On 2026-12-05 the pilot-margin scenario (20 read workers x 20 s, 40 write
+lifecycles at concurrency 2, 60 downloads at concurrency 2) passed 368/368
+checks and every latency target: ad list p95 174 ms, filtered search p95
+242 ms, resource search p95 174 ms, booking/confirm/payment/callback/release
+p95 399/305/380/334/264 ms, and download authorization p95 286 ms. The 8-way
+same-tutor stress scenario also passed all 368 functional checks and the
+page/search targets, but missed the write and download-authorization SLOs
+because confirmations serialize on the shared tutor row lock and ten download
+authorizations contend on one host (booking p95 1,470 ms, confirm p95
+1,357 ms, payment create p95 620 ms, download authorization p95 875 ms).
+Those are recorded as the known single-node capacity limit, not a PRD
+regression. Full results, commands, and limitations are in
+`docs/runbooks/load-test.md`; machine-readable evidence is in
+`docs/runbooks/load-test-evidence.json` and
+`docs/runbooks/load-test-stress-evidence.json`.
+
+This is a short synthetic burst on a local Windows host, not a soak test or a
+production capacity proof. A real pilot needs hosted staging, a managed
+database, a load generator or APM outside the API host, and a larger ad/tutor
+dataset.
 
 ## Readiness and liveness
 
@@ -108,6 +138,14 @@ Money and orders:
   postings.
 - Provider callbacks must be treated as at-least-once. The state machine and
   idempotency keys make duplicate delivery converge instead of double-posting.
+- Booking and payment writes use PostgreSQL READ COMMITTED with row locks,
+  status guards, unique keys, and the append-only ledger. Serializable
+  isolation was removed after it produced false-positive P2034 aborts under
+  concurrent checkout/callback traffic; operations that are safe to replay
+  retry P2034 with bounded exponential backoff.
+- A missing ledger account is created with an atomic
+  `INSERT ... ON CONFLICT ("code") DO UPDATE ... RETURNING`, so concurrent
+  first use converges on one row instead of racing a Prisma upsert.
 
 ## Incident communication
 
@@ -235,8 +273,10 @@ and encrypted/WORM backups. The repository does not provision those controls.
 
 - No external APM, metrics backend, pager, or status page; SLOs are not
   measured or alerted automatically.
-- No load test yet; the latency targets are placeholders until checklist item 8
-  runs at pilot peak plus margin.
+- The load test is a short local synthetic burst (2026-12-05), not a soak,
+  hosted-staging, or production-capacity proof. Its seeded dataset is below
+  the PRD pilot size, and the 8-way same-tutor scenario exceeds the write and
+  download-authorization latency targets on one host.
 - Restore drill is local-only (2026-12-05): the dump is plaintext and in place,
   with no schedule, encryption, retention, or off-host copy; RPO/RTO remain
   unverified at production scale.
@@ -244,5 +284,8 @@ and encrypted/WORM backups. The repository does not provision those controls.
   multi-instance claims, but there is no horizontal-scaling or failover design.
 - Redis is optional and disabled by default; rate limits and some coordination
   are per process.
+- Prisma query logging is on by default; staging disables it with
+  `PRISMA_QUERY_LOG=false`. Production log volume and I/O must be controlled
+  rather than copying the development logger.
 - No scheduled retention purge for analytics, outbox, audit, or request logs;
   retention is an operator task.

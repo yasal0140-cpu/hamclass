@@ -72,20 +72,39 @@ export class LedgerPostingService {
     const entries = [];
 
     for (const line of input.entries) {
-      const account = await transaction.ledgerAccount.upsert({
-        where: { code: line.accountCode },
-        update: {},
-        create: {
-          code: line.accountCode,
-          type: line.accountType,
-          userId: line.userId,
-        },
-      });
+      // Accounts are append-only metadata and usually already exist. Read first
+      // so a posting does not rewrite hot shared accounts on every transaction.
+      let accountId = (
+        await transaction.ledgerAccount.findUnique({
+          where: { code: line.accountCode },
+          select: { id: true },
+        })
+      )?.id;
+      if (!accountId) {
+        // Prisma's upsert is INSERT-then-SELECT, which races on first use.
+        // An atomic insert returns the winning row even for concurrent callers.
+        const created = await transaction.$queryRaw<Array<{ id: string }>>`
+          INSERT INTO "LedgerAccount" ("id", "code", "type", "userId", "createdAt")
+          VALUES (
+            gen_random_uuid(),
+            ${line.accountCode},
+            ${line.accountType},
+            ${line.userId ?? null}::uuid,
+            now()
+          )
+          ON CONFLICT ("code") DO UPDATE SET "code" = EXCLUDED."code"
+          RETURNING "id"
+        `;
+        accountId = created[0]?.id;
+      }
+      if (!accountId) {
+        throw new BadRequestException('Ledger account could not be created');
+      }
       entries.push(
         await transaction.ledgerPosting.create({
           data: {
             transactionId: ledgerTransaction.id,
-            accountId: account.id,
+            accountId,
             debit: line.debit,
             credit: line.credit,
           },
