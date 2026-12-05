@@ -12,8 +12,10 @@ inject them from the hosting platform's secret store.
 2. Before deploying the API, run `pnpm migrate` against the target database.
    Migrations should be additive and compatible with the currently running
    version.
-3. Deploy the API and web artifact, then check `GET /health` for HTTP 200 and
-   `{"status":"ok"}`.
+3. Deploy the API and web artifact, then check `GET /health/live` and
+   `GET /health` for HTTP 200, and `GET /health/ready` for HTTP 200 with
+   `{"status":"ok","checks":{"database":"up"}}`. Route traffic only after
+   readiness passes.
 4. If the release fails, redeploy the previous application artifact. Do not
    automatically roll back an already-applied schema migration; use a
    forward-fix migration, or restore a database backup only when losing newer

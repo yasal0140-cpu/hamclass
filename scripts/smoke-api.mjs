@@ -158,6 +158,18 @@ async function main() {
   // --- infrastructure ------------------------------------------------------
   let r = await call('/health');
   record('health endpoint', r.status === 200, `status=${r.status}`);
+  r = await call('/health/live');
+  record(
+    'liveness probe',
+    r.status === 200 && r.body?.status === 'ok',
+    `status=${r.status}`,
+  );
+  r = await call('/health/ready');
+  record(
+    'readiness probe (database up)',
+    r.status === 200 && r.body?.checks?.database === 'up',
+    `status=${r.status}`,
+  );
   const apiCsp = r.response.headers.get('content-security-policy') || '';
   record(
     'security headers: nosniff, frame deny, strict CSP',
@@ -1547,7 +1559,8 @@ async function main() {
     // The OpenAPI document is generated with `ignoreGlobalPrefix: true`, so its
     // paths are relative (`/ads`) and use `{param}` placeholders; the real
     // routes live under /api/v1 except the un-prefixed /health probe.
-    const concreteBase = p === '/health' ? '/health' : `/api/v1${p}`;
+    const concreteBase =
+      p === '/health' || p.startsWith('/health/') ? p : `/api/v1${p}`;
     let concrete = concreteBase.replace(/\{([A-Za-z]+)\}/g, (_, name) => {
       const key = Object.keys(params).find(
         (k) => k.toLowerCase() === name.toLowerCase(),
