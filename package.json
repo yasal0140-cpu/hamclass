@@ -29,6 +29,10 @@
     "dev:api": "pnpm --filter api start:dev",
     "dev:web": "pnpm --filter web dev",
     "smoke:api": "node scripts/smoke-api.mjs",
+    "staging:reset": "node scripts/staging.mjs reset",
+    "staging:api": "node scripts/staging.mjs api",
+    "staging:rehearsal": "node scripts/staging.mjs rehearsal",
+    "staging:restore-drill": "node scripts/restore-drill.mjs",
     "scan:secrets": "node scripts/scan-secrets.mjs",
     "start:api": "pnpm --filter api start",
     "start:web": "pnpm --filter web start"

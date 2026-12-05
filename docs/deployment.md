@@ -38,4 +38,11 @@ Remove-Item Env:PGPASSWORD
 ```
 
 These are examples only. No encrypted backup schedule, retention policy,
-recovery objective, or restore drill has been configured or verified.
+off-host copy, or production recovery objective is configured. A local staging
+drill on 2026-12-05 restored a plaintext `pg_dump` and resource files after
+dropping the database, verified counts, migrations, triggers, login, payment
+read, purchase entitlement, rollback of a post-backup write, and download
+hashes (33/33 checks), then applied the migration chain cleanly. See
+`docs/runbooks/restore-drill.md`. The API was kept running with stale pooled
+connections during that drill, so a production recovery should restart the API
+and restore out of place before switching traffic.

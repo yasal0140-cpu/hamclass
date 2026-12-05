@@ -1,0 +1,483 @@
+{
+  "runId": "2026-12-05T17-33-15-088Z",
+  "startedAt": "2026-12-05T17:33:15.091Z",
+  "environment": {
+    "baseUrl": "http://127.0.0.1:3101",
+    "database": "hamclass-db-staging/tutoring_staging",
+    "objectStorage": "api/private-storage/staging/resources",
+    "paymentProvider": "fake",
+    "node": "v24.21.0",
+    "platform": "win32",
+    "note": "Local single-node staging with the mock payment provider; not production-equivalent."
+  },
+  "result": {
+    "baseline": {
+      "orderId": "aae14124-e3d4-42b4-a2fc-165385289fe3",
+      "paymentId": "f585a7d3-4605-432c-98a3-0510fcb47773",
+      "downloadBytes": 70,
+      "downloadSha256": "c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77",
+      "storageFiles": 2,
+      "counts": {
+        "users": 8,
+        "payments": 1,
+        "resourceOrders": 1,
+        "financialTransactions": 0,
+        "ledgerPostings": 3,
+        "auditLogs": 4
+      },
+      "migrations": {
+        "applied": 11,
+        "failed": 0
+      },
+      "triggers": "AuditLog_append_only,FinancialTransaction_append_only,LedgerPosting_append_only,LedgerTransaction_append_only"
+    },
+    "backup": {
+      "database": {
+        "bytes": 142434,
+        "sha256": "83ca80eee5b91691dc16086beb3e51e6fef4ef75cc05cc5a88c79f579e16ad44",
+        "durationMs": 760
+      },
+      "storage": {
+        "files": 2,
+        "bytes": 752,
+        "filesWithHashes": [
+          {
+            "path": "resources/demo/calculus2-notes.pdf",
+            "bytes": 682,
+            "sha256": "7f3616ba18875b6f08b672df0848c83c58b3c9c163ef8ab806c9dcef6bd17e09"
+          },
+          {
+            "path": "resources/demo/mechanics-diagram.png",
+            "bytes": 70,
+            "sha256": "c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77"
+          }
+        ]
+      }
+    },
+    "postBackup": {
+      "orderId": "b26ea3d4-9762-4403-9356-30460f3fda54",
+      "counts": {
+        "users": 8,
+        "payments": 1,
+        "resourceOrders": 2,
+        "financialTransactions": 0,
+        "ledgerPostings": 3,
+        "auditLogs": 4
+      }
+    },
+    "incompatible": {
+      "deployExitCode": 1,
+      "failedMigrations": 1,
+      "droppedColumn": "Payment.gatewayFee",
+      "readyDuringIncompatibleSchema": 200,
+      "oldArtifactStatus": 500,
+      "deployOutputTail": "ERROR: relation \"DrillTableThatDoesNotExist\" does not exist | DbError { severity: \"ERROR\", parsed_severity: Some(Error), code: SqlState(E42P01), message: \"relation \\\"DrillTableThatDoesNotExist\\\" does not exist\", detail: None, hint: None, position: None, where_: None, schema: None, table: None, column: None, datatype: None, constraint: None, file: Some(\"namespace.c\"), line: Some(636), routine: Some(\"RangeVarGetRelidExtended\") } | Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL |   × \"pnpm recursive exe..."
+    },
+    "objectLoss": {
+      "deletedFiles": 2,
+      "downloadStatus": 404
+    },
+    "recovery": {
+      "restore": {
+        "durationMs": 3360,
+        "attempts": 1
+      },
+      "ready": {
+        "status": 200,
+        "body": {
+          "status": "ok",
+          "checks": {
+            "database": "up"
+          }
+        }
+      },
+      "storageFiles": 2,
+      "counts": {
+        "users": 8,
+        "payments": 1,
+        "resourceOrders": 1,
+        "financialTransactions": 0,
+        "ledgerPostings": 3,
+        "auditLogs": 4
+      },
+      "migrations": {
+        "applied": 11,
+        "failed": 0
+      },
+      "triggers": "AuditLog_append_only,FinancialTransaction_append_only,LedgerPosting_append_only,LedgerTransaction_append_only",
+      "preBackupOrderStatus": "paid",
+      "preBackupEntitlementStatus": "active",
+      "postBackupOrderPresent": false,
+      "loginRecoveryAttempts": 4,
+      "paymentReadRecoveryAttempts": 2,
+      "purchasesRecoveryAttempts": 1,
+      "downloadUrlRecoveryAttempts": 1,
+      "downloadStatus": 200,
+      "downloadBytes": 70,
+      "downloadSha256": "c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77",
+      "migrateDeployExitCode": 0,
+      "migrateStatusExitCode": 0
+    },
+    "workDir": "C:\\Users\\yaghm\\AppData\\Local\\Temp\\hamclass-restore-drill\\2026-12-05T17-33-15-088Z"
+  },
+  "completedAt": "2026-12-05T17:33:35.778Z",
+  "summary": {
+    "total": 33,
+    "passed": 33,
+    "failed": 0,
+    "status": "completed"
+  },
+  "knownLimitations": [
+    "Local single-node PostgreSQL container and local filesystem storage, not hosted staging, managed PostgreSQL or an S3-compatible bucket.",
+    "The backup is a plaintext custom-format pg_dump in the OS temp directory; it is not encrypted, shipped off-host, scheduled or retained.",
+    "The drill restores into the same staging database after dropping it; production should rehearse an out-of-place restore before switching traffic.",
+    "The incompatible deploy is simulated by dropping a column in a temporary migration directory; no previous release artifact was rebuilt or redeployed.",
+    "Avatars share the development directory and are not deleted in this drill; only staging resource files are exercised as object storage.",
+    "No real payment provider, settlement feed, antivirus vendor or on-call pager is involved."
+  ],
+  "checks": [
+    {
+      "drill": "baseline and pre-backup purchase",
+      "name": "staging API is ready before the drill",
+      "pass": true,
+      "detail": "{\"status\":\"ok\",\"checks\":{\"database\":\"up\"}}"
+    },
+    {
+      "drill": "baseline and pre-backup purchase",
+      "name": "demo learner can log in",
+      "pass": true,
+      "detail": "status=201"
+    },
+    {
+      "drill": "baseline and pre-backup purchase",
+      "name": "pre-backup order is created",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"aae14124-e3d4-42b4-a2fc-165385289fe3\",\"buyerId\":\"00000000-0000-4000-8000-000000000003\",\"resourceId\":\"00000000-0000-4000-8000-000000000202\",\"status\":\"pending\",\"price\":80000,\"commission\":9600,\"sellerShare\":70400,\"paidAt\":null,\"idempotencyKey\":\"restore-order-2026-12-05T17-33-15-088Z\",\"priceSnapshot\":{\"amount\":80000,\"currency\":\"IRR\"},\"commissionPolicySnapshot\":{\"version\":\"resour..."
+    },
+    {
+      "drill": "baseline and pre-backup purchase",
+      "name": "pre-backup payment reaches the mock provider",
+      "pass": true,
+      "detail": "status=201 body={\"id\":\"f585a7d3-4605-432c-98a3-0510fcb47773\",\"bookingId\":null,\"resourceOrderId\":\"aae14124-e3d4-42b4-a2fc-165385289fe3\",\"type\":\"resource\",\"amount\":80000,\"commission\":9600,\"tutorShare\":70400,\"status\":\"pending\",\"gatewayFee\":null,\"provider\":\"fake\",\"providerRef\":\"fake_1796491996035_dorxvj8\",\"payloadHash\":\"caf412861f94de097d2204a1eeb260e58c43df38a10a8cfa33a9fafff4e36a9e\",\"idempotencyKey\"..."
+    },
+    {
+      "drill": "baseline and pre-backup purchase",
+      "name": "pre-backup payment settles",
+      "pass": true,
+      "detail": "status=200 body={\"id\":\"f585a7d3-4605-432c-98a3-0510fcb47773\",\"bookingId\":null,\"resourceOrderId\":\"aae14124-e3d4-42b4-a2fc-165385289fe3\",\"type\":\"resource\",\"amount\":80000,\"commission\":9600,\"tutorShare\":70400,\"status\":\"held\",\"gatewayFee\":null,\"provider\":\"fake\",\"providerRef\":\"fake_1796491996035_dorxvj8\",\"payloadHash\":\"bcc25d6d41f0d7a2a994f93c2d52ed411a4027d140cff74c371687b52d7988e8\",\"idempotencyKey\":\"r..."
+    },
+    {
+      "drill": "baseline and pre-backup purchase",
+      "name": "pre-backup purchase has an active entitlement",
+      "pass": true,
+      "detail": "status=200 order=paid entitlement=active"
+    },
+    {
+      "drill": "baseline and pre-backup purchase",
+      "name": "pre-backup download URL is issued",
+      "pass": true,
+      "detail": "status=201 body={\"downloadUrl\":\"/api/v1/resources/downloads/eyJmaWxlSWQiOiIxNzFkNTU1Mi00Zjc3LTQ5YzYtYWEwZS0yOWY4ZGZhMjZlNjEiLCJwdXJwb3NlIjoicmVzb3VyY2UtZG93bmxvYWQiLCJlbnRpdGxlbWVudElkIjoiYzNlMzczMGQtM2VkOC00ZmIzLThiOWItYmNmYWEwNDY2ZDgxIiwib3JkZXJJZCI6ImFhZTE0MTI0LWUzZDQtNDJiNC1hMmZjLTE2NTM4NTI4OWZlMyIsImV4cCI6MTc5NjQ5MjU5NjQyMX0.kcXGCCfDmhD9fm7XC6wqDDeZuvHJxvG9bwcWOsAiyyw\",\"expiresAt\":\"2026-12-05..."
+    },
+    {
+      "drill": "baseline and pre-backup purchase",
+      "name": "pre-backup file downloads with a stable hash",
+      "pass": true,
+      "detail": "status=200 bytes=70 sha256=c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77"
+    },
+    {
+      "drill": "baseline and pre-backup purchase",
+      "name": "payment read works before the incompatible deploy",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "baseline and pre-backup purchase",
+      "name": "staging resource storage contains files",
+      "pass": true,
+      "detail": "files=2"
+    },
+    {
+      "drill": "database and object-storage backup",
+      "name": "database backup is non-empty",
+      "pass": true,
+      "detail": "bytes=142434 sha256=83ca80eee5b91691dc16086beb3e51e6fef4ef75cc05cc5a88c79f579e16ad44"
+    },
+    {
+      "drill": "database and object-storage backup",
+      "name": "object-storage backup matches the live files",
+      "pass": true,
+      "detail": "files=2"
+    },
+    {
+      "drill": "post-backup write",
+      "name": "post-backup order is created",
+      "pass": true,
+      "detail": "status=201"
+    },
+    {
+      "drill": "post-backup write",
+      "name": "post-backup write increases the order count",
+      "pass": true,
+      "detail": "before=1 after=2"
+    },
+    {
+      "drill": "incompatible deploy and failed migration",
+      "name": "deliberately failing migration returns a non-zero exit code",
+      "pass": true,
+      "detail": "exit=1"
+    },
+    {
+      "drill": "incompatible deploy and failed migration",
+      "name": "Prisma records a failed migration",
+      "pass": true,
+      "detail": "failed=1"
+    },
+    {
+      "drill": "incompatible deploy and failed migration",
+      "name": "incompatible migration removed the Payment.gatewayFee column",
+      "pass": true,
+      "detail": "columns=0"
+    },
+    {
+      "drill": "incompatible deploy and failed migration",
+      "name": "readiness stays green during an incompatible schema",
+      "pass": true,
+      "detail": "status=200"
+    },
+    {
+      "drill": "incompatible deploy and failed migration",
+      "name": "old application artifact fails after the incompatible migration",
+      "pass": true,
+      "detail": "status=500 body={\"statusCode\":500,\"message\":\"Internal server error\"}"
+    },
+    {
+      "drill": "object-storage loss",
+      "name": "signed download fails when the private file is missing",
+      "pass": true,
+      "detail": "status=404 body={\"message\":\"File is missing from storage\",\"error\":\"Not Found\",\"statusCode\":404}"
+    },
+    {
+      "drill": "database and object-storage restore",
+      "name": "restored database is ready",
+      "pass": true,
+      "detail": "{\"status\":\"ok\",\"checks\":{\"database\":\"up\"}}"
+    },
+    {
+      "drill": "database and object-storage restore",
+      "name": "restored object storage matches the backup hashes",
+      "pass": true,
+      "detail": "files=2"
+    },
+    {
+      "drill": "database and object-storage restore",
+      "name": "restored row counts match the pre-backup counts",
+      "pass": true,
+      "detail": "before={\"users\":8,\"payments\":1,\"resourceOrders\":1,\"financialTransactions\":0,\"ledgerPostings\":3,\"auditLogs\":4} after={\"users\":8,\"payments\":1,\"resourceOrders\":1,\"financialTransactions\":0,\"ledgerPostings\":3,\"auditLogs\":4}"
+    },
+    {
+      "drill": "database and object-storage restore",
+      "name": "restored migration table has no failed rows",
+      "pass": true,
+      "detail": "before={\"applied\":11,\"failed\":0} after={\"applied\":11,\"failed\":0}"
+    },
+    {
+      "drill": "database and object-storage restore",
+      "name": "restored database keeps the append-only finance triggers",
+      "pass": true,
+      "detail": "triggers=AuditLog_append_only,FinancialTransaction_append_only,LedgerPosting_append_only,LedgerTransaction_append_only"
+    },
+    {
+      "drill": "database and object-storage restore",
+      "name": "learner can log in after the restore",
+      "pass": true,
+      "detail": "status=201 attempts=4"
+    },
+    {
+      "drill": "database and object-storage restore",
+      "name": "payment read works after the rollback/restore",
+      "pass": true,
+      "detail": "status=200 attempts=2"
+    },
+    {
+      "drill": "database and object-storage restore",
+      "name": "pre-backup purchase survives the restore",
+      "pass": true,
+      "detail": "status=paid entitlement=active"
+    },
+    {
+      "drill": "database and object-storage restore",
+      "name": "post-backup write is rolled back by the restore",
+      "pass": true,
+      "detail": "postBackupOrderId=b26ea3d4-9762-4403-9356-30460f3fda54"
+    },
+    {
+      "drill": "database and object-storage restore",
+      "name": "download URL can be minted after the restore",
+      "pass": true,
+      "detail": "status=201 attempts=1"
+    },
+    {
+      "drill": "database and object-storage restore",
+      "name": "restored file downloads with the original hash",
+      "pass": true,
+      "detail": "status=200 bytes=70 sha256=c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77"
+    },
+    {
+      "drill": "database and object-storage restore",
+      "name": "the real migration chain applies cleanly after recovery",
+      "pass": true,
+      "detail": "exit=0"
+    },
+    {
+      "drill": "database and object-storage restore",
+      "name": "Prisma migration status is clean after recovery",
+      "pass": true,
+      "detail": "exit=0"
+    }
+  ],
+  "drills": [
+    {
+      "name": "baseline and pre-backup purchase",
+      "status": "completed",
+      "startedAt": "2026-12-05T17:33:15.097Z",
+      "completedAt": "2026-12-05T17:33:17.583Z",
+      "data": {
+        "orderId": "aae14124-e3d4-42b4-a2fc-165385289fe3",
+        "paymentId": "f585a7d3-4605-432c-98a3-0510fcb47773",
+        "downloadBytes": 70,
+        "downloadSha256": "c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77",
+        "storageFiles": 2,
+        "counts": {
+          "users": 8,
+          "payments": 1,
+          "resourceOrders": 1,
+          "financialTransactions": 0,
+          "ledgerPostings": 3,
+          "auditLogs": 4
+        },
+        "migrations": {
+          "applied": 11,
+          "failed": 0
+        },
+        "triggers": "AuditLog_append_only,FinancialTransaction_append_only,LedgerPosting_append_only,LedgerTransaction_append_only"
+      }
+    },
+    {
+      "name": "database and object-storage backup",
+      "status": "completed",
+      "startedAt": "2026-12-05T17:33:17.583Z",
+      "completedAt": "2026-12-05T17:33:18.383Z",
+      "data": {
+        "database": {
+          "bytes": 142434,
+          "sha256": "83ca80eee5b91691dc16086beb3e51e6fef4ef75cc05cc5a88c79f579e16ad44",
+          "durationMs": 760
+        },
+        "storage": {
+          "files": 2,
+          "bytes": 752,
+          "filesWithHashes": [
+            {
+              "path": "resources/demo/calculus2-notes.pdf",
+              "bytes": 682,
+              "sha256": "7f3616ba18875b6f08b672df0848c83c58b3c9c163ef8ab806c9dcef6bd17e09"
+            },
+            {
+              "path": "resources/demo/mechanics-diagram.png",
+              "bytes": 70,
+              "sha256": "c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "post-backup write",
+      "status": "completed",
+      "startedAt": "2026-12-05T17:33:18.383Z",
+      "completedAt": "2026-12-05T17:33:18.735Z",
+      "data": {
+        "orderId": "b26ea3d4-9762-4403-9356-30460f3fda54",
+        "counts": {
+          "users": 8,
+          "payments": 1,
+          "resourceOrders": 2,
+          "financialTransactions": 0,
+          "ledgerPostings": 3,
+          "auditLogs": 4
+        }
+      }
+    },
+    {
+      "name": "incompatible deploy and failed migration",
+      "status": "completed",
+      "startedAt": "2026-12-05T17:33:18.735Z",
+      "completedAt": "2026-12-05T17:33:22.655Z",
+      "data": {
+        "deployExitCode": 1,
+        "failedMigrations": 1,
+        "droppedColumn": "Payment.gatewayFee",
+        "readyDuringIncompatibleSchema": 200,
+        "oldArtifactStatus": 500,
+        "deployOutputTail": "ERROR: relation \"DrillTableThatDoesNotExist\" does not exist | DbError { severity: \"ERROR\", parsed_severity: Some(Error), code: SqlState(E42P01), message: \"relation \\\"DrillTableThatDoesNotExist\\\" does not exist\", detail: None, hint: None, position: None, where_: None, schema: None, table: None, column: None, datatype: None, constraint: None, file: Some(\"namespace.c\"), line: Some(636), routine: Some(\"RangeVarGetRelidExtended\") } | Error: ERR_PNPM_RECURSIVE_EXEC_FIRST_FAIL |   × \"pnpm recursive exe..."
+      }
+    },
+    {
+      "name": "object-storage loss",
+      "status": "completed",
+      "startedAt": "2026-12-05T17:33:22.655Z",
+      "completedAt": "2026-12-05T17:33:22.735Z",
+      "data": {
+        "deletedFiles": 2,
+        "downloadStatus": 404
+      }
+    },
+    {
+      "name": "database and object-storage restore",
+      "status": "completed",
+      "startedAt": "2026-12-05T17:33:22.735Z",
+      "completedAt": "2026-12-05T17:33:35.778Z",
+      "data": {
+        "restore": {
+          "durationMs": 3360,
+          "attempts": 1
+        },
+        "ready": {
+          "status": 200,
+          "body": {
+            "status": "ok",
+            "checks": {
+              "database": "up"
+            }
+          }
+        },
+        "storageFiles": 2,
+        "counts": {
+          "users": 8,
+          "payments": 1,
+          "resourceOrders": 1,
+          "financialTransactions": 0,
+          "ledgerPostings": 3,
+          "auditLogs": 4
+        },
+        "migrations": {
+          "applied": 11,
+          "failed": 0
+        },
+        "triggers": "AuditLog_append_only,FinancialTransaction_append_only,LedgerPosting_append_only,LedgerTransaction_append_only",
+        "preBackupOrderStatus": "paid",
+        "preBackupEntitlementStatus": "active",
+        "postBackupOrderPresent": false,
+        "loginRecoveryAttempts": 4,
+        "paymentReadRecoveryAttempts": 2,
+        "purchasesRecoveryAttempts": 1,
+        "downloadUrlRecoveryAttempts": 1,
+        "downloadStatus": 200,
+        "downloadBytes": 70,
+        "downloadSha256": "c414cd0e204de974f73753c7e28d7638e7b3691bb8b1a2bab6b25bb7fed7ce77",
+        "migrateDeployExitCode": 0,
+        "migrateStatusExitCode": 0
+      }
+    }
+  ]
+}

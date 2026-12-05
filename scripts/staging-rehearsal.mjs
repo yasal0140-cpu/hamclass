@@ -21,7 +21,10 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const BASE = (process.env.API_URL || 'http://127.0.0.1:3101').replace(/\/$/, '');
+const BASE = (process.env.API_URL || 'http://127.0.0.1:3101').replace(
+  /\/$/,
+  '',
+);
 const WEB_ORIGIN = process.env.CORS_ORIGIN || 'http://localhost:3100';
 const EVIDENCE_PATH = path.join(
   root,
@@ -29,6 +32,7 @@ const EVIDENCE_PATH = path.join(
   'runbooks',
   'staging-rehearsal-evidence.json',
 );
+const PAYMENT_WEBHOOK_SECRET = process.env.PAYMENT_WEBHOOK_SECRET || '';
 const RUN_ID = new Date().toISOString().replace(/[:.]/g, '-');
 const RESOURCE_A = '00000000-0000-4000-8000-000000000201';
 const RESOURCE_B = '00000000-0000-4000-8000-000000000202';
@@ -56,7 +60,9 @@ function expect(name, condition, detail = '') {
     }`,
   );
   if (!pass) {
-    throw new Error(`Check failed: ${name}${detail ? ` (${brief(detail)})` : ''}`);
+    throw new Error(
+      `Check failed: ${name}${detail ? ` (${brief(detail)})` : ''}`,
+    );
   }
 }
 
@@ -109,10 +115,11 @@ function cookieHeader(session) {
     .join('; ');
 }
 
-async function api(session, method, route, body) {
+async function api(session, method, route, body, extraHeaders = {}) {
   const headers = {
     Origin: WEB_ORIGIN,
     Referer: `${WEB_ORIGIN}/`,
+    ...extraHeaders,
   };
   if (body !== undefined) headers['Content-Type'] = 'application/json';
   const cookie = cookieHeader(session);
@@ -134,6 +141,17 @@ async function api(session, method, route, body) {
     json = null;
   }
   return { status: response.status, body: json, text };
+}
+
+async function paymentWebhook(body) {
+  if (!PAYMENT_WEBHOOK_SECRET) {
+    throw new Error(
+      'PAYMENT_WEBHOOK_SECRET is required; run this via node scripts/staging.mjs rehearsal',
+    );
+  }
+  return api(null, 'POST', '/api/v1/payments/webhook', body, {
+    'x-payment-webhook-secret': PAYMENT_WEBHOOK_SECRET,
+  });
 }
 
 async function fetchBinary(session, route) {
@@ -196,7 +214,10 @@ async function ensurePublished(owner, moderator, resourceId) {
     response.status === 200,
     `status=${response.status}`,
   );
-  if (response.body?.status === 'rejected' || response.body?.status === 'hidden') {
+  if (
+    response.body?.status === 'rejected' ||
+    response.body?.status === 'hidden'
+  ) {
     const restored = await api(
       moderator.session,
       'POST',
@@ -237,7 +258,11 @@ async function ensurePublished(owner, moderator, resourceId) {
 }
 
 async function purchaseState(learner, orderId, paymentId) {
-  const purchases = await api(learner.session, 'GET', '/api/v1/resources/purchases');
+  const purchases = await api(
+    learner.session,
+    'GET',
+    '/api/v1/resources/purchases',
+  );
   const order =
     Array.isArray(purchases.body) &&
     purchases.body.find((candidate) => candidate.id === orderId);
@@ -246,13 +271,19 @@ async function purchaseState(learner, orderId, paymentId) {
     'GET',
     `/api/v1/payments/${paymentId}`,
   );
-  return { order, paymentStatus: payment.body?.status, purchasesStatus: purchases.status };
+  return {
+    order,
+    paymentStatus: payment.body?.status,
+    purchasesStatus: purchases.status,
+  };
 }
 
 async function main() {
   console.log(`Staging incident rehearsal ${RUN_ID}`);
   console.log(`API: ${BASE}`);
-  console.log('Local staging only: mock payments, no hosted staging, no real provider.');
+  console.log(
+    'Local staging only: mock payments, no hosted staging, no real provider.',
+  );
 
   const state = {};
 
@@ -306,7 +337,11 @@ async function main() {
       clearedStalePause = true;
     }
 
-    const previousReports = await api(learner.session, 'GET', '/api/v1/reports/mine');
+    const previousReports = await api(
+      learner.session,
+      'GET',
+      '/api/v1/reports/mine',
+    );
     expect(
       'learner report history is readable',
       previousReports.status === 200 && Array.isArray(previousReports.body),
@@ -425,7 +460,6 @@ async function main() {
     const blocked = await api(learner.session, 'POST', '/api/v1/payments', {
       resourceOrderId: order.body.id,
       type: 'resource',
-      provider: 'fake',
       idempotencyKey: `pause-payment-${RUN_ID}`,
     });
     expect(
@@ -479,7 +513,6 @@ async function main() {
       {
         resourceOrderId: order.body.id,
         type: 'resource',
-        provider: 'fake',
         idempotencyKey: `delayed-payment-${RUN_ID}`,
       },
     );
@@ -529,10 +562,15 @@ async function main() {
   });
 
   const duplicate = await drill('duplicate provider callback', async () => {
-    const order = await api(learner.session, 'POST', '/api/v1/resources/orders', {
-      resourceId: RESOURCE_B,
-      idempotencyKey: `duplicate-order-${RUN_ID}`,
-    });
+    const order = await api(
+      learner.session,
+      'POST',
+      '/api/v1/resources/orders',
+      {
+        resourceId: RESOURCE_B,
+        idempotencyKey: `duplicate-order-${RUN_ID}`,
+      },
+    );
     expect(
       'buyer creates a resource order',
       order.status < 300 && Boolean(order.body?.id),
@@ -542,17 +580,18 @@ async function main() {
     const payment = await api(learner.session, 'POST', '/api/v1/payments', {
       resourceOrderId: order.body.id,
       type: 'resource',
-      provider: 'fake',
       idempotencyKey: `duplicate-payment-${RUN_ID}`,
     });
     expect(
       'buyer starts a mock payment with a provider reference',
-      payment.status < 300 && Boolean(payment.body?.id) && Boolean(payment.body?.providerRef),
+      payment.status < 300 &&
+        Boolean(payment.body?.id) &&
+        Boolean(payment.body?.providerRef),
       `status=${payment.status} body=${brief(payment.body)}`,
     );
 
     const callbackKey = `drill-duplicate-${RUN_ID}`;
-    const first = await api(null, 'POST', '/api/v1/payments/webhook', {
+    const first = await paymentWebhook({
       provider: 'fake',
       providerRef: payment.body.providerRef,
       status: 'paid',
@@ -564,7 +603,7 @@ async function main() {
       `status=${first.status} body=${brief(first.body)}`,
     );
 
-    const second = await api(null, 'POST', '/api/v1/payments/webhook', {
+    const second = await paymentWebhook({
       provider: 'fake',
       providerRef: payment.body.providerRef,
       status: 'paid',
@@ -576,7 +615,7 @@ async function main() {
       `status=${second.status} body=${brief(second.body)}`,
     );
 
-    const conflicting = await api(null, 'POST', '/api/v1/payments/webhook', {
+    const conflicting = await paymentWebhook({
       provider: 'fake',
       providerRef: payment.body.providerRef,
       status: 'failed',
@@ -675,7 +714,7 @@ async function main() {
 
     await sleep(2000);
 
-    const callback = await api(null, 'POST', '/api/v1/payments/webhook', {
+    const callback = await paymentWebhook({
       provider: 'fake',
       providerRef: delayedResponse.body.providerRef,
       status: 'paid',
@@ -750,7 +789,9 @@ async function main() {
     );
     expect(
       'finance-admin can read reconciliation',
-      response.status === 200 && response.body?.provider && response.body?.ledger,
+      response.status === 200 &&
+        response.body?.provider &&
+        response.body?.ledger,
       `status=${response.status} body=${brief(response.body)}`,
     );
     expect(
@@ -943,391 +984,408 @@ async function main() {
     };
   });
 
-  const contentSafety = await drill('content-safety takedown and revocation', async () => {
-    const beforePurchase = await listing(admin, RESOURCE_B);
-    expect(
-      'the limited seeded listing is published before the safety purchase',
-      beforePurchase.status === 200 &&
-        beforePurchase.body?.status === 'published' &&
-        beforePurchase.body?.stock > 0,
-      `status=${beforePurchase.body?.status} stock=${beforePurchase.body?.stock}`,
-    );
+  const contentSafety = await drill(
+    'content-safety takedown and revocation',
+    async () => {
+      const beforePurchase = await listing(admin, RESOURCE_B);
+      expect(
+        'the limited seeded listing is published before the safety purchase',
+        beforePurchase.status === 200 &&
+          beforePurchase.body?.status === 'published' &&
+          beforePurchase.body?.stock > 0,
+        `status=${beforePurchase.body?.status} stock=${beforePurchase.body?.stock}`,
+      );
 
-    const order = await api(learner.session, 'POST', '/api/v1/resources/orders', {
-      resourceId: RESOURCE_B,
-      idempotencyKey: `safety-order-${RUN_ID}`,
-    });
-    expect(
-      'buyer creates the purchase used for the safety drill',
-      order.status < 300 && Boolean(order.body?.id),
-      `status=${order.status} body=${brief(order.body)}`,
-    );
+      const order = await api(
+        learner.session,
+        'POST',
+        '/api/v1/resources/orders',
+        {
+          resourceId: RESOURCE_B,
+          idempotencyKey: `safety-order-${RUN_ID}`,
+        },
+      );
+      expect(
+        'buyer creates the purchase used for the safety drill',
+        order.status < 300 && Boolean(order.body?.id),
+        `status=${order.status} body=${brief(order.body)}`,
+      );
 
-    const payment = await api(learner.session, 'POST', '/api/v1/payments', {
-      resourceOrderId: order.body.id,
-      type: 'resource',
-      provider: 'fake',
-      idempotencyKey: `safety-payment-${RUN_ID}`,
-    });
-    expect(
-      'buyer starts the safety-drill payment',
-      payment.status < 300 && Boolean(payment.body?.id),
-      `status=${payment.status} body=${brief(payment.body)}`,
-    );
+      const payment = await api(learner.session, 'POST', '/api/v1/payments', {
+        resourceOrderId: order.body.id,
+        type: 'resource',
+        idempotencyKey: `safety-payment-${RUN_ID}`,
+      });
+      expect(
+        'buyer starts the safety-drill payment',
+        payment.status < 300 && Boolean(payment.body?.id),
+        `status=${payment.status} body=${brief(payment.body)}`,
+      );
 
-    const callback = await api(null, 'POST', '/api/v1/payments/webhook', {
-      provider: 'fake',
-      providerRef: payment.body.providerRef,
-      status: 'paid',
-      idempotencyKey: `safety-callback-${RUN_ID}`,
-    });
-    expect(
-      'safety-drill payment settles through the mock callback',
-      callback.status < 300,
-      `status=${callback.status}`,
-    );
+      const callback = await paymentWebhook({
+        provider: 'fake',
+        providerRef: payment.body.providerRef,
+        status: 'paid',
+        idempotencyKey: `safety-callback-${RUN_ID}`,
+      });
+      expect(
+        'safety-drill payment settles through the mock callback',
+        callback.status < 300,
+        `status=${callback.status}`,
+      );
 
-    const afterPurchase = await listing(admin, RESOURCE_B);
-    expect(
-      'limited stock decreases exactly once for the safety purchase',
-      afterPurchase.body?.stock === beforePurchase.body.stock - 1,
-      `before=${beforePurchase.body.stock} after=${afterPurchase.body?.stock}`,
-    );
+      const afterPurchase = await listing(admin, RESOURCE_B);
+      expect(
+        'limited stock decreases exactly once for the safety purchase',
+        afterPurchase.body?.stock === beforePurchase.body.stock - 1,
+        `before=${beforePurchase.body.stock} after=${afterPurchase.body?.stock}`,
+      );
 
-    const issued = await api(
-      learner.session,
-      'POST',
-      `/api/v1/resources/orders/${order.body.id}/download-url`,
-      {},
-    );
-    expect(
-      'buyer mints a download link before the takedown',
-      issued.status < 300 && typeof issued.body?.downloadUrl === 'string',
-      `status=${issued.status}`,
-    );
-    const download = await fetchBinary(null, issued.body.downloadUrl);
-    expect(
-      'buyer downloads the file before the takedown',
-      download.status === 200 && download.size > 0,
-      `status=${download.status} size=${download.size}`,
-    );
+      const issued = await api(
+        learner.session,
+        'POST',
+        `/api/v1/resources/orders/${order.body.id}/download-url`,
+        {},
+      );
+      expect(
+        'buyer mints a download link before the takedown',
+        issued.status < 300 && typeof issued.body?.downloadUrl === 'string',
+        `status=${issued.status}`,
+      );
+      const download = await fetchBinary(null, issued.body.downloadUrl);
+      expect(
+        'buyer downloads the file before the takedown',
+        download.status === 200 && download.size > 0,
+        `status=${download.status} size=${download.size}`,
+      );
 
-    const report = await api(learner.session, 'POST', '/api/v1/reports', {
-      targetType: 'resource',
-      targetId: RESOURCE_B,
-      category: 'copyright',
-      explanation:
-        'Staging drill: suspected copyright infringement. Preserve evidence and take the listing down.',
-    });
-    expect(
-      'buyer reports the resource for copyright',
-      report.status < 300 &&
-        report.body?.status === 'open' &&
-        report.body?.severity === 'high',
-      `status=${report.status} body=${brief(report.body)}`,
-    );
+      const report = await api(learner.session, 'POST', '/api/v1/reports', {
+        targetType: 'resource',
+        targetId: RESOURCE_B,
+        category: 'copyright',
+        explanation:
+          'Staging drill: suspected copyright infringement. Preserve evidence and take the listing down.',
+      });
+      expect(
+        'buyer reports the resource for copyright',
+        report.status < 300 &&
+          report.body?.status === 'open' &&
+          report.body?.severity === 'high',
+        `status=${report.status} body=${brief(report.body)}`,
+      );
 
-    const queue = await api(
-      moderator.session,
-      'GET',
-      '/api/v1/admin/moderation/queue',
-    );
-    expect(
-      'moderator queue contains the high-severity report',
-      queue.status === 200 &&
-        Array.isArray(queue.body?.items) &&
-        queue.body.items.some((item) => item.id === report.body.id),
-      `status=${queue.status}`,
-    );
+      const queue = await api(
+        moderator.session,
+        'GET',
+        '/api/v1/admin/moderation/queue',
+      );
+      expect(
+        'moderator queue contains the high-severity report',
+        queue.status === 200 &&
+          Array.isArray(queue.body?.items) &&
+          queue.body.items.some((item) => item.id === report.body.id),
+        `status=${queue.status}`,
+      );
 
-    const reject = await api(
-      moderator.session,
-      'POST',
-      `/api/v1/resources/listings/${RESOURCE_B}/reject`,
-      {
-        reason:
-          'Staging drill: copyright claim confirmed; takedown and entitlement revocation.',
-      },
-    );
-    expect(
-      'moderator rejects the listing with a reason',
-      reject.status < 300 && reject.body?.status === 'rejected',
-      `status=${reject.status} body=${brief(reject.body)}`,
-    );
+      const reject = await api(
+        moderator.session,
+        'POST',
+        `/api/v1/resources/listings/${RESOURCE_B}/reject`,
+        {
+          reason:
+            'Staging drill: copyright claim confirmed; takedown and entitlement revocation.',
+        },
+      );
+      expect(
+        'moderator rejects the listing with a reason',
+        reject.status < 300 && reject.body?.status === 'rejected',
+        `status=${reject.status} body=${brief(reject.body)}`,
+      );
 
-    const publicAfterTakedown = await api(
-      null,
-      'GET',
-      `/api/v1/resources/${RESOURCE_B}`,
-    );
-    expect(
-      'rejected listing is hidden from the public',
-      publicAfterTakedown.status === 404,
-      `status=${publicAfterTakedown.status}`,
-    );
+      const publicAfterTakedown = await api(
+        null,
+        'GET',
+        `/api/v1/resources/${RESOURCE_B}`,
+      );
+      expect(
+        'rejected listing is hidden from the public',
+        publicAfterTakedown.status === 404,
+        `status=${publicAfterTakedown.status}`,
+      );
 
-    const oldLink = await fetchBinary(null, issued.body.downloadUrl);
-    expect(
-      'pre-takedown download link is denied (403)',
-      oldLink.status === 403,
-      `status=${oldLink.status} body=${brief(oldLink.bodyText)}`,
-    );
+      const oldLink = await fetchBinary(null, issued.body.downloadUrl);
+      expect(
+        'pre-takedown download link is denied (403)',
+        oldLink.status === 403,
+        `status=${oldLink.status} body=${brief(oldLink.bodyText)}`,
+      );
 
-    const newLink = await api(
-      learner.session,
-      'POST',
-      `/api/v1/resources/orders/${order.body.id}/download-url`,
-      {},
-    );
-    expect(
-      'buyer cannot mint a new download URL after revocation (403)',
-      newLink.status === 403,
-      `status=${newLink.status} body=${brief(newLink.body)}`,
-    );
+      const newLink = await api(
+        learner.session,
+        'POST',
+        `/api/v1/resources/orders/${order.body.id}/download-url`,
+        {},
+      );
+      expect(
+        'buyer cannot mint a new download URL after revocation (403)',
+        newLink.status === 403,
+        `status=${newLink.status} body=${brief(newLink.body)}`,
+      );
 
-    const sellerListings = await api(
-      tutor.session,
-      'GET',
-      '/api/v1/resources/listings/mine',
-    );
-    const sellerListing =
-      sellerListings.status === 200 && Array.isArray(sellerListings.body)
-        ? sellerListings.body.find((item) => item.id === RESOURCE_B)
-        : undefined;
-    expect(
-      'seller still sees the rejected listing and moderation state',
-      sellerListings.status === 200 &&
-        sellerListing?.status === 'rejected' &&
-        Boolean(sellerListing?.moderationReason),
-      `status=${sellerListings.status} listingStatus=${sellerListing?.status}`,
-    );
+      const sellerListings = await api(
+        tutor.session,
+        'GET',
+        '/api/v1/resources/listings/mine',
+      );
+      const sellerListing =
+        sellerListings.status === 200 && Array.isArray(sellerListings.body)
+          ? sellerListings.body.find((item) => item.id === RESOURCE_B)
+          : undefined;
+      expect(
+        'seller still sees the rejected listing and moderation state',
+        sellerListings.status === 200 &&
+          sellerListing?.status === 'rejected' &&
+          Boolean(sellerListing?.moderationReason),
+        `status=${sellerListings.status} listingStatus=${sellerListing?.status}`,
+      );
 
-    const resolve = await api(
-      moderator.session,
-      'POST',
-      `/api/v1/admin/reports/${report.body.id}/resolve`,
-      {
-        resolutionNote:
-          'Staging drill: listing rejected and entitlements revoked; finance refunds the buyer.',
-      },
-    );
-    expect(
-      'moderator resolves the report with a takedown note',
-      resolve.status < 300 && resolve.body?.status === 'resolved',
-      `status=${resolve.status} body=${brief(resolve.body)}`,
-    );
+      const resolve = await api(
+        moderator.session,
+        'POST',
+        `/api/v1/admin/reports/${report.body.id}/resolve`,
+        {
+          resolutionNote:
+            'Staging drill: listing rejected and entitlements revoked; finance refunds the buyer.',
+        },
+      );
+      expect(
+        'moderator resolves the report with a takedown note',
+        resolve.status < 300 && resolve.body?.status === 'resolved',
+        `status=${resolve.status} body=${brief(resolve.body)}`,
+      );
 
-    const refund = await api(
-      finance.session,
-      'POST',
-      `/api/v1/payments/${payment.body.id}/refund`,
-      { refundAmount: payment.body.amount },
-    );
-    expect(
-      'finance refunds the buyer after the takedown',
-      refund.status < 300 && refund.body?.status === 'refunded',
-      `status=${refund.status} body=${brief(refund.body)}`,
-    );
+      const refund = await api(
+        finance.session,
+        'POST',
+        `/api/v1/payments/${payment.body.id}/refund`,
+        { refundAmount: payment.body.amount },
+      );
+      expect(
+        'finance refunds the buyer after the takedown',
+        refund.status < 300 && refund.body?.status === 'refunded',
+        `status=${refund.status} body=${brief(refund.body)}`,
+      );
 
-    const afterRefund = await purchaseState(
-      learner,
-      order.body.id,
-      payment.body.id,
-    );
-    expect(
-      'takedown and refund leave the order cancelled and entitlement revoked',
-      afterRefund.order?.status === 'cancelled' &&
-        afterRefund.order?.entitlement?.status === 'revoked',
-      brief(afterRefund.order),
-    );
+      const afterRefund = await purchaseState(
+        learner,
+        order.body.id,
+        payment.body.id,
+      );
+      expect(
+        'takedown and refund leave the order cancelled and entitlement revoked',
+        afterRefund.order?.status === 'cancelled' &&
+          afterRefund.order?.entitlement?.status === 'revoked',
+        brief(afterRefund.order),
+      );
 
-    const sellerAfterRefundListings = await api(
-      tutor.session,
-      'GET',
-      '/api/v1/resources/listings/mine',
-    );
-    const sellerAfterRefund =
-      sellerAfterRefundListings.status === 200 &&
-      Array.isArray(sellerAfterRefundListings.body)
-        ? sellerAfterRefundListings.body.find(
-            (item) => item.id === RESOURCE_B,
-          )
-        : undefined;
-    expect(
-      'refund does not silently re-publish the rejected listing',
-      sellerAfterRefund?.status === 'rejected',
-      `status=${sellerAfterRefund?.status}`,
-    );
+      const sellerAfterRefundListings = await api(
+        tutor.session,
+        'GET',
+        '/api/v1/resources/listings/mine',
+      );
+      const sellerAfterRefund =
+        sellerAfterRefundListings.status === 200 &&
+        Array.isArray(sellerAfterRefundListings.body)
+          ? sellerAfterRefundListings.body.find(
+              (item) => item.id === RESOURCE_B,
+            )
+          : undefined;
+      expect(
+        'refund does not silently re-publish the rejected listing',
+        sellerAfterRefund?.status === 'rejected',
+        `status=${sellerAfterRefund?.status}`,
+      );
 
-    return {
-      orderId: order.body.id,
-      paymentId: payment.body.id,
-      amount: payment.body.amount,
-      stockBefore: beforePurchase.body.stock,
-      stockAfterPurchase: afterPurchase.body.stock,
-      reportId: report.body.id,
-      reportSeverity: report.body.severity,
-      queueContainsReport: true,
-      listingStatus: reject.body.status,
-      publicListingStatus: publicAfterTakedown.status,
-      preTakedownDownloadStatus: download.status,
-      oldDownloadStatus: oldLink.status,
-      newDownloadUrlStatus: newLink.status,
-      reportStatus: resolve.body.status,
-      refundStatus: refund.body.status,
-      buyerOrderStatus: afterRefund.order?.status,
-      entitlementStatus: afterRefund.order?.entitlement?.status,
-      listingAfterRefund: sellerAfterRefund?.status,
-    };
-  });
+      return {
+        orderId: order.body.id,
+        paymentId: payment.body.id,
+        amount: payment.body.amount,
+        stockBefore: beforePurchase.body.stock,
+        stockAfterPurchase: afterPurchase.body.stock,
+        reportId: report.body.id,
+        reportSeverity: report.body.severity,
+        queueContainsReport: true,
+        listingStatus: reject.body.status,
+        publicListingStatus: publicAfterTakedown.status,
+        preTakedownDownloadStatus: download.status,
+        oldDownloadStatus: oldLink.status,
+        newDownloadUrlStatus: newLink.status,
+        reportStatus: resolve.body.status,
+        refundStatus: refund.body.status,
+        buyerOrderStatus: afterRefund.order?.status,
+        entitlementStatus: afterRefund.order?.entitlement?.status,
+        listingAfterRefund: sellerAfterRefund?.status,
+      };
+    },
+  );
 
-  const takeover = await drill('account takeover, identity note and recovery', async () => {
-    const search = await api(
-      support.session,
-      'GET',
-      '/api/v1/admin/users/search?q=learner_physics',
-    );
-    expect(
-      'support can search for the reported account',
-      search.status === 200 &&
-        Array.isArray(search.body) &&
-        search.body.some((user) => user.id === learner.user.id),
-      `status=${search.status}`,
-    );
+  const takeover = await drill(
+    'account takeover, identity note and recovery',
+    async () => {
+      const search = await api(
+        support.session,
+        'GET',
+        '/api/v1/admin/users/search?q=learner_physics',
+      );
+      expect(
+        'support can search for the reported account',
+        search.status === 200 &&
+          Array.isArray(search.body) &&
+          search.body.some((user) => user.id === learner.user.id),
+        `status=${search.status}`,
+      );
 
-    const profile = await api(
-      support.session,
-      'GET',
-      `/api/v1/admin/users/${learner.user.id}/profile`,
-    );
-    expect(
-      'support reads the profile (audited)',
-      profile.status === 200 && profile.body?.user?.id === learner.user.id,
-      `status=${profile.status}`,
-    );
+      const profile = await api(
+        support.session,
+        'GET',
+        `/api/v1/admin/users/${learner.user.id}/profile`,
+      );
+      expect(
+        'support reads the profile (audited)',
+        profile.status === 200 && profile.body?.user?.id === learner.user.id,
+        `status=${profile.status}`,
+      );
 
-    const note = await api(
-      support.session,
-      'POST',
-      `/api/v1/admin/users/${learner.user.id}/notes`,
-      {
-        body: `Identity verified via registered-email reply on ${new Date()
-          .toISOString()
-          .slice(0, 10)}; staging drill ticket R-${RUN_ID}.`,
-      },
-    );
-    expect(
-      'support records an identity-check note without secrets',
-      note.status < 300 && note.body?.id,
-      `status=${note.status} body=${brief(note.body)}`,
-    );
+      const note = await api(
+        support.session,
+        'POST',
+        `/api/v1/admin/users/${learner.user.id}/notes`,
+        {
+          body: `Identity verified via registered-email reply on ${new Date()
+            .toISOString()
+            .slice(0, 10)}; staging drill ticket R-${RUN_ID}.`,
+        },
+      );
+      expect(
+        'support records an identity-check note without secrets',
+        note.status < 300 && note.body?.id,
+        `status=${note.status} body=${brief(note.body)}`,
+      );
 
-    const supportSuspend = await api(
-      support.session,
-      'POST',
-      `/api/v1/admin/users/${learner.user.id}/suspend`,
-      { reason: 'staging drill: support must not suspend' },
-    );
-    expect(
-      'support cannot suspend the account (403)',
-      supportSuspend.status === 403,
-      `status=${supportSuspend.status}`,
-    );
+      const supportSuspend = await api(
+        support.session,
+        'POST',
+        `/api/v1/admin/users/${learner.user.id}/suspend`,
+        { reason: 'staging drill: support must not suspend' },
+      );
+      expect(
+        'support cannot suspend the account (403)',
+        supportSuspend.status === 403,
+        `status=${supportSuspend.status}`,
+      );
 
-    const suspend = await api(
-      admin.session,
-      'POST',
-      `/api/v1/admin/users/${learner.user.id}/suspend`,
-      { reason: `Staging drill account takeover R-${RUN_ID}; sessions revoked.` },
-    );
-    expect(
-      'super-admin suspends the account',
-      suspend.status < 300 && suspend.body?.status === 'suspended',
-      `status=${suspend.status} body=${brief(suspend.body)}`,
-    );
+      const suspend = await api(
+        admin.session,
+        'POST',
+        `/api/v1/admin/users/${learner.user.id}/suspend`,
+        {
+          reason: `Staging drill account takeover R-${RUN_ID}; sessions revoked.`,
+        },
+      );
+      expect(
+        'super-admin suspends the account',
+        suspend.status < 300 && suspend.body?.status === 'suspended',
+        `status=${suspend.status} body=${brief(suspend.body)}`,
+      );
 
-    const staleSession = await api(
-      learner.session,
-      'GET',
-      '/api/v1/profile/me',
-    );
-    expect(
-      'the pre-suspension session is revoked (401)',
-      staleSession.status === 401,
-      `status=${staleSession.status}`,
-    );
+      const staleSession = await api(
+        learner.session,
+        'GET',
+        '/api/v1/profile/me',
+      );
+      expect(
+        'the pre-suspension session is revoked (401)',
+        staleSession.status === 401,
+        `status=${staleSession.status}`,
+      );
 
-    const suspendedLogin = await login('learner_physics', 'learner123');
-    expect(
-      'a suspended account cannot log in',
-      suspendedLogin.response.status === 401 ||
-        suspendedLogin.response.status === 403,
-      `status=${suspendedLogin.response.status}`,
-    );
+      const suspendedLogin = await login('learner_physics', 'learner123');
+      expect(
+        'a suspended account cannot log in',
+        suspendedLogin.response.status === 401 ||
+          suspendedLogin.response.status === 403,
+        `status=${suspendedLogin.response.status}`,
+      );
 
-    const notes = await api(
-      support.session,
-      'GET',
-      `/api/v1/admin/users/${learner.user.id}/notes`,
-    );
-    expect(
-      'the identity-check note survives the suspension',
-      notes.status === 200 &&
-        Array.isArray(notes.body) &&
-        notes.body.some((item) => item.id === note.body.id),
-      `status=${notes.status}`,
-    );
+      const notes = await api(
+        support.session,
+        'GET',
+        `/api/v1/admin/users/${learner.user.id}/notes`,
+      );
+      expect(
+        'the identity-check note survives the suspension',
+        notes.status === 200 &&
+          Array.isArray(notes.body) &&
+          notes.body.some((item) => item.id === note.body.id),
+        `status=${notes.status}`,
+      );
 
-    const activate = await api(
-      admin.session,
-      'POST',
-      `/api/v1/admin/users/${learner.user.id}/activate`,
-    );
-    expect(
-      'super-admin reactivates the account after identity verification',
-      activate.status < 300 && activate.body?.status === 'active',
-      `status=${activate.status} body=${brief(activate.body)}`,
-    );
+      const activate = await api(
+        admin.session,
+        'POST',
+        `/api/v1/admin/users/${learner.user.id}/activate`,
+      );
+      expect(
+        'super-admin reactivates the account after identity verification',
+        activate.status < 300 && activate.body?.status === 'active',
+        `status=${activate.status} body=${brief(activate.body)}`,
+      );
 
-    const relogin = await login('learner_physics', 'learner123');
-    expect(
-      'the recovered user can log in again',
-      relogin.response.status < 300 &&
-        Boolean(relogin.session.cookies.session),
-      `status=${relogin.response.status}`,
-    );
-    state.accounts.learner.session = relogin.session;
+      const relogin = await login('learner_physics', 'learner123');
+      expect(
+        'the recovered user can log in again',
+        relogin.response.status < 300 &&
+          Boolean(relogin.session.cookies.session),
+        `status=${relogin.response.status}`,
+      );
+      state.accounts.learner.session = relogin.session;
 
-    const recoveredProfile = await api(
-      state.accounts.learner.session,
-      'GET',
-      '/api/v1/profile/me',
-    );
-    expect(
-      'the recovered session works',
-      recoveredProfile.status === 200,
-      `status=${recoveredProfile.status}`,
-    );
+      const recoveredProfile = await api(
+        state.accounts.learner.session,
+        'GET',
+        '/api/v1/profile/me',
+      );
+      expect(
+        'the recovered session works',
+        recoveredProfile.status === 200,
+        `status=${recoveredProfile.status}`,
+      );
 
-    return {
-      userId: learner.user.id,
-      supportSearchStatus: search.status,
-      supportProfileStatus: profile.status,
-      noteId: note.body.id,
-      supportSuspendStatus: supportSuspend.status,
-      suspendedStatus: suspend.body.status,
-      staleSessionStatus: staleSession.status,
-      suspendedLoginStatus: suspendedLogin.response.status,
-      noteVisible: true,
-      activatedStatus: activate.body.status,
-      reloginStatus: relogin.response.status,
-      recoveredProfileStatus: recoveredProfile.status,
-    };
-  });
+      return {
+        userId: learner.user.id,
+        supportSearchStatus: search.status,
+        supportProfileStatus: profile.status,
+        noteId: note.body.id,
+        supportSuspendStatus: supportSuspend.status,
+        suspendedStatus: suspend.body.status,
+        staleSessionStatus: staleSession.status,
+        suspendedLoginStatus: suspendedLogin.response.status,
+        noteVisible: true,
+        activatedStatus: activate.body.status,
+        reloginStatus: relogin.response.status,
+        recoveredProfileStatus: recoveredProfile.status,
+      };
+    },
+  );
 
   const access = await drill('role denials, exports and audit', async () => {
     const denials = [
-      ['support finance summary', support, 'GET', '/api/v1/admin/finance/summary'],
+      [
+        'support finance summary',
+        support,
+        'GET',
+        '/api/v1/admin/finance/summary',
+      ],
       ['support settings', support, 'GET', '/api/v1/admin/settings'],
       ['support audit', support, 'GET', '/api/v1/admin/audit'],
       ['support user export', support, 'GET', '/api/v1/admin/exports/users'],
@@ -1377,12 +1435,7 @@ async function main() {
         'GET',
         '/api/v1/admin/finance/summary',
       ],
-      [
-        'learner audit',
-        state.accounts.learner,
-        'GET',
-        '/api/v1/admin/audit',
-      ],
+      ['learner audit', state.accounts.learner, 'GET', '/api/v1/admin/audit'],
     ];
 
     const denialResults = [];
@@ -1463,7 +1516,8 @@ async function main() {
       );
     }
 
-    const sensitivePattern = /password|session[_-]?token|bearer\s|eyJ[a-zA-Z0-9_-]+\./i;
+    const sensitivePattern =
+      /password|session[_-]?token|bearer\s|eyJ[a-zA-Z0-9_-]+\./i;
     const sensitive = events.filter((event) =>
       sensitivePattern.test(String(event.details ?? '')),
     );
@@ -1576,7 +1630,9 @@ try {
   evidence.result = await main();
 } catch (error) {
   failure = error;
-  console.error(`\nRehearsal aborted: ${error instanceof Error ? error.message : error}`);
+  console.error(
+    `\nRehearsal aborted: ${error instanceof Error ? error.message : error}`,
+  );
 } finally {
   const failed = checks.filter((check) => !check.pass);
   evidence.completedAt = new Date().toISOString();
@@ -1596,7 +1652,11 @@ try {
   ];
 
   fs.mkdirSync(path.dirname(EVIDENCE_PATH), { recursive: true });
-  fs.writeFileSync(EVIDENCE_PATH, `${JSON.stringify(evidence, null, 2)}\n`, 'utf8');
+  fs.writeFileSync(
+    EVIDENCE_PATH,
+    `${JSON.stringify(evidence, null, 2)}\n`,
+    'utf8',
+  );
 
   console.log('\n================ REHEARSAL SUMMARY ================');
   console.log(

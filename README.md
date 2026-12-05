@@ -202,7 +202,7 @@ The PRD splits requirements into Must, Should, and Won't priorities. This protot
 - **Single API instance.** Background email processing assumes one API instance; there is no external queue or horizontal-scaling design.
 - **Demo security only.** Seeded passwords and `.env.example` secrets are development-only. `unverified_user` and `suspended_user` are intentionally rejected, and administrator MFA is not implemented. The repository includes a tracked-file secret scan and `docs/SECURITY.md`, but secret-manager isolation, log-store ACLs, and image scanning are deployment responsibilities.
 - **Privacy baseline only.** `docs/PRIVACY.md` and `/policies#privacy` are course-project documentation, not legal advice or an approved privacy program. Payout account references are encrypted at rest with AES-256-GCM (`FIELD_ENCRYPTION_KEY`), but no scheduled retention purge, data-subject request queue, or processor agreement is implemented; an operator must add those before using real personal or financial data.
-- **Reliability targets are not monitored.** `docs/RELIABILITY.md` defines course-project SLOs, readiness/liveness endpoints, outbox dead-letter handling, and RPO/RTO targets, but there is no APM/pager, load test, or restore drill yet.
+- **Reliability targets are not monitored.** `docs/RELIABILITY.md` defines course-project SLOs, readiness/liveness endpoints, outbox dead-letter handling, and RPO/RTO targets. A local staging restore drill passed 33/33 checks on 2026-12-05 (`docs/runbooks/restore-drill.md`), but the dump is plaintext and local, the restore is in place, and there is still no APM/pager, load test, encrypted off-host backup schedule, or production-scale recovery proof.
 
 ## Stopping and resetting
 

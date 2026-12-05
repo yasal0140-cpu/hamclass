@@ -12,19 +12,20 @@ audit details, tickets, chat, or logs.
 
 ## Runbook index
 
-| Incident | Runbook |
-|---|---|
-| Verify a payment or callback | [payment-verification.md](payment-verification.md) |
-| Duplicate or delayed provider callback | [duplicate-delayed-callback.md](duplicate-delayed-callback.md) |
-| Reconciliation variance | [reconciliation-variance.md](reconciliation-variance.md) |
-| Refund, release or payout failure | [refund-release-payout-failure.md](refund-release-payout-failure.md) |
-| Buyer/seller dispute | [dispute.md](dispute.md) |
-| Illegal or infringing resource | [illegal-resource.md](illegal-resource.md) |
-| Suspected account takeover | [account-takeover.md](account-takeover.md) |
-| Payment provider outage | [provider-outage.md](provider-outage.md) |
-| Safe checkout pause | [checkout-pause.md](checkout-pause.md) |
-| Support identity check | [support-identity-check.md](support-identity-check.md) |
-| Staging incident rehearsal | [staging-rehearsal.md](staging-rehearsal.md) |
+| Incident                                       | Runbook                                                              |
+| ---------------------------------------------- | -------------------------------------------------------------------- |
+| Verify a payment or callback                   | [payment-verification.md](payment-verification.md)                   |
+| Duplicate or delayed provider callback         | [duplicate-delayed-callback.md](duplicate-delayed-callback.md)       |
+| Reconciliation variance                        | [reconciliation-variance.md](reconciliation-variance.md)             |
+| Refund, release or payout failure              | [refund-release-payout-failure.md](refund-release-payout-failure.md) |
+| Buyer/seller dispute                           | [dispute.md](dispute.md)                                             |
+| Illegal or infringing resource                 | [illegal-resource.md](illegal-resource.md)                           |
+| Suspected account takeover                     | [account-takeover.md](account-takeover.md)                           |
+| Payment provider outage                        | [provider-outage.md](provider-outage.md)                             |
+| Safe checkout pause                            | [checkout-pause.md](checkout-pause.md)                               |
+| Support identity check                         | [support-identity-check.md](support-identity-check.md)               |
+| Staging incident rehearsal                     | [staging-rehearsal.md](staging-rehearsal.md)                         |
+| Restore, rollback and migration recovery drill | [restore-drill.md](restore-drill.md)                                 |
 
 ## Operational controls
 
@@ -49,14 +50,14 @@ audit details, tickets, chat, or logs.
 Actual phone numbers and mailbox addresses are kept in the organisation's
 secret manager / on-call directory, not in Git. Use these role targets:
 
-| Severity | First contact | Second contact | When |
-|---|---|---|---|
-| SEV-1 money loss or data breach | On-call super-admin | Finance-admin lead + security lead | Immediately; pause checkout if payment integrity is uncertain |
-| SEV-1 illegal content (especially CSAM) | On-call super-admin | Legal counsel + law enforcement per legal advice | Immediately; preserve evidence, do not redistribute |
-| SEV-2 failed refund/payout batch | On-call finance-admin | Super-admin | Within 15 minutes |
-| SEV-2 provider outage | On-call super-admin | Finance-admin lead + hosting/email provider support | Within 15 minutes |
-| SEV-3 single dispute or content report | Moderator/support on duty | Super-admin | Within one business day |
-| Privacy request or account takeover | Support lead | Super-admin + legal counsel | Immediately for takeover; privacy requests per policy |
+| Severity                                | First contact             | Second contact                                      | When                                                          |
+| --------------------------------------- | ------------------------- | --------------------------------------------------- | ------------------------------------------------------------- |
+| SEV-1 money loss or data breach         | On-call super-admin       | Finance-admin lead + security lead                  | Immediately; pause checkout if payment integrity is uncertain |
+| SEV-1 illegal content (especially CSAM) | On-call super-admin       | Legal counsel + law enforcement per legal advice    | Immediately; preserve evidence, do not redistribute           |
+| SEV-2 failed refund/payout batch        | On-call finance-admin     | Super-admin                                         | Within 15 minutes                                             |
+| SEV-2 provider outage                   | On-call super-admin       | Finance-admin lead + hosting/email provider support | Within 15 minutes                                             |
+| SEV-3 single dispute or content report  | Moderator/support on duty | Super-admin                                         | Within one business day                                       |
+| Privacy request or account takeover     | Support lead              | Super-admin + legal counsel                         | Immediately for takeover; privacy requests per policy         |
 
 Hosting, email and payment-provider escalations go through the provider's
 support portal using the account owner role. Never paste provider secrets or
@@ -94,3 +95,23 @@ Before a real launch, repeat the same script against hosted staging with the
 provider sandbox and external antivirus, run a paging test against the
 escalation matrix, and add the payout-failure drill once a verified payout
 account exists. Repeat after any payment, provider, or role change.
+
+## Restore and migration recovery drill
+
+**Status: rehearsed 2026-12-05 in isolated local staging; 33/33 checks passed.**
+The full report is [restore-drill.md](restore-drill.md) and the
+machine-readable evidence is
+[restore-drill-evidence.json](restore-drill-evidence.json).
+
+The drill takes a real `pg_dump`, copies the staging resource files, makes a
+post-backup write, simulates an incompatible deploy plus a failed migration,
+deletes an object, then drops and recreates the staging database and restores
+the dump and files. It verifies row counts, migration state, append-only
+triggers, login, payment read, purchase entitlement, rollback of the
+post-backup write, and the original download hash.
+
+This is **local staging, not production-equivalent**. The backup is a plaintext
+local dump with no schedule, encryption, retention, or off-host copy; the
+restore is in place; no previous artifact was redeployed; and the API was kept
+running with stale pooled connections (the first requests retried). The 3.4 s
+restore and 20.7 s drill are not a production RTO proof.

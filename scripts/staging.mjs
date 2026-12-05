@@ -49,8 +49,7 @@ const DEFAULTS = {
   NEXTPAY_MERCHANT_ID: '',
   NEXTPAY_API_KEY: '',
   NEXTPAY_SANDBOX: 'true',
-  NEXTPAY_CALLBACK_URL:
-    'http://127.0.0.1:3101/api/v1/payments/webhook',
+  NEXTPAY_CALLBACK_URL: 'http://127.0.0.1:3101/api/v1/payments/webhook',
   NEXT_PUBLIC_API_URL: 'http://127.0.0.1:3101',
   BCRYPT_SALT_ROUNDS: '10',
 };
@@ -85,6 +84,8 @@ function ensureEnvFile() {
     ...DEFAULTS,
     JWT_SECRET: randomSecret(),
     RESOURCE_DOWNLOAD_SECRET: randomSecret(),
+    PAYMENT_WEBHOOK_SECRET: randomSecret(),
+    FIELD_ENCRYPTION_KEY: crypto.randomBytes(32).toString('base64'),
     ...readEnvFile(),
   };
   // Regenerate missing secrets, including an empty or too-short JWT secret.
@@ -93,6 +94,12 @@ function ensureEnvFile() {
   }
   if (!values.RESOURCE_DOWNLOAD_SECRET) {
     values.RESOURCE_DOWNLOAD_SECRET = randomSecret();
+  }
+  if (!values.PAYMENT_WEBHOOK_SECRET) {
+    values.PAYMENT_WEBHOOK_SECRET = randomSecret();
+  }
+  if (!values.FIELD_ENCRYPTION_KEY) {
+    values.FIELD_ENCRYPTION_KEY = crypto.randomBytes(32).toString('base64');
   }
   const keys = Object.keys(values);
   const body = [
@@ -224,11 +231,10 @@ function startApi() {
 
 function rehearsal() {
   const env = stagingEnv();
-  run(
-    process.execPath,
-    [path.join(root, 'scripts', 'staging-rehearsal.mjs')],
-    { env, stdio: 'inherit' },
-  );
+  run(process.execPath, [path.join(root, 'scripts', 'staging-rehearsal.mjs')], {
+    env,
+    stdio: 'inherit',
+  });
 }
 
 function status() {

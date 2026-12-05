@@ -8,18 +8,18 @@ deliberately modest and must be re-approved before any pilot.
 
 ## Service-level objectives (targets)
 
-| Indicator                                                          | Target                                  | How it would be measured                                                             | Current state                                                  |
-| ------------------------------------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------ | -------------------------------------------------------------- |
-| API availability (non-5xx responses / all responses)               | 99.5% per calendar month                | `RequestLoggingMiddleware` request id/route/latency/status lines; count 5xx vs total | Target only; no external probe, dashboard, or alerting         |
-| Public reads (ad list/search, public profile, resource detail) p95 | <= 300 ms                               | Request logs by route                                                                | Target only; load test still to be done (checklist item 8)     |
-| Booking, checkout, callback, release p95                           | <= 500 ms                               | Request logs by route                                                                | Target only; provider is simulated, no real gateway latency    |
-| Download authorization p95                                         | <= 300 ms                               | Request logs for download-token and download routes                                  | Target only                                                    |
-| Payment callback success (valid signature, non-5xx)                | >= 99%                                  | Payment/callback rows plus operational events                                        | Target only; no alerting                                       |
-| Transactional email delivery                                       | 95% within 5 minutes, 99% within 1 hour | `OutboxMessage.createdAt` to `sentAt`                                                | Target only; local console transport in development            |
-| Dead-letter review                                                 | 100% triaged within 1 business day      | Admin outbox `dead` rows and incident notes                                          | Target only; manual review                                     |
-| Finance write durability                                           | No acknowledged finance write lost      | PostgreSQL transaction + append-only ledger/audit rows                               | Verified by unit tests and DB triggers; no chaos/failover test |
-| Recovery point objective (RPO)                                     | <= 24 hours for a full database backup  | Backup timestamp vs incident time                                                    | Target only; no automated backup schedule in this repo         |
-| Recovery time objective (RTO)                                      | <= 4 hours for the course demo          | Restore + migrate + ready + smoke                                                    | Target only; restore drill still to be done (checklist item 7) |
+| Indicator                                                          | Target                                  | How it would be measured                                                             | Current state                                                             |
+| ------------------------------------------------------------------ | --------------------------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------------- |
+| API availability (non-5xx responses / all responses)               | 99.5% per calendar month                | `RequestLoggingMiddleware` request id/route/latency/status lines; count 5xx vs total | Target only; no external probe, dashboard, or alerting                    |
+| Public reads (ad list/search, public profile, resource detail) p95 | <= 300 ms                               | Request logs by route                                                                | Target only; load test still to be done (checklist item 8)                |
+| Booking, checkout, callback, release p95                           | <= 500 ms                               | Request logs by route                                                                | Target only; provider is simulated, no real gateway latency               |
+| Download authorization p95                                         | <= 300 ms                               | Request logs for download-token and download routes                                  | Target only                                                               |
+| Payment callback success (valid signature, non-5xx)                | >= 99%                                  | Payment/callback rows plus operational events                                        | Target only; no alerting                                                  |
+| Transactional email delivery                                       | 95% within 5 minutes, 99% within 1 hour | `OutboxMessage.createdAt` to `sentAt`                                                | Target only; local console transport in development                       |
+| Dead-letter review                                                 | 100% triaged within 1 business day      | Admin outbox `dead` rows and incident notes                                          | Target only; manual review                                                |
+| Finance write durability                                           | No acknowledged finance write lost      | PostgreSQL transaction + append-only ledger/audit rows                               | Verified by unit tests and DB triggers; no chaos/failover test            |
+| Recovery point objective (RPO)                                     | <= 24 hours for a full database backup  | Backup timestamp vs incident time                                                    | Target only; no automated backup schedule in this repo                    |
+| Recovery time objective (RTO)                                      | <= 4 hours for the course demo          | Restore + migrate + ready + smoke                                                    | Rehearsed locally 2026-12-05 (33/33, 3.4 s restore); not production-scale |
 
 Error budget: 0.5% monthly unavailability. A 50% burn should trigger a
 reliability review; 100% burn freezes non-essential changes until the cause is
@@ -162,9 +162,18 @@ What exists today:
 
 - PostgreSQL runs in the `hamclass-db` Docker container with a persistent
   volume; `hamclass-db-staging` is a separate local rehearsal database.
-- `docs/deployment.md` contains `pg_dump`/`pg_restore` examples only. There is
-  no encrypted backup schedule, off-host copy, retention policy, restore drill,
-  or tested recovery objective in this repository.
+- `docs/deployment.md` contains `pg_dump`/`pg_restore` examples and there is a
+  repeatable local drill, but no encrypted backup schedule, off-host copy,
+  retention policy, or tested production recovery objective.
+- The 2026-12-05 local staging drill restored a real `pg_dump` and resource
+  files after dropping the database, then verified row counts, migration state,
+  append-only triggers, login, payment read, purchase entitlement, rollback of
+  a post-backup write, and the original download hash: 33/33 checks passed.
+  See `docs/runbooks/restore-drill.md` and its evidence file.
+- The drill is not an RTO proof: the restore took 3.4 s on a tiny seeded
+  dataset, the dump was plaintext and local, and the API was kept running with
+  stale pooled connections (login retried 4 times). A production recovery
+  should restart the API and restore out of place before switching traffic.
 - The outbox is durable in PostgreSQL, so a database restore also restores
   pending/dead email rows. Re-drain after recovery and verify no duplicate
   finance postings.
@@ -228,8 +237,9 @@ and encrypted/WORM backups. The repository does not provision those controls.
   measured or alerted automatically.
 - No load test yet; the latency targets are placeholders until checklist item 8
   runs at pilot peak plus margin.
-- No database/object-storage restore drill yet; RPO/RTO remain targets
-  (checklist item 7).
+- Restore drill is local-only (2026-12-05): the dump is plaintext and in place,
+  with no schedule, encryption, retention, or off-host copy; RPO/RTO remain
+  unverified at production scale.
 - One API instance in the documented setup; the outbox schema supports
   multi-instance claims, but there is no horizontal-scaling or failover design.
 - Redis is optional and disabled by default; rate limits and some coordination
