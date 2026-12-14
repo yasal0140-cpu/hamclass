@@ -273,3 +273,214 @@ report queue; operator dashboards and alert routing remain a deployment step.
 - README assumptions record the single-instance, PostgreSQL-only scope: email
   retries, funnel/operational analytics, and unsubscribe tokens run in-process
   with no external queue, APM, support desk, or real provider integration.
+
+## 10. Phase 15 - security, privacy, reliability, performance (complete)
+
+Nine checklist items were completed and committed separately. The API suite
+grew from 680 to 736 tests, the web suite stayed at 17, and `pnpm smoke:api`
+grew from 606 to 639 checks. No source changes were left uncommitted.
+
+### Item 1 - TLS, headers, CSP, and origin checks
+
+- Express middleware now sends `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy`, `Permissions-Policy`, and a strict
+  API CSP (`default-src 'none'`) on every response; Swagger receives a scoped
+  CSP that permits only its bundled assets plus short-alias redirects.
+- `ENFORCE_HTTPS` (forced in production) issues 308 redirects for plaintext
+  requests, HSTS is added only for HTTPS, and `TRUST_PROXY` is opt-in for TLS
+  terminators. `/health` remains reachable for internal probes.
+- The web app sends a matching CSP with `frame-ancestors 'none'`, COOP, nosniff,
+  DENY framing, and upgraded `X-DNS-Prefetch-Control`.
+- Cookie-authenticated state changes are rejected with 403 unless the request
+  carries the exact configured origin. Tests cover headers, docs CSP, redirects,
+  HSTS, and origin cases; smoke checks both header sets plus cross-site and
+  missing-Origin logout attempts without dropping the session.
+
+### Item 2 - validation, authorization, and rate limits
+
+- All database access uses Prisma models or parameterized `Prisma.sql` tagged
+  templates. The global `ValidationPipe` enables `whitelist` and
+  `forbidNonWhitelisted`, so unknown fields (for example a client-supplied
+  payment `provider`) return 400.
+- Checkout uses `CreatePaymentDto`; callbacks use `PaymentWebhookDto` with a
+  bounded status allow-list and constant-time `x-payment-webhook-secret`
+  validation that fails closed when the secret is absent.
+- React escaping remains the output boundary (no `dangerouslySetInnerHTML` or
+  `innerHTML` in the web app), and public-text validators block contact and
+  off-platform payment content.
+- IP fixed-window limits cover registration, reset, verification, search,
+  uploads, checkout, refunds, webhooks, reports, downloads, and payout actions;
+  login keeps its per-identity/per-IP limiter.
+- LIMITATION: limits are per API process and reset on restart, so horizontal
+  scaling needs a shared Redis-backed limiter.
+
+### Item 3 - secrets and operational hygiene
+
+- `JWT_SECRET` must be explicitly configured with at least 32 random
+  characters; there is no fallback. `api/.env` is ignored and untracked.
+- `pnpm scan:secrets` (also a CI step) scans every tracked file for private-key
+  blocks, common provider token formats, tracked local env files, and
+  non-placeholder secret values; it passes on 414 tracked files.
+- `docs/SECURITY.md` records the secret inventory, rotation impact, log-access
+  rules, least-privilege deployment checklist, and incident baseline. Request
+  logs contain only request id, route, latency, and status; operational errors
+  are sanitized.
+- LIMITATION: secret-manager isolation, rotation execution, log-store ACLs,
+  non-root/read-only containers, and image scanning are deployment controls.
+  Any credential committed in Git history still needs rotation.
+
+### Item 4 - uploads and private delivery
+
+- Avatars accept only JPEG/PNG/WebP whose magic bytes match, enforce 2 MB and
+  50-2000 px, ignore the client filename, re-encode to a random UUID WebP, and
+  are served from `api/avatars` outside the web root with `nosniff`.
+- Storage keys reject absolute, drive-qualified, dot-segment, backslash, and NUL
+  keys. Resource uploads allow only PDF/DOCX/PPTX/XLSX/ZIP/JPEG/PNG/WebP with
+  extension/magic agreement, 5 files / 20 MB each / 50 MB total, the ZIP policy
+  (entry/size limits, no traversal, nested archives, or executables), sanitized
+  basenames, and a malware scan before delivery.
+- Resource files live in private local storage or a private S3 bucket and are
+  served only through signed, short-lived tokens that re-check the paid order,
+  with `Content-Disposition: attachment`, nosniff, and `no-store`.
+- LIMITATION: the default malware scanner is a local format/signature heuristic
+  (EICAR, executable magic, macros, scripts), not a real antivirus engine.
+  Uploads use local disk in this course setup; the directory must stay outside
+  any web root and on a backed-up volume.
+
+### Item 5 - privacy notice and sensitive-field encryption
+
+- `/policies#privacy` publishes the expanded Persian notice, and
+  `docs/PRIVACY.md` records the data inventory, role access matrix,
+  processor/subprocessor list, retention schedule with enforcement gaps, and
+  the data-subject request log tied to export/deletion audit actions.
+- Public profiles are projected to id, display name, username, university,
+  major, biography, avatar URL, published ads, and visible reviews. Tests and
+  smoke assert email, password hash, role, raw photo key, payout data, and
+  review booking/learner identity are absent.
+- `PayoutAccount.reference` is encrypted at rest with AES-256-GCM (`enc:v1:`,
+  random 12-byte IV, auth tag, 32-byte `FIELD_ENCRYPTION_KEY` in base64 or
+  64 hex characters). Owner/finance reads decrypt, legacy plaintext remains
+  readable, and tampered or wrong-key values fail closed. A live PostgreSQL
+  check confirmed ciphertext at rest and plaintext only through authorized API
+  responses.
+- LIMITATION: no scheduled retention purge, DSR queue, processor agreement, or
+  legal review. Encryption covers payout references only, not the whole
+  database or backups; analytics/outbox/audit retention remains an operator task.
+
+### Item 6 - SLOs, probes, retries, and append-only finance
+
+- `docs/RELIABILITY.md` records course-project SLO targets with explicit
+  "target only, not monitored" status: availability, read/checkout/download
+  p95, callback success, dead-letter review, RPO 24 h, and RTO 4 h.
+- `/health/live` reports process liveness and `/health/ready` performs a
+  3-second PostgreSQL check (200/503, no error-detail leak); legacy `/health` is
+  kept, and all three bypass the `/api/v1` prefix.
+- The outbox dead-letter path is documented and exercised: `dead` after 5
+  attempts, sanitized `lastError`, admin list/retry/process endpoints, optional
+  alert webhook, 30 s x 2^(attempt-1) backoff with jitter capped at 1 h,
+  5-minute stuck-claim reclaim, unique `dedupeKey`, and deterministic
+  `Message-ID`. Money/order flows use unique idempotency keys plus callback
+  idempotency-key/payload-hash checks.
+- Incident communication defines SEV1-4, response cadence, a sanitized
+  template, evidence/privacy rules, and blameless postmortems.
+- Migration `20261205000000_phase15_append_only_finance` adds database
+  append-only protection for `FinancialTransaction` alongside `AuditLog`,
+  `LedgerPosting`, `LedgerTransaction`, and `LedgerEntry`; live PostgreSQL
+  UPDATE/DELETE attempts were rejected.
+- LIMITATION: no APM, pager, status page, automatic SLO measurement, or alert
+  routing. One API process and in-process outbox worker. A PostgreSQL superuser
+  can disable triggers, so production needs least-privilege roles, monitored
+  DDL, and encrypted off-host backups.
+
+### Item 7 - restore, rollback, and migration recovery drill
+
+- `scripts/restore-drill.mjs` (`pnpm staging:restore-drill`) ran against
+  isolated local staging (PostgreSQL 5435, API 3101, mock provider, private
+  staging resource directory) and passed **33/33 checks** in 20.7 s.
+- It took a real plaintext custom-format `pg_dump` (142,434 bytes) plus a
+  resource-file copy with hashes, made a post-backup order, simulated an
+  incompatible deploy and failed migration, deleted the private resource
+  directory, then recreated the staging database and restored the dump/files.
+- After restore, pre-backup payment/purchase/entitlement and the 70-byte
+  download sha256 survived, the post-backup order was absent, row counts and
+  all four append-only triggers matched, 11 migrations were applied with 0
+  failed, and login/payment/purchases/download worked. Restore took 3,360 ms.
+- Evidence: `docs/runbooks/restore-drill-evidence.json` and
+  `docs/runbooks/restore-drill.md`.
+- LIMITATION: local single node, plaintext unscheduled dump with no encryption
+  or off-host copy, in-place restore with no traffic switch, incompatible
+  deploy simulated with temporary migrations, API not restarted, avatars not
+  exercised, mock provider only. Production must restart the API, restore out
+  of place, add encrypted scheduled off-host backups, and repeat quarterly.
+
+### Item 8 - pilot peak plus margin load test
+
+- `scripts/load-test.mjs` (`pnpm staging:load-test`) runs against isolated
+  staging with synthetic learners, distinct `X-Forwarded-For`,
+  `TRUST_PROXY=true`, and `PRISMA_QUERY_LOG=false`. The pilot-margin run
+  (20 read workers x 20 s, 40 booking/confirm/payment/callback/release chains
+  at concurrency 2, 60 download authorization/transfer pairs at concurrency 2)
+  passed **368/368 checks** with zero errors.
+- p95: ad list 174 ms, ad filtered search 242 ms, resource search 174 ms,
+  booking 399 ms, confirm 305 ms, payment create 380 ms, callback 334 ms,
+  release 264 ms, download authorization 286 ms, download transfer 248 ms.
+  Page/search p95 is below both the PRD 2,000/500 ms targets and the stricter
+  300 ms SLO.
+- The deliberate 8-way same-tutor stress run passed all functional checks and
+  page/search targets but missed write/download SLOs (booking p95 1,470 ms,
+  confirm 1,357 ms, payment create 620 ms, download authorization 875 ms). It
+  is recorded separately as the known single-node capacity limit, not a PRD
+  regression.
+- The drill exposed and fixed false-positive P2034 aborts (READ COMMITTED plus
+  row locks/status/idempotency guards and bounded retry), a ledger-account
+  P2002 race (atomic upsert), and a booking uniqueness race mapped to a
+  friendly 400.
+- Evidence: `docs/runbooks/load-test-evidence.json`,
+  `docs/runbooks/load-test-stress-evidence.json`, and
+  `docs/runbooks/load-test.md`.
+- LIMITATION: local Windows host, one API/PostgreSQL instance, 10 seeded ads
+  and 2 resources (below the 200-ad pilot size), a 20-second burst rather than
+  a soak, mock provider, no external load generator or APM, and no
+  production-capacity claim.
+
+### Item 9 - focused security review
+
+- A manual review covered auth/session, IDOR, upload/download paths, payment
+  callbacks/confirmation, refunds, payout accounts/requests, and admin routes;
+  findings and accepted risks are recorded in `docs/SECURITY.md`.
+- Fixed high findings: buyer confirmation is fake-provider-only and must match
+  the issued `providerRef` (non-fake providers settle only through the
+  authenticated webhook), browser-supplied gateway fees are ignored,
+  payout-account verification requires `FinanceAdminGuard` + `payouts:manage`
+  (owner self-verification blocked), and buyer class refunds follow the
+  24-hour/50% cancellation cap with no refund after start.
+- Fixed medium/low findings: `bookings/expire-old` is super-admin-only with
+  bounded whole-hour input; ad edits use `UpdateAdDto`, derive
+  `normalizedCourseTitle` server-side, and enforce the configured price policy;
+  password-reset and email-verification failure logs no longer contain email
+  addresses.
+- Web checkout now sends the created payment's reference. Smoke covers
+  mismatched/correct confirmation, tutor self-verification -> 403, finance
+  verification, learner `expire-old` -> 403, and idempotent simulation.
+- Accepted low risks: inline bodies on `POST /notifications` and
+  `PATCH /resources/listings/:id` still lack DTOs (services ignore unknown
+  fields and enforce ownership, so there is no privilege escalation); demo
+  buyer confirmation remains self-attestation by design; in-process rate
+  limiting and no admin MFA remain deployment/product limitations.
+- No schema or migration changes were needed.
+
+### Phase close verification (2026-12-14)
+
+- Fresh database `tutoring_phase15_clean`: `prisma migrate deploy` applied all
+  11 migrations, `prisma migrate status` reported the database up to date, and
+  `prisma migrate diff --from-migrations ... --to-schema-datamodel ...` on a
+  scratch shadow database returned `No difference detected.` The scratch
+  clean/shadow databases were dropped.
+- `pnpm --filter api test`: 736/736 tests pass. Web Jest: 17/17 tests pass.
+  `pnpm typecheck`, `pnpm lint`, and `pnpm build` pass, and
+  `pnpm scan:secrets` passes on 414 tracked files.
+- `pnpm smoke:api` passed **639/639** checks against the built API on
+  `127.0.0.1:3001` and the Docker PostgreSQL instance.
+- README assumptions now record the Phase 15 review scope, accepted low risks,
+  per-process rate limiting, no administrator MFA, deployment-only controls,
+  and the single-instance/PostgreSQL-only setup.
