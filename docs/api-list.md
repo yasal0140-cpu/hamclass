@@ -143,7 +143,7 @@ Controller: `payments` → `api/v1/payments`
 | POST | `/payments` | Create payment attempt | Verified user | bookingId?, resourceOrderId?, type, amount?, commission?, tutorShare?, idempotencyKey? (amounts are resolved server-side and must match exactly when sent) |
 | GET | `/payments/:id` | Get payment by ID | Verified user | — |
 | GET | `/payments/booking/:bookingId` | Get payment by booking | Verified user | — |
-| POST | `/payments/:id/confirm` | Confirm payment | Verified user | providerRef, gatewayFee? |
+| POST | `/payments/:id/confirm` | Confirm payment | Verified user | providerRef |
 | POST | `/payments/:id/simulate` | Simulate payment scenario | Verified user | scenario |
 | POST | `/payments/:id/release` | Release tutor share | Verified user | — |
 | POST | `/payments/:id/refund` | Refund payment | Verified user | refundAmount |

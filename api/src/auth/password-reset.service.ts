@@ -87,7 +87,7 @@ export class PasswordResetService {
     this.outbox?.kick();
 
     console.log(
-      `Password reset instructions for ${user.email}: sent via ${
+      `Password reset instructions for user ${user.id}: sent via ${
         this.outbox ? 'outbox' : this.mail?.transportKind ?? 'dev-outbox'
       }`,
     );
@@ -155,7 +155,7 @@ export class PasswordResetService {
       });
     });
 
-    console.log(`Password changed notification for ${reset.user.email}`);
+    console.log(`Password changed notification for user ${reset.userId}`);
     try {
       if (this.outbox) {
         await this.outbox.enqueue({

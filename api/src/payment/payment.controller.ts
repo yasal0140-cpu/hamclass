@@ -17,7 +17,7 @@ import { VerifiedUserGuard } from '../auth/verified-user.guard';
 import { RecentAuthGuard } from '../auth/recent-auth.guard';
 import { RateLimit } from '../security/rate-limit.decorator';
 import { webhookSecretMatches } from '../security/webhook-secret';
-import CreatePaymentDto from './dtos/create-payment.dto';
+import CreatePaymentDto, { ConfirmPaymentDto } from './dtos/create-payment.dto';
 import { PaymentWebhookDto } from './dtos/payment-webhook.dto';
 
 @Controller('payments')
@@ -65,13 +65,13 @@ export default class PaymentController {
   @RateLimit({ name: 'payments:confirm', limit: 30, windowMs: 60_000 })
   async confirm(
     @Param('id') paymentId: string,
-    @Body() body: { providerRef: string; gatewayFee?: number },
+    @Body() body: ConfirmPaymentDto,
     @Request() req: any,
   ) {
     return this.paymentService.confirmPayment(
       paymentId,
       body.providerRef,
-      body.gatewayFee,
+      undefined,
       undefined,
       req.user.id,
     );

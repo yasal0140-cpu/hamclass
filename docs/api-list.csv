@@ -43,7 +43,7 @@ Bookings,GET,/bookings/my/tutor/:userId,Get tutor bookings,Verified user,
 Payments,POST,/payments,Create payment attempt,Verified user,bookingId?,resourceOrderId?,type,amount,commission,tutorShare,idempotencyKey?
 Payments,GET,/payments/:id,Get payment by ID,Verified user,
 Payments,GET,/payments/booking/:bookingId,Get payment by booking,Verified user,
-Payments,POST,/payments/:id/confirm,Confirm payment,Verified user,providerRef,gatewayFee?
+Payments,POST,/payments/:id/confirm,Confirm payment,Verified user,providerRef
 Payments,POST,/payments/:id/simulate,Simulate payment scenario,Verified user,scenario
 Payments,POST,/payments/:id/release,Release tutor share,Verified user,
 Payments,POST,/payments/:id/refund,Refund payment,Verified user,refundAmount

@@ -514,7 +514,6 @@ export default class AdService {
     adId: string,
     data: {
       courseTitle?: string;
-      normalizedCourseTitle?: string;
       pricePerHour?: number;
       deliveryMode?: string;
       description?: string;
@@ -536,7 +535,19 @@ export default class AdService {
           'Contact details and off-platform payment prompts are not allowed',
         );
       }
-      data.normalizedCourseTitle = normalizeUniversityName(data.courseTitle);
+    }
+
+    if (data.pricePerHour !== undefined) {
+      const pricing = await this.pricingPolicy();
+      if (
+        !Number.isInteger(data.pricePerHour) ||
+        data.pricePerHour < pricing.min ||
+        data.pricePerHour > pricing.max
+      ) {
+        throw new BadRequestException(
+          `Hourly price must be between ${pricing.min} and ${pricing.max} IRR`,
+        );
+      }
     }
 
     if (
@@ -552,7 +563,9 @@ export default class AdService {
       where: { id: adId },
       data: {
         courseTitle: data.courseTitle,
-        normalizedCourseTitle: data.normalizedCourseTitle,
+        normalizedCourseTitle: data.courseTitle
+          ? normalizeUniversityName(data.courseTitle)
+          : undefined,
         description: data.description,
         topics: data.topics,
         city: data.city,

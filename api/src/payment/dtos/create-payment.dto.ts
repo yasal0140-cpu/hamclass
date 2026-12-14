@@ -6,6 +6,7 @@ import {
   IsUUID,
   MaxLength,
   Min,
+  MinLength,
 } from 'class-validator';
 
 /**
@@ -44,4 +45,16 @@ export default class CreatePaymentDto {
   @IsString()
   @MaxLength(255)
   idempotencyKey?: string;
+}
+
+/**
+ * Buyer-relayed confirmation. The provider fee is intentionally absent: fees
+ * are trusted only from the authenticated provider webhook, never from the
+ * browser.
+ */
+export class ConfirmPaymentDto {
+  @IsString()
+  @MinLength(1)
+  @MaxLength(255)
+  providerRef!: string;
 }

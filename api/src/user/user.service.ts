@@ -181,7 +181,7 @@ export default class UserService {
       );
     } catch {
       console.log(
-        `📧 Email verification link for ${user.email}: ${process.env.FRONTEND_URL || 'http://localhost:3000'}/verify-email (delivery failed, logged only)`,
+        `📧 Email verification link for user ${user.id}: ${process.env.FRONTEND_URL || 'http://localhost:3000'}/verify-email (delivery failed, logged only)`,
       );
     }
 

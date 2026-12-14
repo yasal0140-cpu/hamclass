@@ -41,7 +41,7 @@ export default class PayoutController {
   }
 
   @Post('accounts/:id/verify')
-  @UseGuards(AuthGuard, VerifiedUserGuard)
+  @UseGuards(AuthGuard, VerifiedUserGuard, FinanceAdminGuard)
   async verifyPayoutAccount(
     @Param('id') accountId: string,
     @Request() req: any,

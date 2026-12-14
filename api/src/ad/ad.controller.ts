@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import AdService from './ad.service';
 import { CreateAdDto } from './dto/create-ad.dto';
+import { UpdateAdDto } from './dto/update-ad.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { VerifiedUserGuard } from '../auth/verified-user.guard';
 import { RateLimit } from '../security/rate-limit.decorator';
@@ -120,7 +121,7 @@ export default class AdController {
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async update(
     @Param('id') adId: string,
-    @Body() data: any,
+    @Body() data: UpdateAdDto,
     @Request() req: any,
   ) {
     return this.adService.update(adId, data, req.user.id);

@@ -66,6 +66,40 @@ Rules:
 - Apply dependency and image updates through the release pipeline; this
   repository pins versions in `pnpm-lock.yaml` but does not schedule updates.
 
+## Focused security review (Phase 15, 2026-12-14)
+
+Scope: authentication/session handling, object-level authorization (IDOR),
+upload/download paths, payment callbacks and buyer confirmation, refunds,
+payout accounts/requests, and admin routes. This was a manual code review by
+the project team, not a third-party penetration test.
+
+Findings fixed in this review:
+
+| Severity | Finding | Remediation |
+| --- | --- | --- |
+| High | A buyer could confirm any pending payment with an arbitrary `providerRef`, so a non-demo provider payment could be settled without its webhook. | Buyer confirmation is now restricted to the demo (`fake`) provider and must echo the `providerRef` issued when the payment was created. Real providers settle only through the shared-secret webhook. A browser-supplied `gatewayFee` is ignored; fees are trusted only from the authenticated callback. The web checkout sends the returned reference. |
+| High | A payout-account owner could call the verification route and activate their own account, bypassing finance review. | `POST /payouts/accounts/:id/verify` now requires `FinanceAdminGuard` and the `payouts:manage` permission; owner self-verification is rejected. |
+| High | A learner could refund a held class payment directly, bypassing the 24-hour/50% cancellation policy and the no-refund-after-start rule. | Buyer-initiated class refunds now enforce the same timing policy as booking cancellation: full refund before 24 hours, at most 50% inside 24 hours, and no direct refund after start (dispute path instead). Finance/system refunds remain available for resolutions. |
+| Medium | `POST /bookings/expire-old` was available to any authenticated user and accepted malformed `hours` values. | The route now requires `AdminGuard` (super-admin) and validates `hours` as a whole number between 1 and 2160. |
+| Medium | Ad edit accepted a free-form body; a client could poison `normalizedCourseTitle`, bypass the configured price bounds, or send malformed field types. | Added `UpdateAdDto` (owner-editable fields only), derive the normalized title server-side, and enforce the settings-based price policy in the service. |
+| Low | Password-reset and email-verification failure logs included the account email address. | Logs now use an internal user id and never print the email. |
+
+Accepted low risks and follow-ups:
+
+- `POST /notifications` and `PATCH /resources/listings/:id` still use inline
+  request-body types instead of DTO classes. Their services ignore unknown
+  fields and enforce the important ownership/business rules, and the
+  notification endpoint only creates a notification for the caller, so there
+  is no privilege escalation. A future hardening pass should add DTOs for
+  consistent type/length validation.
+- The demo provider's buyer confirmation is self-attestation by design: there
+  is no real money and no real provider verification. In production, a real
+  provider must use the webhook path; buyer confirmation is rejected for
+  non-`fake` payments.
+- Rate limiting is in-process, and administrator MFA is not implemented. These
+  remain deployment/product limitations documented in the README and
+  `docs/RELIABILITY.md`.
+
 ## Incident response baseline
 
 1. Disable the affected credential or provider key and rotate it.

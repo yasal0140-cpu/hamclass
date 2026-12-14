@@ -67,7 +67,10 @@ describe('PasswordResetService', () => {
     expect(create.data.expiresAt.getTime()).toBeGreaterThan(Date.now() + 59 * 60 * 1000);
     expect(create.data.expiresAt.getTime()).toBeLessThanOrEqual(Date.now() + 60 * 60 * 1000);
     expect(log).toHaveBeenCalledWith(
-      expect.stringContaining('Password reset instructions for person@example.com:'),
+      expect.stringContaining('Password reset instructions for user user-1:'),
+    );
+    expect(log.mock.calls.flat().join(' ')).not.toContain(
+      'person@example.com',
     );
   });
 
@@ -115,7 +118,10 @@ describe('PasswordResetService', () => {
       data: { revokedAt: expect.any(Date) },
     });
     expect(log).toHaveBeenCalledWith(
-      'Password changed notification for person@example.com',
+      'Password changed notification for user user-1',
+    );
+    expect(log.mock.calls.flat().join(' ')).not.toContain(
+      'person@example.com',
     );
   });
 

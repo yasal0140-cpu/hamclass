@@ -635,6 +635,70 @@ describe('PaymentService fake payment flows', () => {
     ).rejects.toThrow(BadRequestException);
   });
 
+  it('rejects a buyer confirmation with the wrong provider reference', async () => {
+    Object.assign(payment, {
+      status: 'pending',
+      provider: 'fake',
+      providerRef: 'fake_created_ref',
+    });
+    Object.assign(booking, { status: 'payment_pending' });
+
+    await expect(
+      service.confirmPayment(
+        payment.id,
+        'fake_attacker_ref',
+        undefined,
+        undefined,
+        'learner-1',
+      ),
+    ).rejects.toThrow('Provider reference does not match this payment');
+    expect(payment.status).toBe('pending');
+    expect(ledgerPosting.postInTransaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects buyer confirmation for a non-demo provider', async () => {
+    Object.assign(payment, {
+      status: 'pending',
+      provider: 'external',
+      providerRef: 'external_ref',
+    });
+    Object.assign(booking, { status: 'payment_pending' });
+
+    await expect(
+      service.confirmPayment(
+        payment.id,
+        'external_ref',
+        undefined,
+        undefined,
+        'learner-1',
+      ),
+    ).rejects.toThrow('can only be confirmed by its provider webhook');
+    expect(payment.status).toBe('pending');
+  });
+
+  it('ignores a client-supplied fee on a buyer confirmation', async () => {
+    Object.assign(payment, {
+      status: 'pending',
+      provider: 'fake',
+      providerRef: 'fake_created_ref',
+    });
+    Object.assign(booking, { status: 'payment_pending' });
+
+    await service.confirmPayment(
+      payment.id,
+      'fake_created_ref',
+      999_999,
+      undefined,
+      'learner-1',
+    );
+
+    expect(payment.status).toBe('held');
+    expect(ledgerPosting.postInTransaction).not.toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ referenceType: 'provider-fee' }),
+    );
+  });
+
   it('simulates a successful payment and posts the commission once', async () => {
     await expect(
       service.simulatePayment(payment.id, 'success'),
@@ -742,6 +806,26 @@ describe('PaymentService fake payment flows', () => {
     await expect(
       service.refundPayment(payment.id, payment.amount + 1),
     ).rejects.toThrow(BadRequestException);
+  });
+
+  it('enforces cancellation timing for buyer class refunds', async () => {
+    Object.assign(payment, { status: 'held' });
+    Object.assign(booking, {
+      status: 'paid',
+      startTime: new Date(Date.now() + 2 * 60 * 60 * 1000),
+    });
+
+    await expect(
+      service.refundPayment(payment.id, payment.amount, 'learner-1'),
+    ).rejects.toThrow('Late cancellation refund cannot exceed');
+
+    Object.assign(booking, {
+      startTime: new Date(Date.now() - 60 * 60 * 1000),
+    });
+    await expect(
+      service.refundPayment(payment.id, 1, 'learner-1'),
+    ).rejects.toThrow('already started');
+    expect(payment.status).toBe('held');
   });
 
   it('rejects payment release and refund attempts from the wrong actor', async () => {

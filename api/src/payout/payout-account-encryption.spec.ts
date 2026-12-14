@@ -1,3 +1,4 @@
+import { ForbiddenException } from '@nestjs/common';
 import { PayoutService } from './payout.service';
 import { encryptField } from '../security/field-encryption';
 
@@ -65,7 +66,7 @@ describe('PayoutService payout-account field encryption', () => {
     expect(result[1].reference).toBe('legacy-reference');
   });
 
-  it('decrypts the account returned after verification', async () => {
+  it('decrypts the account returned after finance verification', async () => {
     prisma.payoutAccount.findUnique.mockResolvedValue({
       id: 'account-1',
       userId: 'user-1',
@@ -78,11 +79,26 @@ describe('PayoutService payout-account field encryption', () => {
       reference: encryptField('IR820540102680020817909002'),
     });
 
-    const result = await service.verifyPayoutAccount('account-1', 'user-1', [
-      'tutor',
-    ]);
+    const result = await service.verifyPayoutAccount(
+      'account-1',
+      'finance-1',
+      ['finance-admin'],
+    );
     expect(result.status).toBe('active');
     expect(result.reference).toBe('IR820540102680020817909002');
+  });
+
+  it('does not let an owner self-verify a payout account', async () => {
+    prisma.payoutAccount.findUnique.mockResolvedValue({
+      id: 'account-1',
+      userId: 'user-1',
+      reference: encryptField('IR820540102680020817909002'),
+    });
+
+    await expect(
+      service.verifyPayoutAccount('account-1', 'user-1', ['user']),
+    ).rejects.toThrow(ForbiddenException);
+    expect(prisma.payoutAccount.update).not.toHaveBeenCalled();
   });
 
   it('decrypts payout references in the finance queue', async () => {

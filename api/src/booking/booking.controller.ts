@@ -7,6 +7,7 @@ import {
   UseGuards,
   Request,
   Query,
+  BadRequestException,
 } from '@nestjs/common';
 import BookingService from './booking.service';
 import CreateBookingDto from './dto/create-booking.dto';
@@ -17,6 +18,7 @@ import {
 } from './dto/counter-propose.dto';
 import { AuthGuard } from '../auth/auth.guard';
 import { VerifiedUserGuard } from '../auth/verified-user.guard';
+import { AdminGuard } from '../auth/admin.guard';
 
 @Controller('bookings')
 export default class BookingController {
@@ -174,10 +176,14 @@ export default class BookingController {
   }
 
   @Post('expire-old')
-  @UseGuards(AuthGuard)
+  @UseGuards(AuthGuard, AdminGuard)
   async expireOldBookings(@Query('hours') hours?: string) {
-    return this.bookingService.expireOldBookings(
-      hours ? parseInt(hours, 10) : 48,
-    );
+    const parsed = hours === undefined ? 48 : Number(hours);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 24 * 90) {
+      throw new BadRequestException(
+        'hours must be an integer between 1 and 2160',
+      );
+    }
+    return this.bookingService.expireOldBookings(parsed);
   }
 }

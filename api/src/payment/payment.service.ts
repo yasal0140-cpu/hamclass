@@ -392,6 +392,16 @@ export default class PaymentService {
     callback?: PaymentCallbackInput,
     actorId?: string,
   ) {
+    if (
+      typeof providerRef !== 'string' ||
+      !providerRef.trim() ||
+      providerRef.length > 255
+    ) {
+      throw new BadRequestException('Provider reference is required');
+    }
+    // Provider fees are trusted only when they arrive with an authenticated
+    // callback. A browser-relayed confirmation cannot invent a fee.
+    const trustedGatewayFee = callback ? gatewayFee : undefined;
     const result = await this.withLockedPayment(paymentId, 'confirm', async (transaction) => {
       const payment = await transaction.payment.findUnique({
         where: { id: paymentId },
@@ -406,6 +416,23 @@ export default class PaymentService {
         payment.booking?.learnerId !== actorId
       ) {
         throw new ForbiddenException('Only the payment owner can confirm it');
+      }
+      // A checkout confirmation is a relay of a provider result for the demo
+      // provider only. It must reference the provider reference issued when
+      // the payment was created; otherwise anyone who owns a pending payment
+      // could settle it with an arbitrary string. Real providers settle only
+      // through the shared-secret webhook.
+      if (actorId !== undefined && !callback) {
+        if (payment.provider !== 'fake') {
+          throw new BadRequestException(
+            'This payment can only be confirmed by its provider webhook',
+          );
+        }
+        if (payment.providerRef && payment.providerRef !== providerRef) {
+          throw new BadRequestException(
+            'Provider reference does not match this payment',
+          );
+        }
       }
       if (!payment.booking && !payment.resourceOrderId) {
         throw new BadRequestException(
@@ -520,7 +547,7 @@ export default class PaymentService {
         data: {
           status: transition.state,
           providerRef,
-          gatewayFee,
+          gatewayFee: trustedGatewayFee,
           payloadHash: callback?.payloadHash,
           updatedAt: new Date(),
         },
@@ -555,7 +582,7 @@ export default class PaymentService {
           },
         ].filter((entry) => entry.debit > 0 || entry.credit > 0),
       });
-      if (gatewayFee && gatewayFee > 0) {
+      if (trustedGatewayFee && trustedGatewayFee > 0) {
         await this.ledgerPosting.postInTransaction(transaction, {
           idempotencyKey: `provider-fee:${payment.id}`,
           referenceType: 'provider-fee',
@@ -564,14 +591,14 @@ export default class PaymentService {
             {
               accountCode: 'provider_costs',
               accountType: 'expense',
-              debit: gatewayFee,
+              debit: trustedGatewayFee,
               credit: 0,
             },
             {
               accountCode: 'provider_clearing',
               accountType: 'asset',
               debit: 0,
-              credit: gatewayFee,
+              credit: trustedGatewayFee,
             },
           ],
         });
@@ -811,6 +838,22 @@ export default class PaymentService {
         throw new BadRequestException(
           'Refund amount is outside the payment amount',
         );
+      }
+      if (actor === 'buyer') {
+        const start = payment.booking.startTime?.getTime();
+        if (!start || start <= Date.now()) {
+          throw new BadRequestException(
+            'The class has already started; open a dispute instead of a direct refund',
+          );
+        }
+        if (start - Date.now() < 24 * 60 * 60 * 1000) {
+          const maxRefund = Math.round(payment.amount * 0.5);
+          if (refundAmount > maxRefund) {
+            throw new BadRequestException(
+              `Late cancellation refund cannot exceed ${maxRefund} rials`,
+            );
+          }
+        }
       }
       const transition = transitionPaymentAttempt('held', 'refund', actor);
 

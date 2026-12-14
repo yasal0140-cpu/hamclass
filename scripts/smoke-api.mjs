@@ -535,8 +535,28 @@ async function main() {
   const payment = r.body;
   record(
     'learner: create (mock) payment',
-    r.status < 300 && payment && payment.id,
+    r.status < 300 && payment && payment.id && payment.providerRef,
     `status=${r.status} ${JSON.stringify(payment).slice(0, 150)}`,
+  );
+
+  r = await call(`/api/v1/payments/${payment.id}/confirm`, {
+    method: 'POST',
+    body: { providerRef: `fake_${payment.id}` },
+  });
+  record(
+    'payment confirm: mismatched provider reference -> 400',
+    r.status === 400,
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`,
+  );
+
+  r = await call(`/api/v1/payments/${payment.id}/confirm`, {
+    method: 'POST',
+    body: { providerRef: payment.providerRef },
+  });
+  record(
+    'learner: confirm payment with the issued provider reference',
+    r.status < 300 && r.body?.status === 'held',
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`,
   );
 
   r = await call(`/api/v1/payments/${payment.id}/simulate`, {
@@ -544,8 +564,8 @@ async function main() {
     body: { scenario: 'success' },
   });
   record(
-    'learner: payment simulate success',
-    r.status < 300,
+    'learner: payment simulate success (idempotent after confirm)',
+    r.status < 300 && r.body?.status === 'held',
     `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`,
   );
 
@@ -613,6 +633,52 @@ async function main() {
     'tutor: release payment',
     r.status < 300 || r.status === 409 || r.status === 400,
     `status=${r.status} ${JSON.stringify(r.body).slice(0, 120)}`,
+  );
+
+  // Payout account verification is a finance action; the owner cannot activate
+  // their own account.
+  r = await call('/api/v1/payouts/accounts', {
+    method: 'POST',
+    body: {
+      provider: 'smoke-bank',
+      reference: 'IR820540102680020817909002',
+      accountHolderName: 'Smoke Tutor',
+    },
+  });
+  const payoutAccount = r.body;
+  record(
+    'tutor: create payout account (pending verification)',
+    r.status < 300 &&
+      payoutAccount?.id &&
+      payoutAccount?.status === 'pending_verification',
+    `status=${r.status} ${JSON.stringify(payoutAccount).slice(0, 150)}`,
+  );
+
+  r = await call(`/api/v1/payouts/accounts/${payoutAccount.id}/verify`, {
+    method: 'POST',
+  });
+  record(
+    'tutor: self-verify payout account -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
+
+  cookies = finance.cookies;
+  r = await call(`/api/v1/payouts/accounts/${payoutAccount.id}/verify`, {
+    method: 'POST',
+  });
+  record(
+    'finance-admin: verify payout account',
+    r.status < 300 && r.body?.status === 'active',
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`,
+  );
+
+  cookies = learner.cookies;
+  r = await call('/api/v1/bookings/expire-old?hours=2160', { method: 'POST' });
+  record(
+    'learner: expire old bookings -> 403',
+    r.status === 403,
+    `status=${r.status}`,
   );
 
   cookies = learner.cookies;

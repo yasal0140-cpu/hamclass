@@ -109,7 +109,13 @@ export default function BookingRequest() {
         throw new Error(fa.paymentVerification);
       }
 
-      const payment = await paymentResponse.json();
+      const payment = (await paymentResponse.json()) as {
+        id: string;
+        providerRef?: string | null;
+      };
+      if (!payment.providerRef) {
+        throw new Error(fa.paymentVerification);
+      }
 
       const confirmResponse = await fetch(
         `${apiUrl}/api/v1/payments/${payment.id}/confirm`,
@@ -120,7 +126,7 @@ export default function BookingRequest() {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
-            providerRef: 'fake_' + payment.id,
+            providerRef: payment.providerRef,
           }),
         },
       );

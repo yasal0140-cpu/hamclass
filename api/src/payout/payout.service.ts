@@ -260,15 +260,17 @@ export class PayoutService {
 
   async verifyPayoutAccount(
     accountId: string,
-    actorId: string,
+    _actorId: string,
     roles: readonly string[],
   ) {
     const account = await this.prisma.payoutAccount.findUnique({
       where: { id: accountId },
     });
     if (!account) throw new NotFoundException('Payout account not found');
-    if (account.userId !== actorId && !hasPermission(roles, 'payouts:manage')) {
-      throw new ForbiddenException('Not your payout account');
+    if (!hasPermission(roles, 'payouts:manage')) {
+      throw new ForbiddenException(
+        'Finance permission is required to verify a payout account',
+      );
     }
     const updated = await this.prisma.payoutAccount.update({
       where: { id: accountId },

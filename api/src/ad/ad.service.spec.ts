@@ -552,6 +552,42 @@ describe('AdService', () => {
         service.update('ad_1', { courseTitle: 'New Title' }, 'user_2'),
       ).rejects.toThrow(ForbiddenException);
     });
+
+    it('rejects a price outside the commission policy', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', courseTitle: 'Old Title' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+
+      await expect(
+        service.update('ad_1', { pricePerHour: 999 }, 'user_1'),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.update('ad_1', { pricePerHour: 10_000_001 }, 'user_1'),
+      ).rejects.toThrow(BadRequestException);
+      expect(mockPrismaService.ad.update).not.toHaveBeenCalled();
+    });
+
+    it('derives the normalized title and ignores a client-injected value', async () => {
+      const ad = { id: 'ad_1', userId: 'user_1', courseTitle: 'Old Title' };
+      mockPrismaService.ad.findUnique.mockResolvedValue(ad);
+      mockPrismaService.ad.update.mockResolvedValue(ad);
+
+      await service.update(
+        'ad_1',
+        {
+          courseTitle: 'New Title',
+          normalizedCourseTitle: 'poisoned-search-key',
+        } as never,
+        'user_1',
+      );
+
+      expect(mockPrismaService.ad.update).toHaveBeenCalledWith({
+        where: { id: 'ad_1' },
+        data: expect.objectContaining({
+          courseTitle: 'New Title',
+          normalizedCourseTitle: 'new title',
+        }),
+      });
+    });
   });
 
   describe('softDelete', () => {

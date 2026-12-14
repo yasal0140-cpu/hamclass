@@ -103,7 +103,11 @@ export default function ResourceDetailPage() {
         }),
       });
       if (!paymentResponse.ok) throw new Error(fa.resourceBuyFailed);
-      const payment = (await paymentResponse.json()) as { id: string };
+      const payment = (await paymentResponse.json()) as {
+        id: string;
+        providerRef?: string | null;
+      };
+      if (!payment.providerRef) throw new Error(fa.resourceBuyFailed);
 
       const confirmResponse = await fetch(
         `${apiUrl}/api/v1/payments/${payment.id}/confirm`,
@@ -111,7 +115,7 @@ export default function ResourceDetailPage() {
           method: 'POST',
           credentials: 'include',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ providerRef: `fake_${payment.id}` }),
+          body: JSON.stringify({ providerRef: payment.providerRef }),
         },
       );
       if (!confirmResponse.ok) throw new Error(fa.resourceBuyFailed);
