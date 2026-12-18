@@ -8,3 +8,5 @@ dist/
 *.log
 api/private-storage/
 api/email-previews/
+api/avatars/
+e2e-artifacts/
