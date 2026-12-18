@@ -46,7 +46,8 @@ const TUTOR_BUSY_STATUSES = [
 function isTutorOverlapError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return (
-    message.includes('Booking_tutor_time_no_overlap') || message.includes('23P01')
+    message.includes('Booking_tutor_time_no_overlap') ||
+    message.includes('23P01')
   );
 }
 
@@ -104,79 +105,77 @@ export default class BookingService {
     // time and the unique (learnerId, adId) index rejects duplicate races.
     // Serializable only added false-positive SSI aborts under concurrent writes.
     const booking = await retrySerializable(() =>
-      this.prisma.$transaction(
-        async (transaction) => {
-          const existingBooking = await transaction.booking.findFirst({
-            where: { adId, learnerId },
-          });
-          if (existingBooking) {
-            throw new BadRequestException(
-              'You already have a booking for this ad',
-            );
-          }
+      this.prisma.$transaction(async (transaction) => {
+        const existingBooking = await transaction.booking.findFirst({
+          where: { adId, learnerId },
+        });
+        if (existingBooking) {
+          throw new BadRequestException(
+            'You already have a booking for this ad',
+          );
+        }
 
-          const learner = await transaction.user.findUnique({
-            where: { id: learnerId },
-            select: { id: true, name: true, username: true },
-          });
-          if (!learner) {
-            throw new BadRequestException('Learner not found');
-          }
+        const learner = await transaction.user.findUnique({
+          where: { id: learnerId },
+          select: { id: true, name: true, username: true },
+        });
+        if (!learner) {
+          throw new BadRequestException('Learner not found');
+        }
 
-          const created = await transaction.booking.create({
-            data: {
-              learnerId,
-              tutorId: ad.userId,
-              adId,
-              status: 'pending',
-              startTime,
-              endTime,
-              priceTotal,
+        const created = await transaction.booking.create({
+          data: {
+            learnerId,
+            tutorId: ad.userId,
+            adId,
+            status: 'pending',
+            startTime,
+            endTime,
+            priceTotal,
+            commission,
+            tutorShare,
+            commissionPolicySnapshot: {
+              version: 'mvp-12-percent-v1',
+              rateBps: 1200,
+              currency: 'IRR',
+            },
+            learnerSnapshot: learner,
+            tutorSnapshot: {
+              id: ad.user.id,
+              name: ad.user.name,
+              username: ad.user.username,
+            },
+            adSnapshot: {
+              id: ad.id,
+              courseTitle: ad.courseTitle,
+              universityId: ad.universityId,
+              deliveryMode: ad.deliveryMode,
+              pricePerHour: ad.pricePerHour,
+            },
+            priceSnapshot: {
+              currency: 'IRR',
+              amount: priceTotal,
               commission,
               tutorShare,
-              commissionPolicySnapshot: {
-                version: 'mvp-12-percent-v1',
-                rateBps: 1200,
-                currency: 'IRR',
-              },
-              learnerSnapshot: learner,
-              tutorSnapshot: {
-                id: ad.user.id,
-                name: ad.user.name,
-                username: ad.user.username,
-              },
-              adSnapshot: {
-                id: ad.id,
-                courseTitle: ad.courseTitle,
-                universityId: ad.universityId,
-                deliveryMode: ad.deliveryMode,
-                pricePerHour: ad.pricePerHour,
-              },
-              priceSnapshot: {
-                currency: 'IRR',
-                amount: priceTotal,
-                commission,
-                tutorShare,
-              },
-              message: message || null,
             },
-          });
-          await this.enqueueBookingMail(
-            transaction,
-            {
-              recipientId: ad.userId,
-              template: 'booking-update',
-              dedupeKey: `booking-requested:${created.id}:tutor`,
-              status: 'pending',
-              detail: `${learner.name || learner.username} برای این آگهی درخواست کلاس ثبت کرد.`,
-              amountRials: priceTotal,
-              actionPath: '/dashboard/requests-received',
-            },
-            created,
-          );
-          return created;
-        },
-      ),
+            message: message || null,
+          },
+        });
+        await this.enqueueBookingMail(
+          transaction,
+          {
+            recipientId: ad.userId,
+            template: 'booking-update',
+            dedupeKey: `booking-requested:${created.id}:tutor`,
+            status: 'pending',
+            detail: `${learner.name || learner.username} برای این آگهی درخواست کلاس ثبت کرد.`,
+            amountRials: priceTotal,
+            actionPath: '/dashboard/requests-received',
+          },
+          created,
+        );
+        return created;
+      }),
     ).catch((error) => {
       // The unique (learnerId, adId) index is the final arbiter when two
       // requests for the same learner and ad race past the pre-check.
@@ -233,7 +232,97 @@ export default class BookingService {
   }
 
   async confirmBooking(bookingId: string, actorId?: string) {
-    const confirmed = await this.prisma.$transaction(
+    const confirmed = await this.prisma
+      .$transaction(
+        async (transaction) => {
+          await transaction.$queryRaw`
+          SELECT "id" FROM "Booking" WHERE "id" = ${bookingId}::uuid FOR UPDATE
+        `;
+          const booking = await transaction.booking.findUnique({
+            where: { id: bookingId },
+          });
+          if (!booking) {
+            throw new BadRequestException('Booking not found');
+          }
+          const actor = this.bookingActor(booking, actorId);
+          if (actor !== 'tutor') {
+            throw new ForbiddenException(
+              'Only the tutor can accept a booking request',
+            );
+          }
+          const transition = this.transitionBooking(
+            bookingStateFromStatus(booking.status),
+            'accept',
+            actor,
+          );
+          if (transition.idempotent) return booking;
+
+          await transaction.$queryRaw`
+          SELECT "id" FROM "User" WHERE "id" = ${booking.tutorId}::uuid FOR UPDATE
+        `;
+          const conflict = await transaction.booking.findFirst({
+            where: {
+              id: { not: booking.id },
+              tutorId: booking.tutorId,
+              status: { in: [...TUTOR_BUSY_STATUSES] },
+              startTime: { lt: booking.endTime },
+              endTime: { gt: booking.startTime },
+            },
+          });
+          if (conflict) {
+            throw new BadRequestException(
+              'Tutor already has a booking during this time',
+            );
+          }
+
+          const changed = await transaction.booking.updateMany({
+            where: { id: bookingId, status: 'pending' },
+            data: { status: bookingStatusFromState(transition.state) },
+          });
+          if (changed.count !== 1) {
+            throw new BadRequestException('Booking is no longer pending');
+          }
+          const updated = await transaction.booking.findUnique({
+            where: { id: bookingId },
+          });
+          if (updated) {
+            await this.enqueueBookingMail(
+              transaction,
+              {
+                recipientId: updated.learnerId,
+                template: 'booking-update',
+                dedupeKey: `booking-accepted:${updated.id}:learner`,
+                status: 'accepted',
+                detail:
+                  'مدرس درخواست شما را پذیرفت. برای ادامه، مبلغ کلاس را پرداخت کنید.',
+                amountRials: updated.priceTotal,
+              },
+              updated,
+            );
+          }
+          return updated;
+        },
+        { isolationLevel: 'Serializable' },
+      )
+      .catch((error) => {
+        // Two concurrent accepts can both pass the pre-check above; the DB
+        // exclusion constraint is the final arbiter. Surface it as 409.
+        if (isTutorOverlapError(error)) {
+          throw new ConflictException(
+            'Tutor already has a booking during this time',
+          );
+        }
+        throw error;
+      });
+    this.outbox?.kick();
+    await this.analytics?.track('booking_accepted', {
+      eventKey: `booking-accepted:${bookingId}`,
+    });
+    return confirmed;
+  }
+
+  async declineBooking(bookingId: string, actorId?: string) {
+    const declined = await this.prisma.$transaction(
       async (transaction) => {
         await transaction.$queryRaw`
           SELECT "id" FROM "Booking" WHERE "id" = ${bookingId}::uuid FOR UPDATE
@@ -244,37 +333,29 @@ export default class BookingService {
         if (!booking) {
           throw new BadRequestException('Booking not found');
         }
+        if (booking.tutorId !== actorId) {
+          throw new ForbiddenException(
+            'Only the tutor can decline a booking request',
+          );
+        }
         const transition = this.transitionBooking(
           bookingStateFromStatus(booking.status),
-          'accept',
-          this.bookingActor(booking, actorId),
+          'decline',
+          'tutor',
         );
         if (transition.idempotent) return booking;
 
-        await transaction.$queryRaw`
-          SELECT "id" FROM "User" WHERE "id" = ${booking.tutorId}::uuid FOR UPDATE
-        `;
-        const conflict = await transaction.booking.findFirst({
-          where: {
-            id: { not: booking.id },
-            tutorId: booking.tutorId,
-            status: { in: [...TUTOR_BUSY_STATUSES] },
-            startTime: { lt: booking.endTime },
-            endTime: { gt: booking.startTime },
+        const changed = await transaction.booking.updateMany({
+          where: { id: bookingId, status: booking.status },
+          data: {
+            status: bookingStatusFromState(transition.state),
+            counterStartTime: null,
+            counterEndTime: null,
+            counterPrice: null,
           },
         });
-        if (conflict) {
-          throw new BadRequestException(
-            'Tutor already has a booking during this time',
-          );
-        }
-
-        const changed = await transaction.booking.updateMany({
-          where: { id: bookingId, status: 'pending' },
-          data: { status: bookingStatusFromState(transition.state) },
-        });
         if (changed.count !== 1) {
-          throw new BadRequestException('Booking is no longer pending');
+          throw new BadRequestException('Booking state changed unexpectedly');
         }
         const updated = await transaction.booking.findUnique({
           where: { id: bookingId },
@@ -285,10 +366,9 @@ export default class BookingService {
             {
               recipientId: updated.learnerId,
               template: 'booking-update',
-              dedupeKey: `booking-accepted:${updated.id}:learner`,
-              status: 'accepted',
-              detail:
-                'مدرس درخواست شما را پذیرفت. برای ادامه، مبلغ کلاس را پرداخت کنید.',
+              dedupeKey: `booking-declined:${updated.id}:learner`,
+              status: 'declined',
+              detail: 'مدرس درخواست کلاس شما را رد کرد.',
               amountRials: updated.priceTotal,
             },
             updated,
@@ -297,21 +377,9 @@ export default class BookingService {
         return updated;
       },
       { isolationLevel: 'Serializable' },
-    ).catch((error) => {
-      // Two concurrent accepts can both pass the pre-check above; the DB
-      // exclusion constraint is the final arbiter. Surface it as 409.
-      if (isTutorOverlapError(error)) {
-        throw new ConflictException(
-          'Tutor already has a booking during this time',
-        );
-      }
-      throw error;
-    });
+    );
     this.outbox?.kick();
-    await this.analytics?.track('booking_accepted', {
-      eventKey: `booking-accepted:${bookingId}`,
-    });
-    return confirmed;
+    return declined;
   }
 
   async counterPropose(
@@ -412,106 +480,113 @@ export default class BookingService {
   async acceptCounterPropose(bookingId: string, learnerId: string) {
     const commissionPercent =
       (await this.settings?.getNumber('commission_rate', 12)) ?? 12;
-    const accepted = await this.prisma.$transaction(
-      async (transaction) => {
-        await transaction.$queryRaw`
+    const accepted = await this.prisma
+      .$transaction(
+        async (transaction) => {
+          await transaction.$queryRaw`
           SELECT "id" FROM "Booking" WHERE "id" = ${bookingId}::uuid FOR UPDATE
         `;
-        const booking = await transaction.booking.findUnique({
-          where: { id: bookingId },
-        });
-        if (!booking) throw new NotFoundException('Booking not found');
+          const booking = await transaction.booking.findUnique({
+            where: { id: bookingId },
+          });
+          if (!booking) throw new NotFoundException('Booking not found');
 
-        if (booking.learnerId !== learnerId) {
-          throw new ForbiddenException(
-            'Only the learner can accept the counter-proposal',
-          );
-        }
-        if (booking.status !== 'counter_proposed') {
-          throw new BadRequestException('No active counter-proposal to accept');
-        }
-        if (
-          !booking.counterStartTime ||
-          !booking.counterEndTime ||
-          booking.counterPrice === null
-        ) {
-          throw new BadRequestException('Counter-proposal details are missing');
-        }
-        const counterStart = booking.counterStartTime;
-        const counterEnd = booking.counterEndTime;
-        const counterPrice = booking.counterPrice;
+          if (booking.learnerId !== learnerId) {
+            throw new ForbiddenException(
+              'Only the learner can accept the counter-proposal',
+            );
+          }
+          if (booking.status !== 'counter_proposed') {
+            throw new BadRequestException(
+              'No active counter-proposal to accept',
+            );
+          }
+          if (
+            !booking.counterStartTime ||
+            !booking.counterEndTime ||
+            booking.counterPrice === null
+          ) {
+            throw new BadRequestException(
+              'Counter-proposal details are missing',
+            );
+          }
+          const counterStart = booking.counterStartTime;
+          const counterEnd = booking.counterEndTime;
+          const counterPrice = booking.counterPrice;
 
-        // Check tutor availability for counter time
-        const conflict = await transaction.booking.findFirst({
-          where: {
-            id: { not: booking.id },
-            tutorId: booking.tutorId,
-            status: { in: [...TUTOR_BUSY_STATUSES] },
-            startTime: { lt: counterEnd },
-            endTime: { gt: counterStart },
-          },
-        });
-        if (conflict) {
-          throw new BadRequestException(
-            'Tutor no longer has availability for the proposed time',
-          );
-        }
-
-        const transition = this.transitionBooking(
-          bookingStateFromStatus(booking.status),
-          'accept',
-          'learner',
-        );
-        if (transition.idempotent) return booking;
-
-        const changed = await transaction.booking.updateMany({
-          where: { id: bookingId, status: 'counter_proposed' },
-          data: {
-            status: bookingStatusFromState(transition.state),
-            startTime: counterStart,
-            endTime: counterEnd,
-            priceTotal: counterPrice,
-            commission: Math.round((counterPrice * commissionPercent) / 100),
-            tutorShare:
-              counterPrice - Math.round((counterPrice * commissionPercent) / 100),
-            counterStartTime: null,
-            counterEndTime: null,
-            counterPrice: null,
-          },
-        });
-        if (changed.count !== 1) {
-          throw new BadRequestException('Booking state changed unexpectedly');
-        }
-        const updated = await transaction.booking.findUnique({
-          where: { id: bookingId },
-        });
-        if (updated) {
-          await this.enqueueBookingMail(
-            transaction,
-            {
-              recipientId: updated.tutorId,
-              template: 'booking-update',
-              dedupeKey: `booking-counter-accepted:${updated.id}:tutor`,
-              status: 'accepted',
-              detail:
-                'زبان‌آموز پیشنهاد متقابل شما را پذیرفت. اکنون منتظر پرداخت باشید.',
-              amountRials: updated.priceTotal,
-              actionPath: '/dashboard/requests-received',
+          // Check tutor availability for counter time
+          const conflict = await transaction.booking.findFirst({
+            where: {
+              id: { not: booking.id },
+              tutorId: booking.tutorId,
+              status: { in: [...TUTOR_BUSY_STATUSES] },
+              startTime: { lt: counterEnd },
+              endTime: { gt: counterStart },
             },
-            updated,
+          });
+          if (conflict) {
+            throw new BadRequestException(
+              'Tutor no longer has availability for the proposed time',
+            );
+          }
+
+          const transition = this.transitionBooking(
+            bookingStateFromStatus(booking.status),
+            'accept',
+            'learner',
+          );
+          if (transition.idempotent) return booking;
+
+          const changed = await transaction.booking.updateMany({
+            where: { id: bookingId, status: 'counter_proposed' },
+            data: {
+              status: bookingStatusFromState(transition.state),
+              startTime: counterStart,
+              endTime: counterEnd,
+              priceTotal: counterPrice,
+              commission: Math.round((counterPrice * commissionPercent) / 100),
+              tutorShare:
+                counterPrice -
+                Math.round((counterPrice * commissionPercent) / 100),
+              counterStartTime: null,
+              counterEndTime: null,
+              counterPrice: null,
+            },
+          });
+          if (changed.count !== 1) {
+            throw new BadRequestException('Booking state changed unexpectedly');
+          }
+          const updated = await transaction.booking.findUnique({
+            where: { id: bookingId },
+          });
+          if (updated) {
+            await this.enqueueBookingMail(
+              transaction,
+              {
+                recipientId: updated.tutorId,
+                template: 'booking-update',
+                dedupeKey: `booking-counter-accepted:${updated.id}:tutor`,
+                status: 'accepted',
+                detail:
+                  'زبان‌آموز پیشنهاد متقابل شما را پذیرفت. اکنون منتظر پرداخت باشید.',
+                amountRials: updated.priceTotal,
+                actionPath: '/dashboard/requests-received',
+              },
+              updated,
+            );
+          }
+          return updated;
+        },
+        { isolationLevel: 'Serializable' },
+      )
+      .catch((error) => {
+        if (isTutorOverlapError(error)) {
+          throw new ConflictException(
+            'Tutor already has a booking during this time',
           );
         }
-        return updated;
-      },
-      { isolationLevel: 'Serializable' },
-    ).catch((error) => {
-      if (isTutorOverlapError(error)) {
-        throw new ConflictException(
-          'Tutor already has a booking during this time',
-        );
-      }
-      throw error;
-    });
+        throw error;
+      });
     this.outbox?.kick();
     return accepted;
   }
@@ -836,8 +911,7 @@ export default class BookingService {
           recipientId: updated.learnerId,
           template: 'booking-cancellation',
           dedupeKey: `booking-cancelled:${updated.id}:learner`,
-          status:
-            transition.state === 'DISPUTED' ? 'disputed' : 'cancelled',
+          status: transition.state === 'DISPUTED' ? 'disputed' : 'cancelled',
           detail,
           refundRials: refundAmount,
           amountRials: updated.priceTotal,
@@ -850,8 +924,7 @@ export default class BookingService {
           recipientId: updated.tutorId,
           template: 'booking-cancellation',
           dedupeKey: `booking-cancelled:${updated.id}:tutor`,
-          status:
-            transition.state === 'DISPUTED' ? 'disputed' : 'cancelled',
+          status: transition.state === 'DISPUTED' ? 'disputed' : 'cancelled',
           detail,
           refundRials: refundAmount,
           amountRials: updated.priceTotal,
@@ -1006,8 +1079,7 @@ export default class BookingService {
             where: { id: booking.id },
             data: { status: bookingStatusFromState(transition.state) },
           });
-          const detail =
-            'درخواست کلاس به دلیل عدم پاسخ در مهلت مقرر منقضی شد.';
+          const detail = 'درخواست کلاس به دلیل عدم پاسخ در مهلت مقرر منقضی شد.';
           await this.enqueueBookingMail(
             transaction,
             {
@@ -1076,7 +1148,8 @@ export default class BookingService {
       select: { email: true, name: true },
     });
     if (!user?.email) return;
-    const isLearner = options.recipientId === (booking.learnerSnapshot as any)?.id;
+    const isLearner =
+      options.recipientId === (booking.learnerSnapshot as any)?.id;
     await this.outbox.enqueue(
       {
         template: options.template,
@@ -1113,7 +1186,7 @@ export default class BookingService {
     if (!actorId) return 'system';
     if (actorId === booking.learnerId) return 'learner';
     if (actorId === booking.tutorId) return 'tutor';
-    throw new BadRequestException('Actor is not a booking participant');
+    throw new ForbiddenException('Actor is not a booking participant');
   }
 
   private transitionBooking(

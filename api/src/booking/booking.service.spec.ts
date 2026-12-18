@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import BookingService from './booking.service';
 import { PrismaService } from '../prisma/prisma.service';
 import AdService from '../ad/ad.service';
@@ -148,7 +148,7 @@ describe('BookingService', () => {
 
     await expect(
       service.confirmBooking('booking-1', 'learner-1'),
-    ).rejects.toThrow(BadRequestException);
+    ).rejects.toThrow(ForbiddenException);
     expect(mockPrismaService.booking.updateMany).not.toHaveBeenCalled();
   });
 

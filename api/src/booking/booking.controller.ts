@@ -8,6 +8,7 @@ import {
   Request,
   Query,
   BadRequestException,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import BookingService from './booking.service';
 import CreateBookingDto from './dto/create-booking.dto';
@@ -47,14 +48,26 @@ export default class BookingController {
 
   @Post(':id/confirm')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async confirm(@Param('id') bookingId: string, @Request() req: any) {
+  async confirm(
+    @Param('id', ParseUUIDPipe) bookingId: string,
+    @Request() req: any,
+  ) {
     return this.bookingService.confirmBooking(bookingId, req.user.id);
+  }
+
+  @Post(':id/decline')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async decline(
+    @Param('id', ParseUUIDPipe) bookingId: string,
+    @Request() req: any,
+  ) {
+    return this.bookingService.declineBooking(bookingId, req.user.id);
   }
 
   @Post(':id/counter-propose')
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async counterPropose(
-    @Param('id') bookingId: string,
+    @Param('id', ParseUUIDPipe) bookingId: string,
     @Body() dto: CounterProposeDto,
     @Request() req: any,
   ) {
@@ -70,7 +83,7 @@ export default class BookingController {
   @Post(':id/accept-counter')
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async acceptCounterPropose(
-    @Param('id') bookingId: string,
+    @Param('id', ParseUUIDPipe) bookingId: string,
     @Request() req: any,
   ) {
     return this.bookingService.acceptCounterPropose(bookingId, req.user.id);
@@ -79,7 +92,7 @@ export default class BookingController {
   @Post(':id/decline-counter')
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async declineCounterPropose(
-    @Param('id') bookingId: string,
+    @Param('id', ParseUUIDPipe) bookingId: string,
     @Request() req: any,
   ) {
     return this.bookingService.declineCounterPropose(bookingId, req.user.id);
@@ -88,7 +101,7 @@ export default class BookingController {
   @Post(':id/session-link')
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async setSessionLink(
-    @Param('id') bookingId: string,
+    @Param('id', ParseUUIDPipe) bookingId: string,
     @Body() dto: SetSessionLinkDto,
     @Request() req: any,
   ) {
@@ -101,25 +114,37 @@ export default class BookingController {
 
   @Post(':id/confirm-completion')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async confirmCompletion(@Param('id') bookingId: string, @Request() req: any) {
+  async confirmCompletion(
+    @Param('id', ParseUUIDPipe) bookingId: string,
+    @Request() req: any,
+  ) {
     return this.bookingService.confirmCompletion(bookingId, req.user.id);
   }
 
   @Post(':id/complete')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async complete(@Param('id') bookingId: string, @Request() req: any) {
+  async complete(
+    @Param('id', ParseUUIDPipe) bookingId: string,
+    @Request() req: any,
+  ) {
     return this.bookingService.completeBooking(bookingId, req.user.id);
   }
 
   @Post(':id/cancel')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async cancel(@Param('id') bookingId: string, @Request() req: any) {
+  async cancel(
+    @Param('id', ParseUUIDPipe) bookingId: string,
+    @Request() req: any,
+  ) {
     return this.bookingService.cancelBooking(bookingId, req.user.id);
   }
 
   @Get(':id')
   @UseGuards(AuthGuard)
-  async findOne(@Param('id') bookingId: string, @Request() req: any) {
+  async findOne(
+    @Param('id', ParseUUIDPipe) bookingId: string,
+    @Request() req: any,
+  ) {
     return this.bookingService.getBooking(
       bookingId,
       req.user.id,
@@ -130,7 +155,7 @@ export default class BookingController {
   @Get('my/learner/:userId')
   @UseGuards(AuthGuard)
   async getLearnerBookings(
-    @Param('userId') userId: string,
+    @Param('userId', ParseUUIDPipe) userId: string,
     @Request() req: any,
   ) {
     return this.bookingService.getUserBookings(
@@ -143,7 +168,10 @@ export default class BookingController {
 
   @Get('my/tutor/:userId')
   @UseGuards(AuthGuard)
-  async getTutorBookings(@Param('userId') userId: string, @Request() req: any) {
+  async getTutorBookings(
+    @Param('userId', ParseUUIDPipe) userId: string,
+    @Request() req: any,
+  ) {
     return this.bookingService.getUserBookings(
       userId,
       'tutor',
@@ -154,7 +182,10 @@ export default class BookingController {
 
   @Get('inbox/tutor/:tutorId')
   @UseGuards(AuthGuard)
-  async getTutorInbox(@Param('tutorId') tutorId: string, @Request() req: any) {
+  async getTutorInbox(
+    @Param('tutorId', ParseUUIDPipe) tutorId: string,
+    @Request() req: any,
+  ) {
     return this.bookingService.getTutorInbox(
       tutorId,
       req.user.id,
@@ -165,7 +196,7 @@ export default class BookingController {
   @Get('sent/learner/:learnerId')
   @UseGuards(AuthGuard)
   async getLearnerSentRequests(
-    @Param('learnerId') learnerId: string,
+    @Param('learnerId', ParseUUIDPipe) learnerId: string,
     @Request() req: any,
   ) {
     return this.bookingService.getLearnerSentRequests(

@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { formatToman, tehranDateTimeToUtc } from 'shared';
 import JalaliDateInput from '../../components/JalaliDateInput';
+import { parseApiError } from '../../lib/api-error';
 import fa from '../../locales/fa';
 
 type BookingForm = {
@@ -84,64 +85,22 @@ export default function BookingRequest() {
           );
           return;
         }
-        throw new Error(fa.bookingFailed);
+        const failure = await parseApiError(bookingResponse, fa.bookingFailed);
+        setError(failure.message);
+        return;
       }
 
-      const booking = await bookingResponse.json();
-
-      const paymentResponse = await fetch(`${apiUrl}/api/v1/payments`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          bookingId: booking.id,
-          type: 'class',
-          amount: booking.priceTotal,
-          commission: booking.commission,
-          tutorShare: booking.tutorShare,
-          provider: 'fake',
-        }),
-      });
-
-      if (!paymentResponse.ok) {
-        throw new Error(fa.paymentVerification);
-      }
-
-      const payment = (await paymentResponse.json()) as {
-        id: string;
-        providerRef?: string | null;
-      };
-      if (!payment.providerRef) {
-        throw new Error(fa.paymentVerification);
-      }
-
-      const confirmResponse = await fetch(
-        `${apiUrl}/api/v1/payments/${payment.id}/confirm`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            providerRef: payment.providerRef,
-          }),
-        },
-      );
-
-      if (!confirmResponse.ok) {
-        throw new Error(fa.paymentVerification);
-      }
+      const booking = (await bookingResponse.json()) as { id: string };
 
       setError(null);
-      router.push(`/booking/${booking.id}?success=true`);
+      router.push(`/booking/${booking.id}?requested=true`);
     } catch (err) {
       setError(
         err instanceof z.ZodError
           ? err.issues[0]?.message || fa.bookingFailed
-          : fa.bookingFailed,
+          : err instanceof Error
+            ? err.message
+            : fa.bookingFailed,
       );
     } finally {
       setLoading(false);

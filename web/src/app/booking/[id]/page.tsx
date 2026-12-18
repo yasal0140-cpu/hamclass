@@ -8,6 +8,7 @@ import { formatToman, formatTehranTime } from 'shared';
 import { ErrorState, LoadingState } from '../../../components/StatusStates';
 import { Button } from '../../../components/ui/Button';
 import { Textarea } from '../../../components/ui/Textarea';
+import { parseApiError } from '../../../lib/api-error';
 import fa from '../../../locales/fa';
 import { statusLabels } from '../../../components/StatusStates';
 
@@ -17,6 +18,8 @@ type BookingDetails = {
   startTime: string;
   endTime: string;
   priceTotal: number;
+  learnerId?: string;
+  tutorId?: string;
   ad?: { courseTitle: string };
 };
 
@@ -37,13 +40,37 @@ export default function BookingDetailsPage({
   const searchParams = useSearchParams();
   const [booking, setBooking] = useState<BookingDetails | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [eligibility, setEligibility] = useState<Eligibility | null>(null);
   const [rating, setRating] = useState(5);
   const [comment, setComment] = useState('');
   const [reviewMessage, setReviewMessage] = useState<string | null>(null);
   const [reviewError, setReviewError] = useState<string | null>(null);
   const [submittingReview, setSubmittingReview] = useState(false);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+  const [paying, setPaying] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [bookingAction, setBookingAction] = useState<
+    'confirm' | 'decline' | null
+  >(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    const apiUrl = apiBase();
+    const controller = new AbortController();
+    fetch(`${apiUrl}/api/v1/profile/me`, {
+      credentials: 'include',
+      signal: controller.signal,
+    })
+      .then(async (response) => {
+        if (!response.ok) return;
+        const profile = (await response.json()) as { id?: string };
+        if (profile.id) setCurrentUserId(profile.id);
+      })
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     const apiUrl = apiBase();
@@ -59,11 +86,20 @@ export default function BookingDetailsPage({
           );
           return;
         }
-        if (!response.ok) throw new Error('not found');
+        if (!response.ok) {
+          const failure = await parseApiError(response, fa.loadingError);
+          throw new Error(failure.message);
+        }
         setBooking((await response.json()) as BookingDetails);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setError(true);
+      .catch((requestError: unknown) => {
+        if (!controller.signal.aborted) {
+          setError(
+            requestError instanceof Error
+              ? requestError.message
+              : fa.loadingError,
+          );
+        }
       })
       .finally(() => {
         if (!controller.signal.aborted) setLoading(false);
@@ -94,6 +130,85 @@ export default function BookingDetailsPage({
     }
   }, [booking, loading, error, loadEligibility]);
 
+  const actOnBooking = async (action: 'confirm' | 'decline') => {
+    if (!booking) return;
+    setBookingAction(action);
+    setActionError(null);
+    setActionMessage(null);
+    try {
+      const apiUrl = apiBase();
+      const response = await fetch(
+        `${apiUrl}/api/v1/bookings/${encodeURIComponent(booking.id)}/${action}`,
+        { method: 'POST', credentials: 'include' },
+      );
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.bookingFailed);
+        setActionError(failure.message);
+        return;
+      }
+      const updated = (await response.json()) as BookingDetails;
+      setBooking(updated);
+      setActionMessage(
+        action === 'confirm' ? fa.bookingAccepted : fa.bookingDeclined,
+      );
+    } catch {
+      setActionError(fa.bookingFailed);
+    } finally {
+      setBookingAction(null);
+    }
+  };
+
+  const payBooking = async () => {
+    if (!booking) return;
+    setPaying(true);
+    setPaymentError(null);
+    try {
+      const apiUrl = apiBase();
+      const paymentResponse = await fetch(`${apiUrl}/api/v1/payments`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          bookingId: booking.id,
+          type: 'class',
+          amount: booking.priceTotal,
+        }),
+      });
+      if (!paymentResponse.ok) {
+        const failure = await parseApiError(paymentResponse, fa.paymentFailed);
+        setPaymentError(failure.message);
+        return;
+      }
+      const payment = (await paymentResponse.json()) as {
+        id: string;
+        providerRef?: string | null;
+      };
+      if (!payment.providerRef) {
+        setPaymentError(fa.paymentVerification);
+        return;
+      }
+      const confirmResponse = await fetch(
+        `${apiUrl}/api/v1/payments/${payment.id}/confirm`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ providerRef: payment.providerRef }),
+        },
+      );
+      if (!confirmResponse.ok) {
+        const failure = await parseApiError(confirmResponse, fa.paymentFailed);
+        setPaymentError(failure.message);
+        return;
+      }
+      window.location.assign(`/booking/${booking.id}?paid=true`);
+    } catch {
+      setPaymentError(fa.paymentFailed);
+    } finally {
+      setPaying(false);
+    }
+  };
+
   const submitReview = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!eligibility) return;
@@ -111,12 +226,19 @@ export default function BookingDetailsPage({
           method: isEdit ? 'PATCH' : 'POST',
           headers: { 'Content-Type': 'application/json' },
           credentials: 'include',
-          body: JSON.stringify({
-            bookingId: params.id,
-            tutorId: eligibility.tutorId,
-            rating,
-            comment: comment || undefined,
-          }),
+          body: JSON.stringify(
+            isEdit
+              ? {
+                  rating,
+                  comment: comment || undefined,
+                }
+              : {
+                  bookingId: params.id,
+                  tutorId: eligibility.tutorId,
+                  rating,
+                  comment: comment || undefined,
+                },
+          ),
         },
       );
       if (response.status === 401) {
@@ -126,7 +248,8 @@ export default function BookingDetailsPage({
         return;
       }
       if (!response.ok) {
-        setReviewError(fa.reviewFailed);
+        const failure = await parseApiError(response, fa.reviewFailed);
+        setReviewError(failure.message);
         return;
       }
       setReviewMessage(isEdit ? fa.reviewUpdated : fa.reviewSubmitted);
@@ -148,7 +271,7 @@ export default function BookingDetailsPage({
   if (error || !booking) {
     return (
       <main className="p-4">
-        <ErrorState title={fa.loadingError} />
+        <ErrorState title={error || fa.loadingError} />
       </main>
     );
   }
@@ -183,11 +306,66 @@ export default function BookingDetailsPage({
             <dd>{formatToman(booking.priceTotal)}</dd>
           </div>
         </dl>
-        {searchParams.get('success') === 'true' && (
+        {searchParams.get('requested') === 'true' && (
           <p role="status" className="rounded border p-3">
-            {fa.demoTransaction}
+            {fa.bookingRequestSubmitted}
           </p>
         )}
+        {searchParams.get('paid') === 'true' && (
+          <p role="status" className="rounded border p-3">
+            {fa.bookingPaymentSuccess}
+          </p>
+        )}
+        {booking.status === 'pending' &&
+          currentUserId &&
+          booking.tutorId === currentUserId && (
+            <div className="space-y-2">
+              {actionError && (
+                <p role="alert" className="rounded border p-3 text-red-700">
+                  {actionError}
+                </p>
+              )}
+              {actionMessage && (
+                <p role="status" className="rounded border p-3 text-green-700">
+                  {actionMessage}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  onClick={() => void actOnBooking('confirm')}
+                  isLoading={bookingAction === 'confirm'}
+                  disabled={bookingAction !== null}
+                >
+                  {fa.acceptBooking}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => void actOnBooking('decline')}
+                  isLoading={bookingAction === 'decline'}
+                  disabled={bookingAction !== null}
+                >
+                  {fa.declineBooking}
+                </Button>
+              </div>
+            </div>
+          )}
+        {booking.status === 'confirmed' &&
+          currentUserId &&
+          booking.learnerId === currentUserId && (
+            <div className="space-y-2">
+              {paymentError && (
+                <p role="alert" className="rounded border p-3 text-red-700">
+                  {paymentError}
+                </p>
+              )}
+              <Button onClick={() => void payBooking()} isLoading={paying}>
+                {fa.requestPayment}
+              </Button>
+              <p className="text-xs text-muted-foreground">
+                {fa.demoTransaction}
+              </p>
+            </div>
+          )}
         <p>{fa.paymentVerification}</p>
         <p>{fa.release}</p>
         <p>{fa.cancellation}</p>
