@@ -5,6 +5,7 @@ import { createHash } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { getRequiredJwtSecret } from '../config/jwt-secret';
 import { readSessionCookie } from './session-cookie';
+import { treatEmailAsVerified } from '../config/demo-flags';
 
 const ASSIGNED_ROLES = new Set([
   'user',
@@ -62,7 +63,7 @@ export default class JwtStrategy extends PassportStrategy(Strategy) {
     if (!roles.some((role) => ASSIGNED_ROLES.has(role))) {
       throw new UnauthorizedException('Account role is not assigned');
     }
-    if (!user.emailVerified) {
+    if (!treatEmailAsVerified(user.emailVerified)) {
       throw new UnauthorizedException('Email not verified');
     }
     if (user.status !== 'active' || user.deletedAt) {

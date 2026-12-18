@@ -126,7 +126,7 @@ export default function RegisterPage() {
         return;
       }
 
-      router.push('/verify-email?email=' + encodeURIComponent(data.email));
+      router.push('/login?registered=true');
     } catch (err) {
       setError(
         err instanceof z.ZodError

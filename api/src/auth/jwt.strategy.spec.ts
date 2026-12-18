@@ -128,6 +128,54 @@ describe('JwtStrategy age confirmation', () => {
     );
   });
 
+  it('treats an unverified user as verified when verification is off (default)', async () => {
+    mockPrismaService.session.findUnique.mockResolvedValueOnce({
+      id: sessionId,
+      userId: verifiedUser.id,
+      tokenHash: createHash('sha256').update(token).digest('hex'),
+      expiresAt: new Date(Date.now() + 60_000),
+      absoluteExpiresAt: new Date(Date.now() + 60_000),
+      revokedAt: null,
+      user: { ...verifiedUser, emailVerified: false },
+    });
+
+    await expect(
+      strategy.validate(
+        { path: '/api/v1/bookings', headers: { cookie: `session=${token}` } },
+        { sub: 'user-1', sid: sessionId },
+      ),
+    ).resolves.toMatchObject({ id: 'user-1', emailVerified: false });
+  });
+
+  it('rejects an unverified user when REQUIRE_EMAIL_VERIFICATION=true', async () => {
+    const previous = process.env.REQUIRE_EMAIL_VERIFICATION;
+    process.env.REQUIRE_EMAIL_VERIFICATION = 'true';
+    try {
+      mockPrismaService.session.findUnique.mockResolvedValueOnce({
+        id: sessionId,
+        userId: verifiedUser.id,
+        tokenHash: createHash('sha256').update(token).digest('hex'),
+        expiresAt: new Date(Date.now() + 60_000),
+        absoluteExpiresAt: new Date(Date.now() + 60_000),
+        revokedAt: null,
+        user: { ...verifiedUser, emailVerified: false },
+      });
+
+      await expect(
+        strategy.validate(
+          { path: '/api/v1/bookings', headers: { cookie: `session=${token}` } },
+          { sub: 'user-1', sid: sessionId },
+        ),
+      ).rejects.toThrow(new UnauthorizedException('Email not verified'));
+    } finally {
+      if (previous === undefined) {
+        delete process.env.REQUIRE_EMAIL_VERIFICATION;
+      } else {
+        process.env.REQUIRE_EMAIL_VERIFICATION = previous;
+      }
+    }
+  });
+
   it.each([
     { expiresAt: new Date(Date.now() - 1000) },
     { absoluteExpiresAt: new Date(Date.now() - 1000) },

@@ -10,6 +10,7 @@ import { assertPermission } from '../auth/permissions';
 import ReportService from '../report/report.service';
 import { AuditService } from '../audit/audit.service';
 import { SettingsService } from '../settings/settings.service';
+import { treatEmailAsVerified } from '../config/demo-flags';
 
 @Injectable()
 export default class AdminService {
@@ -129,7 +130,7 @@ export default class AdminService {
 
   async getAllUsers(actorRoles: string[]) {
     assertPermission(actorRoles, 'users:read');
-    return this.prisma.user.findMany({
+    const users = await this.prisma.user.findMany({
       select: {
         id: true,
         name: true,
@@ -142,6 +143,10 @@ export default class AdminService {
       },
       orderBy: { createdAt: 'desc' },
     });
+    return users.map((user) => ({
+      ...user,
+      emailVerified: treatEmailAsVerified(user.emailVerified),
+    }));
   }
 
   async disableAd(adId: string, actorId: string, actorRoles: string[]) {

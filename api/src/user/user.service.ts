@@ -21,6 +21,10 @@ import {
   normalizeUsername,
 } from './identity';
 import { FixedWindowLimiter } from '../auth/fixed-window-limiter';
+import {
+  isEmailVerificationRequired,
+  treatEmailAsVerified,
+} from '../config/demo-flags';
 
 export const REGISTRATION_MESSAGE =
   'If registration can proceed, check your email for next steps.';
@@ -126,6 +130,7 @@ export default class UserService {
       );
     }
 
+    const requireVerification = isEmailVerificationRequired();
     let user;
     try {
       user = await this.prisma.$transaction(async (transaction) => {
@@ -142,6 +147,7 @@ export default class UserService {
             adultConfirmedAt: new Date(),
             passwordHash: hashedPassword,
             role: 'user',
+            emailVerified: !requireVerification,
           },
         });
         await transaction.consent.createMany({
@@ -174,21 +180,31 @@ export default class UserService {
       throw error;
     }
 
-    // Email verification must never break registration. Log the link in dev.
-    try {
-      await this.emailVerificationService.createVerificationRecord(
-        user.id,
-        user.email,
-      );
-    } catch {
-      console.log(
-        `📧 Email verification link for user ${user.id}: ${process.env.FRONTEND_URL || 'http://localhost:3000'}/verify-email (delivery failed, logged only)`,
-      );
+    // Verification is off by default for the course demo. When explicitly
+    // enabled, email failure must never break registration.
+    if (requireVerification) {
+      try {
+        await this.emailVerificationService.createVerificationRecord(
+          user.id,
+          user.email,
+        );
+      } catch {
+        console.log(
+          `📧 Email verification link for user ${user.id}: ${process.env.FRONTEND_URL || 'http://localhost:3000'}/verify-email (delivery failed, logged only)`,
+        );
+      }
     }
 
     await this.analytics?.track('signup_started', {
       eventKey: `signup:${user.id}`,
     });
+    if (!requireVerification) {
+      // The account is usable immediately when verification is disabled, so
+      // the funnel records the verification milestone at signup.
+      await this.analytics?.track('email_verified', {
+        eventKey: `email-verified:${user.id}`,
+      });
+    }
 
     return { message: REGISTRATION_MESSAGE };
   }
@@ -263,7 +279,7 @@ export default class UserService {
         code: 'ACCOUNT_SUSPENDED',
       });
     }
-    if (!user.emailVerified) {
+    if (!treatEmailAsVerified(user.emailVerified)) {
       throw new ForbiddenException({
         statusCode: 403,
         message: 'Email not verified',

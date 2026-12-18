@@ -11,7 +11,6 @@ export default function sitemap(): MetadataRoute.Sitemap {
     '/register',
     '/forgot-password',
     '/reset-password',
-    '/verify-email',
     '/policies',
     '/profile/settings',
     '/dashboard',

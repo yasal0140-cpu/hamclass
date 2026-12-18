@@ -346,10 +346,15 @@ async function main() {
     },
   });
 
-  // Unverified user (not email-verified)
+  // Demo user treated like any other account (email verification is off by default).
   const unverifiedUser = await prisma.user.upsert({
     where: { username: 'unverified_user' },
-    update: { adultConfirmedAt, university: 'دانشگاه تهران' },
+    update: {
+      adultConfirmedAt,
+      status: 'active',
+      emailVerified: true,
+      university: 'دانشگاه تهران',
+    },
     create: {
       id: '00000000-0000-4000-8000-000000000004',
       name: 'Unverified User',
@@ -358,10 +363,10 @@ async function main() {
       university: 'دانشگاه تهران',
       universityId: university.id,
       major: 'Computer Science',
-      biography: 'New user who has not verified their email yet.',
+      biography: 'Demo account kept for backwards-compatible credentials.',
       role: 'user',
       passwordHash: await hashPassword('unverified123'),
-      emailVerified: false,
+      emailVerified: true,
       adultConfirmedAt,
     },
   });
@@ -839,7 +844,7 @@ async function main() {
   console.log(`- Admin: ${adminUser.username} (super-admin)`);
   console.log(`- Tutor: ${tutorUser.username} (user)`);
   console.log(`- Learner: ${learnerUser.username} (user)`);
-  console.log(`- Unverified: ${unverifiedUser.username} (email not verified)`);
+  console.log(`- Unverified (normal demo account): ${unverifiedUser.username} (email verification not required)`);
   console.log(`- Suspended: ${suspendedUser.username} (account suspended)`);
   console.log(`- Moderator: ${moderatorUser.username} (moderator)`);
   console.log(`- Finance: ${financeUser.username} (finance-admin)`);

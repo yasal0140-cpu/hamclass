@@ -12,6 +12,7 @@ import { transitionPayoutRequest } from './payout-request.machine';
 import { hasPermission } from '../auth/permissions';
 import { OutboxService } from '../mail/outbox.service';
 import { decryptField, encryptField } from '../security/field-encryption';
+import { treatEmailAsVerified } from '../config/demo-flags';
 
 @Injectable()
 export class PayoutService {
@@ -83,7 +84,7 @@ export class PayoutService {
           !user ||
           user.status !== 'active' ||
           user.deletedAt ||
-          !user.emailVerified ||
+          !treatEmailAsVerified(user.emailVerified) ||
           !user.adultConfirmedAt
         ) {
           throw new BadRequestException(

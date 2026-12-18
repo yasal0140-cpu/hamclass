@@ -59,11 +59,12 @@ Then restart the terminal and run `pnpm demo:setup` again.
 | Moderator | `moderator` | `moderator123` | Moderation/report queues |
 | Support | `support_agent` | `support123` | User search, profiles and notes |
 | Finance admin | `finance_admin` | `finance123` | Payouts and reconciliation |
-| Unverified | `unverified_user` | `unverified123` | Login rejected with `EMAIL_NOT_VERIFIED` + resend action |
+| Unverified (demo) | `unverified_user` | `unverified123` | Normal account while email verification is off |
 | Suspended | `suspended_user` | `suspended123` | Login rejected with `ACCOUNT_SUSPENDED` |
 
-The last two accounts are intentionally blocked so the verification and
-suspension rules can be demonstrated. The six active accounts can sign in.
+Only `suspended_user` is intentionally blocked. Email verification is off by
+default (`REQUIRE_EMAIL_VERIFICATION=false`), so `unverified_user` signs in
+like any other active account.
 
 Support is deliberately least-privilege: it can search users, read profiles and
 add internal notes, but cannot suspend, moderate content, view finance or change
@@ -80,18 +81,21 @@ paused and hidden ads do not. Open an ad to see its detail page, tutor summary,
 and review data. Clicking "Request Class" while signed out sends you to login and
 returns you to the ad afterwards.
 
-### Register, verify, log in
+### Register and log in
 
-Register a new account (18+ confirmation, Terms, Privacy). The verification link
-is written to the API console and to `api/.dev-outbox.log`; there is no external
-mail provider. Open the link, then log in. Validation and API errors are shown
-in Persian, including per-field errors.
+Register a new account (18+ confirmation, Terms, Privacy). With the default
+`REQUIRE_EMAIL_VERIFICATION=false`, no verification link is needed: the app
+redirects to login with a success message and the new account can sign in
+immediately. Validation and API errors are shown in Persian, including
+per-field errors. The `/verify-email` page no longer exists in demo mode; setting
+`REQUIRE_EMAIL_VERIFICATION=true` restores the console/outbox verification-link
+flow and the existing verification API endpoints.
 
-Try the blocked accounts to see the distinct messages: `unverified_user` shows
-the Persian verify-email message with a resend button (`POST
-/api/v1/email-verification/resend` returns a generic confirmation), while
-`suspended_user` shows the suspended message without a resend action. A wrong
-password keeps the generic invalid-credentials message.
+The forgot-password-by-email link is hidden while `MAIL_TRANSPORT=console`,
+because mail cannot actually be delivered. Opening `/forgot-password` directly
+shows an unavailable notice with the support email. Try `suspended_user` to see
+the suspended message without a resend action. A wrong password keeps the
+generic invalid-credentials message.
 
 ### Tutor flow
 
@@ -190,9 +194,9 @@ With `pnpm dev:api` running in another terminal:
 pnpm smoke:api
 ```
 
-The smoke test verifies `/docs`, the public university list (including
-`/api/universities?search=`), registration, email verification, login states
-(including `EMAIL_NOT_VERIFIED`/resend and `ACCOUNT_SUSPENDED`), profile and
+The smoke test verifies `/docs`, the public demo config, the public university
+list (including `/api/universities?search=`), registration, the email
+verification flag behavior, login states (including `ACCOUNT_SUSPENDED`), profile and
 avatar validation, ad create/edit/lifecycle/delete and guest search filters,
 booking accept/decline authorization, payments, review editing, reports,
 moderator hide/restore, university suggestions, account export, malformed-UUID
@@ -210,8 +214,9 @@ pnpm e2e
 
 This runs `pnpm e2e:create-ad` (real browser create-ad with Persian per-field
 errors, HTTP 201 assertion, My Ads listing, and a direct PostgreSQL row check)
-and `pnpm e2e:ui` (unverified/suspended login messages, resend action, profile
-validation/save, avatar error, logout). Both print PASS/FAIL tables. Playwright
+and `pnpm e2e:ui` (login page state, hidden forgot-password link, normal
+`unverified_user` login, suspended login message, profile validation/save,
+avatar error, logout). Both print PASS/FAIL tables. Playwright
 is installed by `pnpm install`; if Chromium is not downloaded, the scripts use
 an installed Edge/Chrome (set `BROWSER_EXECUTABLE` to override). In the
 2026-12-18 local run, Playwright's Chromium download was blocked with HTTP 403,
@@ -234,8 +239,10 @@ docker compose --profile extras up -d mailpit
 
 UI: http://localhost:8025, SMTP: `localhost:1025`.
 
-The current application does **not** send SMTP; verification and reset links are
-logged by the API. Mailpit is therefore optional and was not verified here. Its
+The current application does **not** send SMTP; verification (only when
+`REQUIRE_EMAIL_VERIFICATION=true`) and reset links are logged by the API, and the
+forgot-password link is hidden while mail delivery is unconfigured. Mailpit is
+therefore optional and was not verified here. Its
 image may also need a mirror if Docker Hub is unavailable.
 
 ## 7. Troubleshooting

@@ -8,6 +8,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import UserService from './user.service';
 import { hasPermission } from '../auth/permissions';
 import { decryptField } from '../security/field-encryption';
+import { treatEmailAsVerified } from '../config/demo-flags';
 
 @Injectable()
 export class UserAccountService {
@@ -282,7 +283,7 @@ export class UserAccountService {
             major: user.major,
             biography: user.biography,
             photo: user.photo,
-            emailVerified: user.emailVerified,
+            emailVerified: treatEmailAsVerified(user.emailVerified),
             status: user.status,
             createdAt: user.createdAt,
             updatedAt: user.updatedAt,

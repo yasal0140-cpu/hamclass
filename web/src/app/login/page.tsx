@@ -2,7 +2,7 @@
 import { apiBase } from '../../lib/api-url';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { useRouter, useSearchParams } from 'next/navigation';
@@ -12,6 +12,11 @@ import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { parseApiError } from '@/lib/api-error';
 import { getSafeReturnTo } from '@/lib/safe-return-to';
+import {
+  DEFAULT_PUBLIC_CONFIG,
+  fetchPublicConfig,
+  type PublicConfig,
+} from '@/lib/public-config';
 import fa from '@/locales/fa';
 
 type LoginForm = {
@@ -45,6 +50,17 @@ export default function LoginPage() {
   const [resending, setResending] = useState(false);
   const [resendMessage, setResendMessage] = useState<string | null>(null);
   const [resendError, setResendError] = useState<string | null>(null);
+  const [config, setConfig] = useState<PublicConfig>(DEFAULT_PUBLIC_CONFIG);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPublicConfig().then((value) => {
+      if (active) setConfig(value);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const onSubmit = async (data: LoginForm) => {
     setError(null);
@@ -161,6 +177,17 @@ export default function LoginPage() {
             <p className="text-center text-muted-foreground">{fa.signInIntro}</p>
           </div>
 
+          {searchParams.get('registered') === 'true' && (
+            <Card className="p-4 border-green-200 bg-green-50">
+              <div className="flex items-start gap-3">
+                <AlertTriangle className="h-5 w-5 text-green-600 shrink-0 mt-0.5" />
+                <p className="text-sm text-green-900" role="status">
+                  {fa.registeredSuccess}
+                </p>
+              </div>
+            </Card>
+          )}
+
           {searchParams.get('passwordUpdated') === 'true' && (
             <Card className="p-4 border-green-200 bg-green-50">
               <div className="flex items-start gap-3">
@@ -230,14 +257,16 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <p className="text-center text-sm text-muted-foreground">
-            <Link
-              href="/forgot-password"
-              className="text-primary hover:underline"
-            >
-              {fa.forgotPassword}
-            </Link>
-          </p>
+          {config.emailDeliveryConfigured && (
+            <p className="text-center text-sm text-muted-foreground">
+              <Link
+                href="/forgot-password"
+                className="text-primary hover:underline"
+              >
+                {fa.forgotPassword}
+              </Link>
+            </p>
+          )}
 
           <p className="text-center text-sm text-muted-foreground">
             {fa.noAccount}{' '}

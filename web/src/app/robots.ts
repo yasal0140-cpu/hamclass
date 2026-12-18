@@ -14,8 +14,6 @@ export default function robots(): MetadataRoute.Robots {
           '/policies',
           '/login',
           '/register',
-          '/forgot-password',
-          '/verify-email',
         ],
         disallow: [
           '/dashboard/',

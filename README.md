@@ -96,7 +96,7 @@ With the API still running:
 pnpm smoke:api
 ```
 
-The smoke test checks Swagger, registration, email verification, login state handling (unverified/suspended/wrong-password), every seeded demo account, profile/avatar validation, ad create/edit/lifecycle/delete and guest search filters, booking accept/decline authorization, payment/review flows, reports, admin moderation/restore and university suggestions, account export, malformed-UUID 400 handling, wrong-role 401/403 checks, and a broad GET sweep for 500 errors. It prints a PASS/FAIL table and exits non-zero on failure. It takes about a minute because it waits for a booking slot to end. It also creates test records (an account, ads, bookings, payments, and so on); run `pnpm db:reset` afterwards if you want the pristine seed data back.
+The smoke test checks Swagger, registration, the public demo config and email-verification flag behavior, login state handling (suspended/wrong-password), every seeded demo account, profile/avatar validation, ad create/edit/lifecycle/delete and guest search filters, booking accept/decline authorization, payment/review flows, reports, admin moderation/restore and university suggestions, account export, malformed-UUID 400 handling, wrong-role 401/403 checks, and a broad GET sweep for 500 errors. It prints a PASS/FAIL table and exits non-zero on failure. It takes about a minute because it waits for a booking slot to end. It also creates test records (an account, ads, bookings, payments, and so on); run `pnpm db:reset` afterwards if you want the pristine seed data back.
 
 > Verified on 2026-12-18 against real PostgreSQL: `pnpm smoke:api` passed **727/727** checks; API unit tests **741/741** (74 suites) and web tests **17/17** (3 suites) passed; `pnpm typecheck`, `pnpm lint`, `pnpm db:validate`, and `pnpm build` passed. The quick-start setup itself was previously verified from a clean volume on 2026-12-01.
 
@@ -111,7 +111,7 @@ pnpm e2e
 `pnpm e2e` runs two Playwright suites and prints PASS/FAIL tables:
 
 - `pnpm e2e:create-ad` logs in as `tutor_math` through the real UI, checks per-field Persian validation errors on `/ad/create`, creates a draft ad with a valid UUID university and a normal toman price, asserts the POST response is HTTP 201 with no unexpected console errors or CSP violations, checks the ad appears in `/dashboard/my-ads`, and verifies the persisted row directly in PostgreSQL.
-- `pnpm e2e:ui` checks unverified login (Persian verify-email message + resend action), suspended login (clear message without resend), profile edit per-field validation, saving a blank optional major, the avatar validation error, and logout.
+- `pnpm e2e:ui` checks the login page state (hidden forgot-password link with no mail delivery), suspended login message, normal `unverified_user` login, profile edit per-field validation, saving a blank optional major, avatar validation errors, and logout.
 
 Playwright is a root devDependency. Install its Chromium once with `pnpm exec playwright install chromium`, or let the scripts use an existing Chromium/Edge/Chrome (common Windows paths are auto-detected; set `BROWSER_EXECUTABLE` to override). In the 2026-12-18 environment Playwright's Chromium download was blocked with HTTP 403, so the scripts used the locally installed Microsoft Edge (`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`) via `executablePath`; if no browser binary is found the scripts exit non-zero with a clear message. Both suites mutate demo data (draft ads, profile blank-major check); run `pnpm db:reset` to restore seed data. Logs/screenshots go to the ignored `e2e-artifacts/` directory.
 
@@ -136,11 +136,21 @@ Mailpit is behind the Compose `extras` profile and is not needed for the demo:
 docker compose --profile extras up -d mailpit
 ```
 
-The application defaults to `MAIL_TRANSPORT=console`, so verification and password-reset links are written to the API console and `api/.dev-outbox.log`; Mailpit will not receive them unless you configure SMTP in `api/.env`.
+The application defaults to `MAIL_TRANSPORT=console`, so verification (only when `REQUIRE_EMAIL_VERIFICATION=true`) and password-reset links are written to the API console and `api/.dev-outbox.log`; Mailpit will not receive them unless you configure SMTP in `api/.env`.
+
+### Email verification flag
+
+`REQUIRE_EMAIL_VERIFICATION` defaults to `false`. In the default demo mode every account is treated as verified: registration signs the user in and redirects to login with a success message, the `/verify-email` page is gone, and verification endpoints remain available only for the flag-on mode. Email format and uniqueness are still validated. The forgot-password-by-email link is hidden unless email delivery can actually send mail (`MAIL_TRANSPORT` other than console); navigating to `/forgot-password` directly shows how to contact support. Set `REQUIRE_EMAIL_VERIFICATION=true` to restore the original verification-link flow.
+
+## Demo changes
+
+Changes made for the course demo on branch `demo-fixes`:
+
+1. **Email verification bypass flag.** `REQUIRE_EMAIL_VERIFICATION` (default `false`) treats accounts as verified, removes the verify-email page/banners/links, seeds `unverified_user` as a normal account, exposes `GET /api/v1/config/public`, and hides email-based password reset when mail delivery is not configured.
 
 ## Demo accounts
 
-All accounts are created by the seed. The last two cannot sign in by design, which is useful for demonstrating the verification and suspension rules.
+All accounts are created by the seed. Only `suspended_user` cannot sign in by design. `unverified_user` signs in normally because email verification is off by default.
 
 | Role | Username | Password | Notes |
 | --- | --- | --- | --- |
@@ -150,7 +160,7 @@ All accounts are created by the seed. The last two cannot sign in by design, whi
 | Moderator | `moderator` | `moderator123` | Moderation and report queues |
 | Support | `support_agent` | `support123` | User search, profiles, internal notes |
 | Finance admin | `finance_admin` | `finance123` | Payouts and reconciliation |
-| Unverified | `unverified_user` | `unverified123` | Login is rejected by design |
+| Unverified (demo) | `unverified_user` | `unverified123` | Normal active account while verification flag is off |
 | Suspended | `suspended_user` | `suspended123` | Login is rejected by design |
 
 Support is intentionally least-privilege: it can search users, read profiles, and add internal notes, but cannot suspend users, moderate content, view finance, or change settings. Finance settings require a second finance-admin or super-admin approval.
@@ -215,7 +225,7 @@ The PRD splits requirements into Must, Should, and Won't priorities. This protot
 - **Email is local-only.** The default transport writes messages to the API console and `api/.dev-outbox.log`. Mailpit is optional and does not receive application mail unless SMTP is configured.
 - **Optional infrastructure is off.** Redis and S3/MinIO are disabled by default; the outbox worker and analytics run in-process, and resource files use local disk storage.
 - **Single API instance.** Background email processing assumes one API instance; there is no external queue or horizontal-scaling design.
-- **Demo security only.** Seeded passwords and `.env.example` secrets are development-only. `unverified_user` and `suspended_user` are intentionally rejected, and administrator MFA is not implemented. The repository includes a tracked-file secret scan and `docs/SECURITY.md`, but secret-manager isolation, log-store ACLs, and image scanning are deployment responsibilities.
+- **Demo security only.** Seeded passwords and `.env.example` secrets are development-only. `suspended_user` is intentionally rejected, email verification is off by default for the demo, and administrator MFA is not implemented. The repository includes a tracked-file secret scan and `docs/SECURITY.md`, but secret-manager isolation, log-store ACLs, and image scanning are deployment responsibilities.
 - **Security review scope.** A manual Phase 15 review covered auth/session, IDOR, uploads, callbacks, refunds, payouts, and admin routes. Critical/high findings were fixed (buyer confirmation is demo-provider-only and bound to the issued reference; payout verification is finance-only; booking expiration is admin-only; buyer class refunds follow the 24-hour/50% policy; ad edits are allow-listed; reset/verification logs no longer contain email). It is not a third-party penetration test; notification/resource edit DTO hardening, MFA, and shared rate limiting remain future work. See `docs/SECURITY.md` for the findings and accepted low risks.
 - **Privacy baseline only.** `docs/PRIVACY.md` and `/policies#privacy` are course-project documentation, not legal advice or an approved privacy program. Payout account references are encrypted at rest with AES-256-GCM (`FIELD_ENCRYPTION_KEY`), but no scheduled retention purge, data-subject request queue, or processor agreement is implemented; an operator must add those before using real personal or financial data.
 - **Reliability targets are not monitored.** `docs/RELIABILITY.md` defines course-project SLOs, readiness/liveness endpoints, outbox dead-letter handling, and RPO/RTO targets. A local staging restore drill passed 33/33 checks and a local load test passed 368/368 checks with every PRD/SLO latency target at pilot margin on 2026-12-05 (`docs/runbooks/restore-drill.md`, `docs/runbooks/load-test.md`); an 8-way same-tutor stress scenario stayed functional but exceeded some write and download SLOs. Both drills are short local runs, the backup dump is plaintext and restored in place, and there is still no APM/pager, encrypted off-host backup schedule, soak test, or production-scale recovery/capacity proof.
@@ -226,7 +236,8 @@ The PRD splits requirements into Must, Should, and Won't priorities. This protot
 
 ## Assumptions
 
-- **Course-project demo scope.** No production, legal, or privacy decisions are made here. The app assumes fake payments, console/outbox email, local disk storage, a single API process with in-memory rate limits, and seeded demo accounts, as listed under Known limitations.
+- **Course-project demo scope.** No production, legal, or privacy decisions are made here. The app assumes simulated/manual payments, console/outbox email, local disk storage, a single API process with in-memory rate limits, and seeded demo accounts, as listed under Known limitations.
+- **Demo defaults.** `REQUIRE_EMAIL_VERIFICATION=false` is intentional for the demo (accounts are treated as verified while the verification API remains for flag-on mode).
 - **Browser availability.** Browser e2e assumes Playwright Chromium is installed; if not, it uses a locally installed Edge/Chrome (auto-detected or `BROWSER_EXECUTABLE`). The 2026-12-18 verification used installed Microsoft Edge because Playwright's Chromium download returned HTTP 403.
 - **Test environment.** Smoke and e2e assume the API is on `http://127.0.0.1:3001`, the web app is on `http://localhost:3000`, PostgreSQL is migrated/seeded with the demo accounts and approved University of Tehran, and test data is disposable (`pnpm db:reset` restores pristine seed data). `e2e:ui` temporarily clears `tutor_math`'s optional major and restores it only if it was originally set; the seeded state has `Mathematics`.
 - **Error contract.** API error messages remain English for API clients and tests; the web app translates known messages and per-field validation errors to Persian with `parseApiError`, falling back to generic Persian text rather than showing raw English. Authentication responses reveal `EMAIL_NOT_VERIFIED` (with the account email for the resend action) or `ACCOUNT_SUSPENDED` only after the password is verified, keeping unknown-user and wrong-password responses generic.

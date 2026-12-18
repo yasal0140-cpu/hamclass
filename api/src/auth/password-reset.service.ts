@@ -10,6 +10,7 @@ import { isStrongPassword, normalizeEmail } from '../user/identity';
 import { FixedWindowLimiter } from './fixed-window-limiter';
 import { MailService } from '../mail/mail.service';
 import { OutboxService } from '../mail/outbox.service';
+import { treatEmailAsVerified } from '../config/demo-flags';
 
 const RESET_MESSAGE =
   'If an active account matches that email, password reset instructions will be sent.';
@@ -51,7 +52,7 @@ export class PasswordResetService {
       !user ||
       user.status !== 'active' ||
       user.deletedAt ||
-      !user.emailVerified
+      !treatEmailAsVerified(user.emailVerified)
     ) {
       return { message: RESET_MESSAGE };
     }

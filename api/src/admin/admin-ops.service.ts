@@ -12,6 +12,7 @@ import { OutboxService } from '../mail/outbox.service';
 import { MailService } from '../mail/mail.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { OpsEventsService } from '../observability/ops-events.service';
+import { treatEmailAsVerified } from '../config/demo-flags';
 import {
   isMailTemplateName,
   type MailTemplateName,
@@ -84,7 +85,7 @@ export default class AdminOpsService {
   async searchUsers(query: string | undefined, limit = 25) {
     const take = Math.min(Math.max(limit, 1), 50);
     const q = query?.trim();
-    return this.prisma.user.findMany({
+    const users = await this.prisma.user.findMany({
       where: q
         ? {
             OR: [
@@ -107,6 +108,10 @@ export default class AdminOpsService {
       orderBy: { createdAt: 'desc' },
       take,
     });
+    return users.map((user) => ({
+      ...user,
+      emailVerified: treatEmailAsVerified(user.emailVerified),
+    }));
   }
 
   async getUserProfile(userId: string, actor: Actor) {
@@ -158,7 +163,14 @@ export default class AdminOpsService {
       }),
     ]);
     await this.record(actor.id, 'admin.user.view', 'user', userId);
-    return { user, notes, moderation };
+    return {
+      user: {
+        ...user,
+        emailVerified: treatEmailAsVerified(user.emailVerified),
+      },
+      notes,
+      moderation,
+    };
   }
 
   async listUserNotes(userId: string, actor: Actor) {

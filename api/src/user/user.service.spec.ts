@@ -101,6 +101,7 @@ describe('UserService', () => {
           adultConfirmedAt: expect.any(Date),
           passwordHash: '$argon2id$hashed_password',
           role: 'user',
+          emailVerified: true,
         },
       });
       expect(mockPrismaService.consent.createMany).toHaveBeenCalledWith({
@@ -114,7 +115,7 @@ describe('UserService', () => {
       });
       expect(
         mockEmailVerificationService.createVerificationRecord,
-      ).toHaveBeenCalledWith('user_1', 'test@example.com');
+      ).not.toHaveBeenCalled();
     });
 
     it('returns the same response when an email or username already exists', async () => {
@@ -177,24 +178,41 @@ describe('UserService', () => {
     });
 
     it('still registers when email verification delivery fails', async () => {
-      mockPrismaService.user.findFirst.mockResolvedValue(null);
-      (argon2.hash as jest.Mock).mockResolvedValue('$argon2id$hashed_password');
-      mockPrismaService.user.create.mockResolvedValue({
-        id: 'user_1',
-        ...createDto,
-        passwordHash: '$argon2id$hashed_password',
-        role: 'user',
-        emailVerified: false,
-      });
-      mockEmailVerificationService.createVerificationRecord.mockRejectedValue(
-        new Error('SMTP down'),
-      );
+      const previous = process.env.REQUIRE_EMAIL_VERIFICATION;
+      process.env.REQUIRE_EMAIL_VERIFICATION = 'true';
+      try {
+        mockPrismaService.user.findFirst.mockResolvedValue(null);
+        (argon2.hash as jest.Mock).mockResolvedValue(
+          '$argon2id$hashed_password',
+        );
+        mockPrismaService.user.create.mockResolvedValue({
+          id: 'user_1',
+          ...createDto,
+          passwordHash: '$argon2id$hashed_password',
+          role: 'user',
+          emailVerified: false,
+        });
+        mockEmailVerificationService.createVerificationRecord.mockRejectedValue(
+          new Error('SMTP down'),
+        );
 
-      const result = await service.create(createDto);
+        const result = await service.create(createDto);
 
-      expect(result).toEqual({ message: expect.any(String) });
-      expect(mockPrismaService.user.create).toHaveBeenCalled();
-      // Email failure is logged, not thrown; registration still succeeds.
+        expect(result).toEqual({ message: expect.any(String) });
+        expect(mockPrismaService.user.create).toHaveBeenCalledWith({
+          data: expect.objectContaining({ emailVerified: false }),
+        });
+        expect(
+          mockEmailVerificationService.createVerificationRecord,
+        ).toHaveBeenCalledWith('user_1', 'test@example.com');
+        // Email failure is logged, not thrown; registration still succeeds.
+      } finally {
+        if (previous === undefined) {
+          delete process.env.REQUIRE_EMAIL_VERIFICATION;
+        } else {
+          process.env.REQUIRE_EMAIL_VERIFICATION = previous;
+        }
+      }
     });
 
     it('fails with a clear error when password hashing fails', async () => {
@@ -258,12 +276,13 @@ describe('UserService', () => {
         });
       });
 
-      it('returns a distinct unverified response only after a valid password', async () => {
+      it('accepts an unverified account when verification is off (default)', async () => {
         mockPrismaService.user.findFirst.mockResolvedValue({
           ...user,
           emailVerified: false,
         });
         (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+        (argon2.hash as jest.Mock).mockResolvedValue('$argon2id$new-hash');
 
         await expect(
           service.authenticate(
@@ -271,14 +290,44 @@ describe('UserService', () => {
             'StrongPassword123!',
             '192.0.2.11',
           ),
-        ).rejects.toMatchObject({
-          status: HttpStatus.FORBIDDEN,
-          response: {
-            code: 'EMAIL_NOT_VERIFIED',
-            message: 'Email not verified',
-            email: 'test@example.com',
-          },
+        ).resolves.toMatchObject({ id: 'user_1', emailVerified: false });
+        expect(mockPrismaService.user.update).toHaveBeenCalledWith({
+          where: { id: 'user_1' },
+          data: { passwordHash: '$argon2id$new-hash' },
         });
+      });
+
+      it('returns a distinct unverified response only after a valid password', async () => {
+        const previous = process.env.REQUIRE_EMAIL_VERIFICATION;
+        process.env.REQUIRE_EMAIL_VERIFICATION = 'true';
+        try {
+          mockPrismaService.user.findFirst.mockResolvedValue({
+            ...user,
+            emailVerified: false,
+          });
+          (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+
+          await expect(
+            service.authenticate(
+              'test@example.com',
+              'StrongPassword123!',
+              '192.0.2.11',
+            ),
+          ).rejects.toMatchObject({
+            status: HttpStatus.FORBIDDEN,
+            response: {
+              code: 'EMAIL_NOT_VERIFIED',
+              message: 'Email not verified',
+              email: 'test@example.com',
+            },
+          });
+        } finally {
+          if (previous === undefined) {
+            delete process.env.REQUIRE_EMAIL_VERIFICATION;
+          } else {
+            process.env.REQUIRE_EMAIL_VERIFICATION = previous;
+          }
+        }
       });
 
       it('keeps the generic failure for an unverified account with a wrong password', async () => {

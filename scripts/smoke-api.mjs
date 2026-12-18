@@ -284,8 +284,17 @@ async function main() {
     `status=${r.status} count=${Array.isArray(r.body) ? r.body.length : 'n/a'}`,
   );
 
-  // --- registration -> verify -> login -> protected -> logout ---------------
-  const regCookies = cookies;
+  // --- registration -> login -> protected -> logout (verification off) -----
+  r = await call('/api/v1/config/public');
+  record(
+    'public config: email verification off by default, support email present',
+    r.status === 200 &&
+      r.body?.requireEmailVerification === false &&
+      r.body?.emailDeliveryConfigured === false &&
+      r.body?.supportEmail === 'yasal0140@gmail.com',
+    `status=${r.status} body=${JSON.stringify(r.body).slice(0, 160)}`,
+  );
+
   cookies = {};
   const regEmail = `smoke_${suffix}@example.com`;
   const regUsername = `smoke_${suffix}`.slice(0, 32);
@@ -309,27 +318,23 @@ async function main() {
     `status=${r.status} body=${JSON.stringify(r.body).slice(0, 200)}`,
   );
 
-  const verificationMail = await waitForOutbox(
-    (msg) =>
-      msg.kind === 'email-verification' &&
-      msg.to === regEmail &&
-      Boolean(msg.token),
-  );
-  const verifyToken = verificationMail?.token ?? null;
+  // Email format and uniqueness are still enforced.
+  r = await call('/api/v1/users/register', {
+    method: 'POST',
+    body: {
+      name: `Smoke Bad Email ${suffix}`,
+      email: 'not-an-email',
+      username: `bad${suffix}`.slice(0, 32),
+      password: regPassword,
+      adultConfirmed: true,
+      termsAccepted: true,
+      privacyAccepted: true,
+    },
+  });
   record(
-    'verification link available from dev outbox',
-    Boolean(verifyToken),
-    verificationMail ? 'outbox worker delivered' : 'timed out',
-  );
-
-  r = await call(
-    `/api/v1/email-verification/verify?token=${encodeURIComponent(verifyToken)}`,
-    { method: 'POST' },
-  );
-  record(
-    'verify email token',
-    r.status < 300,
-    `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`,
+    'register: invalid email rejected',
+    r.status === 400,
+    `status=${r.status}`,
   );
 
   r = await call('/api/v1/users/login', {
@@ -337,12 +342,12 @@ async function main() {
     body: { identifier: regUsername, password: regPassword },
   });
   record(
-    'login (registered user)',
+    'login (registered user, no email verification required)',
     r.status < 300 && cookies['session'],
-    `status=${r.status}`,
+    `status=${r.status} body=${JSON.stringify(r.body).slice(0, 120)}`,
   );
-  const regUserId = r.body && r.body.user ? r.body.user.id : undefined;
   const regSession = { session: cookies['session'] };
+  const regUserId = r.body?.user?.id ?? null;
 
   r = await call('/api/v1/profile/me');
   record(
@@ -507,11 +512,10 @@ async function main() {
     { u: 'moderator', p: 'moderator123', expect: 'ok' },
     { u: 'support_agent', p: 'support123', expect: 'ok' },
     { u: 'finance_admin', p: 'finance123', expect: 'ok' },
-    { u: 'unverified_user', p: 'unverified123', expect: 'reject' },
+    { u: 'unverified_user', p: 'unverified123', expect: 'ok' },
     { u: 'suspended_user', p: 'suspended123', expect: 'reject' },
   ];
   const sessions = {};
-  let unverifiedLoginEmail = 'unverified@ut.ac.ir';
   for (const account of demoAccounts) {
     cookies = {};
     const res = await call('/api/v1/users/login', {
@@ -523,16 +527,6 @@ async function main() {
     let detail = `status=${res.status}`;
     if (account.expect === 'ok') {
       pass = loggedIn;
-    } else if (account.u === 'unverified_user') {
-      if (typeof res.body?.email === 'string') {
-        unverifiedLoginEmail = res.body.email;
-      }
-      pass =
-        res.status === 403 &&
-        res.body?.code === 'EMAIL_NOT_VERIFIED' &&
-        res.body?.message === 'Email not verified' &&
-        Boolean(res.body?.email);
-      detail = `status=${res.status} code=${res.body?.code} message=${res.body?.message}`;
     } else if (account.u === 'suspended_user') {
       pass =
         res.status === 403 &&
@@ -557,15 +551,15 @@ async function main() {
     await sleep(120);
   }
 
-  // The unverified login response exposes the email for the resend action and
-  // the resend endpoint stays generic (no account enumeration).
+  // The resend endpoint stays available and generic (no account enumeration)
+  // even though verification is not required by default.
   cookies = {};
   r = await call('/api/v1/email-verification/resend', {
     method: 'POST',
-    body: { email: unverifiedLoginEmail },
+    body: { email: 'unverified@ut.ac.ir' },
   });
   record(
-    'unverified login: resend verification action',
+    'email verification resend endpoint stays generic',
     r.status < 300 &&
       r.body?.message ===
         'If the account can be verified, a verification email will be sent.',

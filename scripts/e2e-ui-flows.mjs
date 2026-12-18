@@ -73,6 +73,18 @@ function printTable() {
   console.log(`\n${passed}/${results.length} checks passed`);
 }
 
+async function gotoApp(page, path) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 120000 });
+      return;
+    } catch (error) {
+      if (attempt === 2 || !String(error).includes('ERR_ABORTED')) throw error;
+      await page.waitForTimeout(300);
+    }
+  }
+}
+
 async function submitLogin(page, identifier, password) {
   const responsePromise = page.waitForResponse(
     (response) =>
@@ -123,7 +135,7 @@ async function main() {
   });
 
   try {
-    // --- unverified login: distinct message + resend verification action ---
+    // --- login page: verification off, forgot-password hidden when no mail --
     await page.goto('/login', {
       waitUntil: 'domcontentloaded',
       timeout: 120000,
@@ -133,73 +145,48 @@ async function main() {
     await waitForReact(page);
     await page.waitForTimeout(300);
 
+    const forgotLinkVisible = await page
+      .getByRole('link', { name: 'گذرواژه را فراموش کرده‌اید؟' })
+      .isVisible()
+      .catch(() => false);
+    record(
+      'login: forgot-password link hidden when email delivery is not configured',
+      !forgotLinkVisible,
+      `visible=${forgotLinkVisible}`,
+    );
+
+    // unverified_user is treated like any other demo account by default.
     const unverifiedLogin = await submitLogin(
       page,
       'unverified_user',
       'unverified123',
     );
     await page
-      .getByText('ایمیل حساب شما هنوز تأیید نشده است', { exact: false })
-      .first()
-      .waitFor({ timeout: 15000 })
+      .waitForURL((url) => !url.pathname.startsWith('/login'), {
+        timeout: 30000,
+      })
       .catch(() => {});
-    const unverifiedVisible = await page
-      .getByText('ایمیل حساب شما هنوز تأیید نشده است', { exact: false })
-      .first()
+    const unverifiedLeftLogin = !new URL(page.url()).pathname.startsWith(
+      '/login',
+    );
+    const resendButtonShown = await page
+      .getByRole('button', { name: 'ارسال دوباره ایمیل تأیید' })
       .isVisible()
       .catch(() => false);
-    const resendButton = page.getByRole('button', {
-      name: 'ارسال دوباره ایمیل تأیید',
-    });
-    const resendVisible = await resendButton.isVisible().catch(() => false);
     record(
-      'unverified login shows Persian verify-email message and resend action',
-      unverifiedLogin.status === 403 &&
-        unverifiedLogin.body?.code === 'EMAIL_NOT_VERIFIED' &&
-        unverifiedVisible &&
-        resendVisible,
-      `status=${unverifiedLogin.status} code=${unverifiedLogin.body?.code} message=${unverifiedVisible} resend=${resendVisible}`,
+      'unverified_user logs in normally (verification off by default)',
+      unverifiedLogin.status < 300 &&
+        unverifiedLeftLogin &&
+        !resendButtonShown,
+      `status=${unverifiedLogin.status} url=${page.url()} resend=${resendButtonShown}`,
     );
 
-    if (resendVisible) {
-      const resendResponsePromise = page.waitForResponse(
-        (response) =>
-          response.url().includes('/api/v1/email-verification/resend') &&
-          response.request().method() === 'POST',
-        { timeout: 30000 },
-      );
-      await resendButton.click();
-      const resendResponse = await resendResponsePromise;
-      let resendBody = {};
-      try {
-        resendBody = await resendResponse.json();
-      } catch {
-        resendBody = {};
-      }
-      await page
-        .getByText('اگر این حساب قابل تأیید باشد', { exact: false })
-        .first()
-        .waitFor({ timeout: 15000 })
-        .catch(() => {});
-      const resentVisible = await page
-        .getByText('اگر این حساب قابل تأیید باشد', { exact: false })
-        .first()
-        .isVisible()
-        .catch(() => false);
-      record(
-        'resend verification action returns generic confirmation in Persian',
-        resendResponse.status() === 201 &&
-          typeof resendBody?.message === 'string' &&
-          resentVisible,
-        `status=${resendResponse.status()} message=${resentVisible}`,
-      );
-    } else {
-      record(
-        'resend verification action returns generic confirmation in Persian',
-        false,
-        'resend button not visible',
-      );
-    }
+    await context.clearCookies();
+    await page.waitForTimeout(300);
+    await gotoApp(page, '/login');
+    await page.locator('#login-identifier').waitFor({ timeout: 60000 });
+    await page.waitForLoadState('networkidle');
+    await waitForReact(page);
 
     // --- suspended login: clear suspended message, no resend action --------
     const suspendedLogin = await submitLogin(
@@ -244,10 +231,8 @@ async function main() {
       page.url(),
     );
 
-    await page.goto('/profile/settings', {
-      waitUntil: 'domcontentloaded',
-      timeout: 120000,
-    });
+    await page.waitForTimeout(300);
+    await gotoApp(page, '/profile/settings');
     await page.locator('#name').waitFor({ timeout: 60000 });
     await page.waitForLoadState('networkidle');
     await waitForReact(page);

@@ -54,6 +54,12 @@ const fa = {
   passwordResetFailed: 'بازنشانی گذرواژه انجام نشد یا پیوند معتبر نیست.',
   passwordMismatch: 'تکرار گذرواژه با گذرواژه یکسان نیست.',
   passwordUpdated: 'گذرواژه تغییر کرد؛ دوباره وارد شوید.',
+  registeredSuccess: 'حساب ساخته شد؛ اکنون وارد شوید.',
+  forgotPasswordUnavailableTitle:
+    'بازنشانی گذرواژه با ایمیل در این نسخه غیرفعال است',
+  forgotPasswordUnavailableBody:
+    'ارسال ایمیل در این محیط پیکربندی نشده است؛ برای بازیابی گذرواژه با پشتیبانی تماس بگیرید.',
+  contactSupport: 'تماس با پشتیبانی',
   passwordResetLinkHelp:
     'پیوند بازنشانی در صندوق ایمیل توسعه‌دهنده یا گزارش کنسول API ثبت می‌شود.',
   welcomeBack: 'خوش آمدید',

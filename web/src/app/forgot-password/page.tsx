@@ -2,7 +2,7 @@
 import { apiBase } from '../../lib/api-url';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Mail, AlertTriangle, ChevronRight } from 'lucide-react';
@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import fa from '@/locales/fa';
+import { fetchPublicConfig, type PublicConfig } from '@/lib/public-config';
 
 const forgotSchema = z.object({
   email: z.string().email(fa.invalidEmail),
@@ -24,6 +25,17 @@ export default function ForgotPasswordPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [sent, setSent] = useState(false);
+  const [config, setConfig] = useState<PublicConfig | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPublicConfig().then((value) => {
+      if (active) setConfig(value);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const onSubmit = async (data: { email: string }) => {
     setLoading(true);
@@ -65,12 +77,27 @@ export default function ForgotPasswordPage() {
           </div>
           <h1 className="text-3xl font-bold">{fa.resetPassword}</h1>
           <p className="text-muted-foreground">
-            {sent
+            {config && !config.emailDeliveryConfigured
+              ? fa.forgotPasswordUnavailableBody
+              : sent
               ? fa.passwordResetRequested
               : 'اگر حساب با این ایمیل وجود داشته باشد، پیوند بازنشانی ارسال می‌شود.'}
           </p>
 
-          {!sent && (
+          {config && !config.emailDeliveryConfigured && (
+            <Card className="p-6 space-y-4">
+              <h2 className="font-semibold text-ink">
+                {fa.forgotPasswordUnavailableTitle}
+              </h2>
+              <Button asChild>
+                <a href={`mailto:${config.supportEmail}`}>
+                  {fa.contactSupport}
+                </a>
+              </Button>
+            </Card>
+          )}
+
+          {config?.emailDeliveryConfigured && !sent && (
             <Card className="p-6">
               {error && (
                 <Card className="p-4 border-red-200 bg-red-50 mb-4">
@@ -107,6 +134,12 @@ export default function ForgotPasswordPage() {
             {fa.alreadyHaveAccount}{' '}
             <Link href="/login" className="text-primary hover:underline">
               {fa.signIn}
+            </Link>
+          </p>
+
+          <p className="text-center text-sm text-muted-foreground">
+            <Link href="/register" className="text-primary hover:underline">
+              {fa.registerFree}
             </Link>
           </p>
         </section>

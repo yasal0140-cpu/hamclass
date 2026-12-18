@@ -4,6 +4,7 @@ import {
   ForbiddenException,
   Injectable,
 } from '@nestjs/common';
+import { treatEmailAsVerified } from '../config/demo-flags';
 
 @Injectable()
 export class VerifiedUserGuard implements CanActivate {
@@ -12,7 +13,7 @@ export class VerifiedUserGuard implements CanActivate {
     if (user?.status !== 'active') {
       throw new ForbiddenException('Account is not active');
     }
-    if (!user?.emailVerified) {
+    if (!treatEmailAsVerified(Boolean(user?.emailVerified))) {
       throw new ForbiddenException('Email verification is required');
     }
     if (!user?.adultConfirmedAt) {
