@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 type AdForm = {
@@ -27,7 +28,12 @@ type AdForm = {
 };
 
 const adSchema = z.object({
-  universityId: z.string().uuid(fa.chooseUniversity),
+  universityId: z
+    .string({
+      required_error: fa.chooseUniversity,
+      invalid_type_error: fa.chooseUniversity,
+    })
+    .uuid(fa.chooseUniversity),
   courseTitle: z
     .string()
     .trim()
@@ -38,7 +44,10 @@ const adSchema = z.object({
       fa.publicTextBlocked,
     ),
   pricePerHourToman: z
-    .number()
+    .number({
+      required_error: fa.priceMustBePositive,
+      invalid_type_error: fa.priceMustBePositive,
+    })
     .int(fa.priceMustBePositive)
     .positive(fa.priceMustBePositive),
   deliveryMode: z.enum(['online', 'in_person', 'both']),
@@ -59,6 +68,17 @@ const adSchema = z.object({
   city: z.string().optional(),
   availabilityText: z.string().optional(),
   level: z.string().optional(),
+}).superRefine((value, context) => {
+  if (
+    (value.deliveryMode === 'in_person' || value.deliveryMode === 'both') &&
+    !value.city?.trim()
+  ) {
+    context.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['city'],
+      message: fa.cityRequiredInPerson,
+    });
+  }
 });
 
 const deliveryModes: { value: 'online' | 'in_person' | 'both'; label: string }[] = [
@@ -74,6 +94,8 @@ export default function CreateAdPage() {
     register,
     handleSubmit,
     reset,
+    setError: setFieldError,
+    clearErrors,
     formState: { errors },
   } = useForm<AdForm>({
     defaultValues: { deliveryMode: 'online' },
@@ -84,8 +106,24 @@ export default function CreateAdPage() {
   const onSubmit = async (data: AdForm) => {
     setSuccess(false);
     setError(null);
+    clearErrors();
+    const parsed = adSchema.safeParse({
+      ...data,
+      deliveryMode: localDeliveryMode,
+      city: data.city?.trim() || undefined,
+    });
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        const field = issue.path[0];
+        if (typeof field === 'string') {
+          setFieldError(field as keyof AdForm, { message: issue.message });
+        }
+      }
+      setError(parsed.error.issues[0]?.message || fa.validationFailed);
+      return;
+    }
+    const validated = parsed.data;
     try {
-      const validated = adSchema.parse(data);
       const apiUrl = apiBase();
       const response = await fetch(`${apiUrl}/api/v1/ads`, {
         method: 'POST',
@@ -97,7 +135,7 @@ export default function CreateAdPage() {
           universityId: validated.universityId,
           courseTitle: validated.courseTitle,
           pricePerHour: validated.pricePerHourToman * 10,
-          deliveryMode: localDeliveryMode,
+          deliveryMode: validated.deliveryMode,
           description: validated.description,
           topics: validated.topics,
           city: validated.city,
@@ -113,17 +151,30 @@ export default function CreateAdPage() {
           );
           return;
         }
-        throw new Error(fa.adCreateFailed);
+        const failure = await parseApiError(response, fa.adCreateFailed);
+        const formFields: Record<string, keyof AdForm> = {
+          universityId: 'universityId',
+          courseTitle: 'courseTitle',
+          pricePerHour: 'pricePerHourToman',
+          deliveryMode: 'deliveryMode',
+          description: 'description',
+          topics: 'topics',
+          city: 'city',
+          availabilityText: 'availabilityText',
+          level: 'level',
+        };
+        for (const [apiField, message] of Object.entries(failure.fieldErrors)) {
+          const formField = formFields[apiField];
+          if (formField) setFieldError(formField, { message });
+        }
+        setError(failure.message);
+        return;
       }
 
       setSuccess(true);
       reset();
-    } catch (submitError) {
-      setError(
-        submitError instanceof z.ZodError
-          ? submitError.issues[0]?.message || fa.submitError
-          : fa.adCreateFailed,
-      );
+    } catch {
+      setError(fa.adCreateFailed);
     }
   };
 
@@ -162,12 +213,15 @@ export default function CreateAdPage() {
             </Card>
           )}
 
-          <form onSubmit={handleSubmit(onSubmit)} className="space-y-6">
+          <form
+            onSubmit={handleSubmit(onSubmit)}
+            className="space-y-6"
+            noValidate
+          >
             <div className="space-y-4">
               <Controller
                 name="universityId"
                 control={control}
-                rules={{ required: true }}
                 render={({ field }) => (
                   <UniversityPicker
                     id="universityId"
@@ -178,13 +232,18 @@ export default function CreateAdPage() {
                   />
                 )}
               />
+              {errors.universityId?.message && (
+                <p className="text-xs text-coral-dark" role="alert">
+                  {errors.universityId.message}
+                </p>
+              )}
             </div>
 
             <div className="space-y-4">
               <Input
                 label={fa.adTitle}
                 id="courseTitle"
-                {...register('courseTitle', { required: true })}
+                {...register('courseTitle')}
                 helper={fa.coursePlaceholder}
                 error={errors.courseTitle?.message}
               />
@@ -197,12 +256,12 @@ export default function CreateAdPage() {
                   <Input
                     id="pricePerHourToman"
                     {...register('pricePerHourToman', {
-                      required: true,
                       valueAsNumber: true,
                     })}
                     type="number"
                     min="1"
-                    step="1000"
+                    step="1"
+                    inputMode="numeric"
                     className="pl-10"
                     error={errors.pricePerHourToman?.message}
                   />
