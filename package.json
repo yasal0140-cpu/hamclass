@@ -29,6 +29,9 @@
     "dev:api": "pnpm --filter api start:dev",
     "dev:web": "pnpm --filter web dev",
     "smoke:api": "node scripts/smoke-api.mjs",
+    "e2e": "node scripts/e2e-create-ad.mjs && node scripts/e2e-ui-flows.mjs",
+    "e2e:create-ad": "node scripts/e2e-create-ad.mjs",
+    "e2e:ui": "node scripts/e2e-ui-flows.mjs",
     "staging:reset": "node scripts/staging.mjs reset",
     "staging:api": "node scripts/staging.mjs api",
     "staging:rehearsal": "node scripts/staging.mjs rehearsal",
@@ -47,6 +50,7 @@
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "jest-axe": "^11.0.0",
     "jest-environment-jsdom": "^30.5.2",
+    "playwright": "^1.66.0",
     "prettier": "^3.9.10"
   }
 }
