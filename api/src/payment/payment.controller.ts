@@ -10,6 +10,7 @@ import {
   UseGuards,
   Request,
   Query,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import PaymentService from './payment.service';
 import { AuthGuard } from '../auth/auth.guard';
@@ -43,14 +44,17 @@ export default class PaymentController {
 
   @Get(':id')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async findOne(@Param('id') paymentId: string, @Request() req: any) {
+  async findOne(
+    @Param('id', ParseUUIDPipe) paymentId: string,
+    @Request() req: any,
+  ) {
     return this.paymentService.findById(paymentId, req.user.id, req.user.roles);
   }
 
   @Get('booking/:bookingId')
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async findByBooking(
-    @Param('bookingId') bookingId: string,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
     @Request() req: any,
   ) {
     return this.paymentService.findByBooking(
@@ -64,7 +68,7 @@ export default class PaymentController {
   @UseGuards(AuthGuard, VerifiedUserGuard)
   @RateLimit({ name: 'payments:confirm', limit: 30, windowMs: 60_000 })
   async confirm(
-    @Param('id') paymentId: string,
+    @Param('id', ParseUUIDPipe) paymentId: string,
     @Body() body: ConfirmPaymentDto,
     @Request() req: any,
   ) {
@@ -81,7 +85,7 @@ export default class PaymentController {
   @UseGuards(AuthGuard, VerifiedUserGuard)
   @RateLimit({ name: 'payments:simulate', limit: 30, windowMs: 60_000 })
   async simulate(
-    @Param('id') paymentId: string,
+    @Param('id', ParseUUIDPipe) paymentId: string,
     @Body()
     body: {
       scenario:
@@ -105,7 +109,10 @@ export default class PaymentController {
   @Post(':id/release')
   @UseGuards(AuthGuard, VerifiedUserGuard)
   @RateLimit({ name: 'payments:release', limit: 30, windowMs: 60_000 })
-  async release(@Param('id') paymentId: string, @Request() req: any) {
+  async release(
+    @Param('id', ParseUUIDPipe) paymentId: string,
+    @Request() req: any,
+  ) {
     return this.paymentService.releasePayment(
       paymentId,
       req.user.id,
@@ -117,7 +124,7 @@ export default class PaymentController {
   @UseGuards(AuthGuard, VerifiedUserGuard, RecentAuthGuard)
   @RateLimit({ name: 'payments:refund', limit: 10, windowMs: 60_000 })
   async refund(
-    @Param('id') paymentId: string,
+    @Param('id', ParseUUIDPipe) paymentId: string,
     @Body() body: { refundAmount: number },
     @Request() req: any,
   ) {

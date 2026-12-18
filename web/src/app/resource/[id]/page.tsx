@@ -8,6 +8,7 @@ import { formatToman } from 'shared';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState, LoadingState } from '@/components/StatusStates';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 type Listing = {
@@ -54,7 +55,10 @@ export default function ResourceDetailPage() {
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (!response.ok) throw new Error(fa.loadingError);
+        if (!response.ok) {
+          const failure = await parseApiError(response, fa.loadingError);
+          throw new Error(failure.message);
+        }
         setListing((await response.json()) as Listing);
       })
       .catch((requestError: unknown) => {
@@ -89,7 +93,11 @@ export default function ResourceDetailPage() {
         router.push(`/login?returnTo=${encodeURIComponent(`/resource/${id}`)}`);
         return;
       }
-      if (!orderResponse.ok) throw new Error(fa.resourceBuyFailed);
+      if (!orderResponse.ok) {
+        const failure = await parseApiError(orderResponse, fa.resourceBuyFailed);
+        setError(failure.message);
+        return;
+      }
       const order = (await orderResponse.json()) as { id: string };
 
       const paymentResponse = await fetch(`${apiUrl}/api/v1/payments`, {
@@ -99,15 +107,24 @@ export default function ResourceDetailPage() {
         body: JSON.stringify({
           resourceOrderId: order.id,
           type: 'resource',
-          provider: 'fake',
         }),
       });
-      if (!paymentResponse.ok) throw new Error(fa.resourceBuyFailed);
+      if (!paymentResponse.ok) {
+        const failure = await parseApiError(
+          paymentResponse,
+          fa.paymentFailed,
+        );
+        setError(failure.message);
+        return;
+      }
       const payment = (await paymentResponse.json()) as {
         id: string;
         providerRef?: string | null;
       };
-      if (!payment.providerRef) throw new Error(fa.resourceBuyFailed);
+      if (!payment.providerRef) {
+        setError(fa.paymentVerification);
+        return;
+      }
 
       const confirmResponse = await fetch(
         `${apiUrl}/api/v1/payments/${payment.id}/confirm`,
@@ -118,7 +135,14 @@ export default function ResourceDetailPage() {
           body: JSON.stringify({ providerRef: payment.providerRef }),
         },
       );
-      if (!confirmResponse.ok) throw new Error(fa.resourceBuyFailed);
+      if (!confirmResponse.ok) {
+        const failure = await parseApiError(
+          confirmResponse,
+          fa.resourceBuyFailed,
+        );
+        setError(failure.message);
+        return;
+      }
       router.push('/dashboard/purchases?success=true');
     } catch (requestError: unknown) {
       setError(
