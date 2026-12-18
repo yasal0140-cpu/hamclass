@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import fa from '../locales/fa';
 import { apiBase } from '../lib/api-url';
+import { parseApiError } from '../lib/api-error';
 
 type UniversityOption = {
   id: string;
@@ -51,7 +52,8 @@ export default function UniversityPicker({
           signal: controller.signal,
         });
         if (!response.ok) {
-          throw new Error(fa.loadingError);
+          const failure = await parseApiError(response, fa.loadingError);
+          throw new Error(failure.message);
         }
         setUniversities((await response.json()) as UniversityOption[]);
       } catch (requestError) {

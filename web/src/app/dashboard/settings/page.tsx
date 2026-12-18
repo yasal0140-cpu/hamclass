@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { EmptyState, LoadingState } from '@/components/StatusStates';
 import { apiBase } from '@/lib/api-url';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 type EmailCategory = {
@@ -34,7 +35,13 @@ export default function DashboardSettingsPage() {
       credentials: 'include',
     })
       .then(async (response) => {
-        if (!response.ok) throw new Error('خطا در دریافت تنظیمات ایمیل');
+        if (!response.ok) {
+          const failure = await parseApiError(
+            response,
+            'خطا در دریافت تنظیمات ایمیل',
+          );
+          throw new Error(failure.message);
+        }
         return (await response.json()) as PreferencesResponse;
       })
       .then((result) => {
@@ -72,10 +79,11 @@ export default function DashboardSettingsPage() {
         }),
       });
       if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(
-          problem?.message?.[0] ?? problem?.message ?? 'خطا در ذخیره تنظیمات',
+        const failure = await parseApiError(
+          response,
+          'خطا در ذخیره تنظیمات',
         );
+        throw new Error(failure.message);
       }
       setData((current) =>
         current

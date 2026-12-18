@@ -20,6 +20,7 @@ import { Skeleton } from '@/components/ui/Skeleton';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { Pagination } from '@/components/ui/Pagination';
 import UniversityPicker from '@/components/UniversityPicker';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 type SearchParams = {
@@ -126,18 +127,15 @@ export default function SearchPage() {
 
   const apiUrl = apiBase();
 
-  const buildQueryString = useCallback(
-    (params: SearchParams): string => {
-      const sp = new URLSearchParams();
-      Object.entries(params).forEach(([key, value]) => {
-        if (value !== undefined && value !== '' && value !== null) {
-          sp.set(key, String(value));
-        }
-      });
-      return sp.toString();
-    },
-    [],
-  );
+  const buildQueryString = useCallback((params: SearchParams): string => {
+    const sp = new URLSearchParams();
+    Object.entries(params).forEach(([key, value]) => {
+      if (value !== undefined && value !== '' && value !== null) {
+        sp.set(key, String(value));
+      }
+    });
+    return sp.toString();
+  }, []);
 
   const onSubmit = async (data: SearchForm) => {
     setLoading(true);
@@ -160,7 +158,10 @@ export default function SearchPage() {
     try {
       const queryString = buildQueryString(params);
       const response = await fetch(`${apiUrl}/api/v1/ads?${queryString}`);
-      if (!response.ok) throw new Error(fa.searchError);
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.searchError);
+        throw new Error(failure.message);
+      }
 
       const result: SearchResponse = await response.json();
       setResults(result.data);
@@ -172,8 +173,10 @@ export default function SearchPage() {
       });
 
       router.push(`/search?${queryString}`, { scroll: false });
-    } catch {
-      setError(fa.searchError);
+    } catch (requestError: unknown) {
+      setError(
+        requestError instanceof Error ? requestError.message : fa.searchError,
+      );
       setResults([]);
       setPagination({ total: 0, page: 1, limit: 12, totalPages: 1 });
     } finally {
@@ -194,7 +197,10 @@ export default function SearchPage() {
     try {
       const queryString = buildQueryString(params);
       const response = await fetch(`${apiUrl}/api/v1/ads?${queryString}`);
-      if (!response.ok) throw new Error(fa.searchError);
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.searchError);
+        throw new Error(failure.message);
+      }
 
       const result: SearchResponse = await response.json();
       setResults(result.data);
@@ -206,8 +212,10 @@ export default function SearchPage() {
       });
 
       router.push(`/search?${queryString}`, { scroll: false });
-    } catch {
-      setError(fa.searchError);
+    } catch (requestError: unknown) {
+      setError(
+        requestError instanceof Error ? requestError.message : fa.searchError,
+      );
       setResults([]);
     } finally {
       setLoading(false);
@@ -347,11 +355,7 @@ export default function SearchPage() {
             </div>
 
             <div className="flex flex-col sm:flex-row gap-4">
-              <Button
-                type="submit"
-                disabled={loading}
-                className="flex-1"
-              >
+              <Button type="submit" disabled={loading} className="flex-1">
                 {loading ? fa.searching : fa.searchButton}
               </Button>
               {hasActiveFilters() && (
@@ -384,7 +388,10 @@ export default function SearchPage() {
         {searched && !loading && !error && results.length === 0 && (
           <EmptyState
             title={fa.noResults}
-            description={fa.noResultsDescription ?? 'با تغییر فیلترها یا عبارت جست‌وجو، نتیجه بیشتری پیدا کنید.'}
+            description={
+              fa.noResultsDescription ??
+              'با تغییر فیلترها یا عبارت جست‌وجو، نتیجه بیشتری پیدا کنید.'
+            }
             action={
               <Button variant="outline" onClick={handleClearFilters}>
                 {fa.clearFilters ?? 'حذف فیلترها'}
@@ -412,13 +419,19 @@ export default function SearchPage() {
               </Select>
             </div>
 
-            <section aria-labelledby="search-results-heading" className="space-y-4">
+            <section
+              aria-labelledby="search-results-heading"
+              className="space-y-4"
+            >
               <h2 id="search-results-heading" className="sr-only">
                 {fa.results}
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
                 {results.map((ad) => (
-                  <Card key={ad.id} className="p-5 hover:shadow-md transition-shadow flex flex-col">
+                  <Card
+                    key={ad.id}
+                    className="p-5 hover:shadow-md transition-shadow flex flex-col"
+                  >
                     <div className="flex items-center gap-3 mb-4">
                       <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
                         {(ad.user.name || 'آموزشگار').charAt(0).toUpperCase()}
@@ -428,10 +441,7 @@ export default function SearchPage() {
                           {ad.user.name}
                         </h3>
                         <div className="flex items-center gap-2">
-                          <StatusBadge
-                            status={ad.deliveryMode}
-                            size="sm"
-                          />
+                          <StatusBadge status={ad.deliveryMode} size="sm" />
                           {ad.user.rating > 0 && (
                             <span className="text-sm text-amber-600 flex items-center gap-1">
                               ★ {ad.user.rating.toFixed(1)}
@@ -447,7 +457,9 @@ export default function SearchPage() {
                       {ad.courseTitle}
                     </h4>
                     <p className="text-sm text-muted-foreground mb-4 flex-1">
-                      {ad.university?.name || ad.user.university || fa.university}
+                      {ad.university?.name ||
+                        ad.user.university ||
+                        fa.university}
                     </p>
                     <div className="mt-auto flex items-center justify-between pt-4 border-t">
                       <span className="text-xl font-bold text-primary">

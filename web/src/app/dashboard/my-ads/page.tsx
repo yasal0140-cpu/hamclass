@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState, LoadingState } from '@/components/StatusStates';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 type Ad = {
@@ -49,7 +50,10 @@ export default function MyAdsPage() {
           );
           return;
         }
-        if (!response.ok) throw new Error(fa.loadingError);
+        if (!response.ok) {
+          const failure = await parseApiError(response, fa.loadingError);
+          throw new Error(failure.message);
+        }
         setAds((await response.json()) as Ad[]);
       })
       .catch((requestError: unknown) => {

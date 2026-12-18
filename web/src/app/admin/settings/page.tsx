@@ -9,6 +9,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState, LoadingState } from '@/components/StatusStates';
 import { useReauth } from '@/components/admin/Reauth';
 import { apiBase } from '@/lib/api-url';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 type EffectiveSetting = {
@@ -62,7 +63,10 @@ export default function AdminSettingsPage() {
       const response = await fetch(`${apiBase()}/api/v1/admin/settings`, {
         credentials: 'include',
       });
-      if (!response.ok) throw new Error(fa.loadingError);
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
+      }
       const data = (await response.json()) as {
         effective: Record<string, EffectiveSetting>;
         versions: SettingVersion[];
@@ -97,10 +101,8 @@ export default function AdminSettingsPage() {
         }),
       });
       if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(
-          problem?.message?.[0] ?? problem?.message ?? fa.loadingError,
-        );
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
       }
       setNotice(
         versions.some((item) => item.key === nextKey && item.status === 'pending')
@@ -133,10 +135,8 @@ export default function AdminSettingsPage() {
         },
       );
       if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(
-          problem?.message?.[0] ?? problem?.message ?? fa.loadingError,
-        );
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
       }
       setNotice(action === 'approve' ? 'نسخه تأیید شد.' : 'نسخه رد شد.');
       await load();

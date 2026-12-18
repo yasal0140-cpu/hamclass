@@ -10,6 +10,7 @@ import { Checkbox } from '@/components/ui/Checkbox';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { Textarea } from '@/components/ui/Textarea';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 export default function CreateResourcePage() {
@@ -55,8 +56,8 @@ export default function CreateResourcePage() {
       return;
     }
     if (!response.ok) {
-      const problem = await response.json().catch(() => null);
-      throw new Error(problem?.message?.[0] ?? problem?.message ?? fa.loadingError);
+      const failure = await parseApiError(response, fa.resourceCreateFailed);
+      throw new Error(failure.message);
     }
     return (await response.json()) as { id: string };
   };
@@ -91,8 +92,8 @@ export default function CreateResourcePage() {
         },
       );
       if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(problem?.message?.[0] ?? problem?.message ?? fa.loadingError);
+        const failure = await parseApiError(response, fa.resourceUploadFailed);
+        throw new Error(failure.message);
       }
       const uploaded = (await response.json()) as {
         fileName: string;
@@ -124,8 +125,8 @@ export default function CreateResourcePage() {
         { method: 'POST', credentials: 'include' },
       );
       if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(problem?.message?.[0] ?? problem?.message ?? fa.loadingError);
+        const failure = await parseApiError(response, fa.resourcePublishFailed);
+        throw new Error(failure.message);
       }
       router.push('/dashboard/my-resources');
     } catch (requestError: unknown) {

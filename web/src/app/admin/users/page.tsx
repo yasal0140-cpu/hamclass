@@ -11,6 +11,7 @@ import { Textarea } from '@/components/ui/Textarea';
 import { EmptyState, LoadingState } from '@/components/StatusStates';
 import { useReauth } from '@/components/admin/Reauth';
 import { apiBase } from '@/lib/api-url';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 type SearchUser = {
@@ -89,7 +90,10 @@ export default function AdminUsersPage() {
           `${apiBase()}/api/v1/admin/users/${encodeURIComponent(userId)}/profile`,
           { credentials: 'include' },
         );
-        if (!response.ok) throw new Error(fa.loadingError);
+        if (!response.ok) {
+          const failure = await parseApiError(response, fa.loadingError);
+          throw new Error(failure.message);
+        }
         setProfile((await response.json()) as Profile);
       } catch (requestError) {
         setProfile(null);
@@ -111,7 +115,10 @@ export default function AdminUsersPage() {
         `${apiBase()}/api/v1/admin/users/search?q=${encodeURIComponent(value)}&limit=25`,
         { credentials: 'include' },
       );
-      if (!response.ok) throw new Error(fa.loadingError);
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
+      }
       setUsers((await response.json()) as SearchUser[]);
     } catch (requestError) {
       setError(
@@ -147,10 +154,8 @@ export default function AdminUsersPage() {
         },
       );
       if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(
-          problem?.message?.[0] ?? problem?.message ?? fa.loadingError,
-        );
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
       }
       return response;
     } finally {

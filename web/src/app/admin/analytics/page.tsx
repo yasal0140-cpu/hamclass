@@ -5,6 +5,7 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState, ErrorState, LoadingState } from '@/components/StatusStates';
 import { Select } from '@/components/ui/Select';
 import { apiBase } from '@/lib/api-url';
+import { parseApiError } from '@/lib/api-error';
 
 type FunnelStage = {
   name: string;
@@ -58,11 +59,11 @@ export default function AdminAnalyticsPage() {
         { credentials: 'include' },
       );
       if (!response.ok) {
-        throw new Error(
-          response.status === 403
-            ? 'دسترسی به تحلیل قیف ندارید.'
-            : 'خطا در دریافت تحلیل قیف',
-        );
+        const failure = await parseApiError(response, 'خطا در دریافت تحلیل قیف');
+        if (response.status === 403 && failure.message === 'خطا در دریافت تحلیل قیف') {
+          throw new Error('دسترسی به تحلیل قیف ندارید.');
+        }
+        throw new Error(failure.message);
       }
       setData((await response.json()) as FunnelResponse);
     } catch (requestError) {

@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/Card';
 import { EmptyState, LoadingState } from '@/components/StatusStates';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { apiBase } from '@/lib/api-url';
+import { parseApiError } from '@/lib/api-error';
 
 type OutboxStats = {
   counts: Record<string, number>;
@@ -97,7 +98,13 @@ export default function AdminOutboxPage() {
           credentials: 'include',
         }),
       ]);
-      if (!outboxResponse.ok) throw new Error('خطا در دریافت صندوق ارسال');
+      if (!outboxResponse.ok) {
+        const failure = await parseApiError(
+          outboxResponse,
+          'خطا در دریافت صندوق ارسال',
+        );
+        throw new Error(failure.message);
+      }
       const data = (await outboxResponse.json()) as {
         stats: OutboxStats;
         messages: OutboxMessage[];
@@ -133,10 +140,8 @@ export default function AdminOutboxPage() {
         body: body ? JSON.stringify(body) : undefined,
       });
       if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(
-          problem?.message?.[0] ?? problem?.message ?? 'خطا در انجام عملیات',
-        );
+        const failure = await parseApiError(response, 'خطا در انجام عملیات');
+        throw new Error(failure.message);
       }
       setNotice('عملیات انجام شد.');
       await load();
@@ -156,7 +161,13 @@ export default function AdminOutboxPage() {
         `${apiBase()}/api/v1/admin/outbox/templates/${encodeURIComponent(template)}/preview`,
         { credentials: 'include' },
       );
-      if (!response.ok) throw new Error('پیش‌نمایش در دسترس نیست');
+      if (!response.ok) {
+        const failure = await parseApiError(
+          response,
+          'پیش‌نمایش در دسترس نیست',
+        );
+        throw new Error(failure.message);
+      }
       const data = (await response.json()) as { subject: string; html: string };
       setPreview({ subject: data.subject, html: data.html });
     } catch (requestError) {

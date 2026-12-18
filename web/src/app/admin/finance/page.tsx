@@ -8,6 +8,7 @@ import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState, LoadingState } from '@/components/StatusStates';
 import { useReauth } from '@/components/admin/Reauth';
 import { apiBase } from '@/lib/api-url';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 type Tab =
@@ -66,7 +67,10 @@ export default function AdminFinancePage() {
       const response = await fetch(`${apiBase()}${pathFor(tab)}`, {
         credentials: 'include',
       });
-      if (!response.ok) throw new Error(fa.loadingError);
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
+      }
       setData(await response.json());
     } catch (requestError) {
       setData(null);
@@ -90,10 +94,8 @@ export default function AdminFinancePage() {
         { credentials: 'include' },
       );
       if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(
-          problem?.message?.[0] ?? problem?.message ?? fa.loadingError,
-        );
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
       }
       const payload = (await response.json()) as {
         filename: string;

@@ -6,6 +6,7 @@ import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { EmptyState, LoadingState } from '@/components/StatusStates';
 import { apiBase } from '@/lib/api-url';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 type AuditEvent = {
@@ -34,7 +35,10 @@ export default function AdminAuditPage() {
       const response = await fetch(`${apiBase()}/api/v1/admin/audit${query}`, {
         credentials: 'include',
       });
-      if (!response.ok) throw new Error(fa.loadingError);
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
+      }
       setEvents((await response.json()) as AuditEvent[]);
     } catch (requestError) {
       setError(

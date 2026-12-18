@@ -9,6 +9,7 @@ import {
 } from '@/components/StatusStates';
 import { Select } from '@/components/ui/Select';
 import { apiBase } from '@/lib/api-url';
+import { parseApiError } from '@/lib/api-error';
 
 type OutcomeTotal = {
   name: string;
@@ -107,11 +108,17 @@ export default function AdminOpsPage() {
         { credentials: 'include' },
       );
       if (!response.ok) {
-        throw new Error(
-          response.status === 403
-            ? 'دسترسی به مشاهدات عملیاتی ندارید.'
-            : 'خطا در دریافت مشاهدات عملیاتی',
+        const failure = await parseApiError(
+          response,
+          'خطا در دریافت مشاهدات عملیاتی',
         );
+        if (
+          response.status === 403 &&
+          failure.message === 'خطا در دریافت مشاهدات عملیاتی'
+        ) {
+          throw new Error('دسترسی به مشاهدات عملیاتی ندارید.');
+        }
+        throw new Error(failure.message);
       }
       setData((await response.json()) as OpsResponse);
     } catch (requestError) {

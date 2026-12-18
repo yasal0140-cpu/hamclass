@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { CheckCircle2, AlertCircle, Mail, ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 export default function VerifyEmailPage() {
@@ -18,6 +19,9 @@ export default function VerifyEmailPage() {
     'idle' | 'verifying' | 'success' | 'error'
   >('idle');
   const [message, setMessage] = useState('');
+  const [resending, setResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
+  const [resendError, setResendError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!token) {
@@ -31,7 +35,7 @@ export default function VerifyEmailPage() {
       try {
         const apiUrl = apiBase();
         const response = await fetch(
-          `${apiUrl}/api/v1/email-verification/verify?token=${token}`,
+          `${apiUrl}/api/v1/email-verification/verify?token=${encodeURIComponent(token)}`,
           { method: 'POST' },
         );
 
@@ -39,8 +43,9 @@ export default function VerifyEmailPage() {
           setStatus('success');
           setMessage(fa.emailVerified);
         } else {
+          const failure = await parseApiError(response, fa.verifyFailed);
           setStatus('error');
-          setMessage(fa.verifyFailed);
+          setMessage(failure.message);
         }
       } catch (err) {
         setStatus('error');
@@ -50,6 +55,33 @@ export default function VerifyEmailPage() {
 
     verify();
   }, [token]);
+
+  const resend = async () => {
+    if (!email) return;
+    setResending(true);
+    setResendMessage(null);
+    setResendError(null);
+    try {
+      const response = await fetch(`${apiBase()}/api/v1/email-verification/resend`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email }),
+      });
+      if (!response.ok) {
+        const failure = await parseApiError(
+          response,
+          fa.resendVerificationFailed,
+        );
+        setResendError(failure.message);
+        return;
+      }
+      setResendMessage(fa.verificationResent);
+    } catch {
+      setResendError(fa.resendVerificationFailed);
+    } finally {
+      setResending(false);
+    }
+  };
 
   return (
     <main className="min-h-screen bg-background p-4" id="main-content">
@@ -101,9 +133,28 @@ export default function VerifyEmailPage() {
                 </h1>
                 <p className="text-muted-foreground">{message}</p>
                 {email && (
-                  <p className="text-sm text-muted-foreground mt-2">
-                    {fa.loginFailed}
-                  </p>
+                  <div className="space-y-2">
+                    <button
+                      type="button"
+                      onClick={resend}
+                      disabled={resending}
+                      className="text-sm font-medium text-primary underline disabled:opacity-50"
+                    >
+                      {resending
+                        ? fa.resendingVerification
+                        : fa.resendVerification}
+                    </button>
+                    {resendMessage && (
+                      <p role="status" className="text-sm text-green-800">
+                        {resendMessage}
+                      </p>
+                    )}
+                    {resendError && (
+                      <p role="alert" className="text-sm text-red-800">
+                        {resendError}
+                      </p>
+                    )}
+                  </div>
                 )}
               </>
             )}

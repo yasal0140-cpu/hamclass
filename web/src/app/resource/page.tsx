@@ -9,6 +9,7 @@ import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Select } from '@/components/ui/Select';
 import { EmptyState, LoadingState } from '@/components/StatusStates';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 type Listing = {
@@ -56,7 +57,10 @@ export default function ResourceMarketPage() {
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (!response.ok) throw new Error(fa.loadingError);
+        if (!response.ok) {
+          const failure = await parseApiError(response, fa.loadingError);
+          throw new Error(failure.message);
+        }
         const data = (await response.json()) as { data: Listing[]; total: number };
         setListings(data.data);
         setTotal(data.total);

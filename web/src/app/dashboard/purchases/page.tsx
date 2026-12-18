@@ -8,6 +8,8 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState, LoadingState } from '@/components/StatusStates';
+import { useReauth } from '@/components/admin/Reauth';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 type Purchase = {
@@ -40,6 +42,7 @@ type Purchase = {
 const apiUrl = apiBase();
 
 export default function PurchasesPage() {
+  const { fetchWithReauth, dialog } = useReauth();
   const [purchases, setPurchases] = useState<Purchase[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -51,7 +54,7 @@ export default function PurchasesPage() {
     setRefundingId(purchase.id);
     setError(null);
     try {
-      const response = await fetch(
+      const response = await fetchWithReauth(
         `${apiUrl}/api/v1/payments/${purchase.paymentId}/refund`,
         {
           method: 'POST',
@@ -61,8 +64,8 @@ export default function PurchasesPage() {
         },
       );
       if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(problem?.message?.[0] ?? problem?.message ?? fa.loadingError);
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
       }
       window.location.reload();
     } catch (requestError: unknown) {
@@ -71,7 +74,7 @@ export default function PurchasesPage() {
       );
       setRefundingId(null);
     }
-  }, []);
+  }, [fetchWithReauth]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -86,7 +89,10 @@ export default function PurchasesPage() {
           );
           return;
         }
-        if (!response.ok) throw new Error(fa.loadingError);
+        if (!response.ok) {
+          const failure = await parseApiError(response, fa.loadingError);
+          throw new Error(failure.message);
+        }
         setPurchases((await response.json()) as Purchase[]);
       })
       .catch((requestError: unknown) => {
@@ -116,8 +122,8 @@ export default function PurchasesPage() {
         },
       );
       if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(problem?.message?.[0] ?? problem?.message ?? fa.loadingError);
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
       }
       const data = (await response.json()) as { downloadUrl: string };
       window.location.assign(`${apiUrl}${data.downloadUrl}`);
@@ -220,6 +226,7 @@ export default function PurchasesPage() {
           </div>
         )}
       </div>
+      {dialog}
     </main>
   );
 }

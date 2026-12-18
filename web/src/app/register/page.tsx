@@ -12,6 +12,7 @@ import UniversityPicker from '@/components/UniversityPicker';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 type RegistrationForm = {
@@ -47,8 +48,12 @@ const registerSchema = z.object({
   adultConfirmed: z.literal(true, {
     errorMap: () => ({ message: fa.confirmAdult }),
   }),
-  termsAccepted: z.literal(true),
-  privacyAccepted: z.literal(true),
+  termsAccepted: z.literal(true, {
+    errorMap: () => ({ message: fa.acceptTermsRequired }),
+  }),
+  privacyAccepted: z.literal(true, {
+    errorMap: () => ({ message: fa.acceptPrivacyRequired }),
+  }),
   universityId: z.string().uuid().optional().or(z.literal('')),
   major: z
     .string()
@@ -73,6 +78,7 @@ export default function RegisterPage() {
     control,
     register,
     handleSubmit,
+    setError: setFieldError,
     formState: { errors },
   } = useForm<RegistrationForm>();
   const [loading, setLoading] = useState(false);
@@ -94,18 +100,30 @@ export default function RegisterPage() {
       });
 
       if (!response.ok) {
-        let serverMessage = fa.registrationFailed;
-        try {
-          const body = await response.json();
-          if (typeof body.message === 'string') {
-            serverMessage = body.message;
-          } else if (Array.isArray(body.message)) {
-            serverMessage = body.message.join(' ');
-          }
-        } catch {
-          // Ignore JSON parse errors; use generic message.
+        const failure = await parseApiError(response, fa.registrationFailed);
+        const formFields = [
+          'name',
+          'email',
+          'username',
+          'password',
+          'universityId',
+          'major',
+          'biography',
+        ] as const;
+        for (const field of formFields) {
+          const message = failure.fieldErrors[field];
+          if (message) setFieldError(field, { message });
         }
-        throw new Error(serverMessage);
+        for (const field of [
+          'adultConfirmed',
+          'termsAccepted',
+          'privacyAccepted',
+        ] as const) {
+          const message = failure.fieldErrors[field];
+          if (message) setFieldError(field, { message });
+        }
+        setError(failure.message);
+        return;
       }
 
       router.push('/verify-email?email=' + encodeURIComponent(data.email));

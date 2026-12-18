@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { Card } from '@/components/ui/Card';
 import { LoadingState } from '@/components/StatusStates';
 import { apiBase } from '@/lib/api-url';
+import { parseApiError } from '@/lib/api-error';
 
 type UnsubscribeResult = {
   email: string;
@@ -32,13 +33,14 @@ export default function UnsubscribePage() {
       body: JSON.stringify({ token }),
     })
       .then(async (response) => {
-        const body = await response.json().catch(() => null);
         if (!response.ok) {
-          throw new Error(
-            body?.message?.[0] ?? body?.message ?? 'لینک لغو اشتراک معتبر نیست.',
+          const failure = await parseApiError(
+            response,
+            'لینک لغو اشتراک معتبر نیست.',
           );
+          throw new Error(failure.message);
         }
-        return body as UnsubscribeResult;
+        return (await response.json()) as UnsubscribeResult;
       })
       .then((body) => {
         setResult(body);

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
+import { parseApiError } from '../../lib/api-error';
 import fa from '../../locales/fa';
 
 type ResetForm = { password: string; confirmPassword: string };
@@ -14,12 +15,15 @@ const resetSchema = z
     password: z
       .string()
       .min(12, fa.passwordTooShort)
-      .regex(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/, fa.passwordTooShort),
+      .regex(
+        /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).+$/,
+        fa.passwordTooShort,
+      ),
     confirmPassword: z.string(),
   })
   .refine((value) => value.password === value.confirmPassword, {
     path: ['confirmPassword'],
-    message: fa.passwordResetFailed,
+    message: fa.passwordMismatch ?? fa.passwordResetFailed,
   });
 
 export default function ResetPasswordPage() {
@@ -27,12 +31,12 @@ export default function ResetPasswordPage() {
   const searchParams = useSearchParams();
   const token = searchParams.get('token') || '';
   const { register, handleSubmit } = useForm<ResetForm>();
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const onSubmit = async (data: ResetForm) => {
     setLoading(true);
-    setError(false);
+    setError(null);
     try {
       const validated = resetSchema.parse(data);
       const apiUrl = apiBase();
@@ -45,10 +49,19 @@ export default function ResetPasswordPage() {
           body: JSON.stringify({ token, password: validated.password }),
         },
       );
-      if (!response.ok) throw new Error(fa.passwordResetFailed);
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.passwordResetFailed);
+        throw new Error(failure.message);
+      }
       router.push('/login?passwordUpdated=true');
-    } catch {
-      setError(true);
+    } catch (requestError: unknown) {
+      setError(
+        requestError instanceof z.ZodError
+          ? requestError.issues[0]?.message || fa.passwordResetFailed
+          : requestError instanceof Error
+            ? requestError.message
+            : fa.passwordResetFailed,
+      );
     } finally {
       setLoading(false);
     }
@@ -63,7 +76,7 @@ export default function ResetPasswordPage() {
         <h1 className="text-2xl font-bold">{fa.resetPassword}</h1>
         {error && (
           <p role="alert" className="text-red-700">
-            {fa.passwordResetFailed}
+            {error}
           </p>
         )}
         <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
@@ -79,7 +92,10 @@ export default function ResetPasswordPage() {
             {...register('password')}
             className="w-full rounded-lg border p-2"
           />
-          <label htmlFor="confirm-password" className="block text-sm font-medium">
+          <label
+            htmlFor="confirm-password"
+            className="block text-sm font-medium"
+          >
             {fa.confirmPassword}
           </label>
           <input

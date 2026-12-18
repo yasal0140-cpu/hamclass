@@ -1,5 +1,6 @@
 'use client';
 import { apiBase } from '../../../lib/api-url';
+import { parseApiError } from '@/lib/api-error';
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -52,7 +53,10 @@ export default function AdminResourcesPage() {
           window.location.assign('/login');
           return;
         }
-        if (!response.ok) throw new Error(fa.loadingError);
+        if (!response.ok) {
+          const failure = await parseApiError(response, fa.loadingError);
+          throw new Error(failure.message);
+        }
         setListings((await response.json()) as ModerationListing[]);
       })
       .catch((requestError: unknown) => {
@@ -87,8 +91,8 @@ export default function AdminResourcesPage() {
         },
       );
       if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(problem?.message?.[0] ?? problem?.message ?? fa.loadingError);
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
       }
       setActionId(null);
       setReason('');

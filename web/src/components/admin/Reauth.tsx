@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
 import { apiBase } from '@/lib/api-url';
+import { parseApiError } from '@/lib/api-error';
 
 /**
  * Sensitive admin actions require a password confirmation within the last
@@ -48,7 +49,11 @@ export function useReauth() {
         body: JSON.stringify({ password }),
       });
       if (!response.ok) {
-        setError('تأیید رمز عبور ناموفق بود.');
+        const failure = await parseApiError(
+          response,
+          'تأیید رمز عبور ناموفق بود.',
+        );
+        setError(failure.message);
         return;
       }
       finish(true);

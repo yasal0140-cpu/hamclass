@@ -1,5 +1,6 @@
 'use client';
 import { apiBase } from '../../../lib/api-url';
+import { parseApiError } from '@/lib/api-error';
 
 import { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
@@ -55,14 +56,20 @@ export default function MyResourcesPage() {
       );
       return;
     }
-    if (!listingsResponse.ok) throw new Error(fa.loadingError);
+    if (!listingsResponse.ok) {
+      const failure = await parseApiError(listingsResponse, fa.loadingError);
+      throw new Error(failure.message);
+    }
     setListings((await listingsResponse.json()) as Listing[]);
 
     const ordersResponse = await fetch(
       `${apiUrl}/api/v1/resources/listings/orders/mine`,
       { credentials: 'include' },
     );
-    if (!ordersResponse.ok) throw new Error(fa.loadingError);
+    if (!ordersResponse.ok) {
+      const failure = await parseApiError(ordersResponse, fa.loadingError);
+      throw new Error(failure.message);
+    }
     const ordersData = (await ordersResponse.json()) as {
       orders: SellerOrder[];
       earnings: { pending: number; orderCount: number };
@@ -89,8 +96,8 @@ export default function MyResourcesPage() {
         credentials: 'include',
       });
       if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(problem?.message?.[0] ?? problem?.message ?? fa.loadingError);
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
       }
       await load();
     } catch (requestError: unknown) {
@@ -108,8 +115,8 @@ export default function MyResourcesPage() {
         { method: 'DELETE', credentials: 'include' },
       );
       if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(problem?.message?.[0] ?? problem?.message ?? fa.loadingError);
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
       }
       await load();
     } catch (requestError: unknown) {

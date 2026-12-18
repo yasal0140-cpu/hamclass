@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { parseApiError } from '../../lib/api-error';
 import fa from '../../locales/fa';
 
 const targetTypeLabels: Record<string, string> = {
@@ -33,6 +34,7 @@ export default function ReportPage() {
   const [submitting, setSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
 
   useEffect(() => {
     setTargetType(searchParams.get('targetType') || 'ad');
@@ -44,6 +46,7 @@ export default function ReportPage() {
     setSubmitting(true);
     setSuccessMessage(null);
     setErrorMessage(null);
+    setFieldErrors({});
     try {
       const apiUrl = apiBase();
       const response = await fetch(`${apiUrl}/api/v1/reports`, {
@@ -66,7 +69,9 @@ export default function ReportPage() {
         return;
       }
       if (!response.ok) {
-        setErrorMessage(fa.reportFailed);
+        const failure = await parseApiError(response, fa.reportFailed);
+        setFieldErrors(failure.fieldErrors);
+        setErrorMessage(failure.message);
         return;
       }
       setSuccessMessage(fa.reportSubmitted);
@@ -109,14 +114,22 @@ export default function ReportPage() {
                 </option>
               ))}
             </select>
+            {fieldErrors.targetType && (
+              <p role="alert" className="mt-1 text-xs text-red-700">
+                {fieldErrors.targetType}
+              </p>
+            )}
           </div>
-          <Input
-            id="targetId"
-            label="شناسه مورد گزارش‌شده"
-            value={targetId}
-            onChange={(event) => setTargetId(event.target.value)}
-            required
-          />
+          <div>
+            <Input
+              id="targetId"
+              label="شناسه مورد گزارش‌شده"
+              value={targetId}
+              onChange={(event) => setTargetId(event.target.value)}
+              error={fieldErrors.targetId}
+              required
+            />
+          </div>
           <div>
             <label htmlFor="category" className="mb-1 block font-medium">
               {fa.reportCategory}
@@ -133,6 +146,11 @@ export default function ReportPage() {
                 </option>
               ))}
             </select>
+            {fieldErrors.category && (
+              <p role="alert" className="mt-1 text-xs text-red-700">
+                {fieldErrors.category}
+              </p>
+            )}
           </div>
           <div>
             <label htmlFor="explanation" className="mb-1 block font-medium">
@@ -146,6 +164,11 @@ export default function ReportPage() {
               maxLength={2000}
               className="w-full rounded border p-2"
             />
+            {fieldErrors.explanation && (
+              <p role="alert" className="mt-1 text-xs text-red-700">
+                {fieldErrors.explanation}
+              </p>
+            )}
           </div>
           <Button type="submit" disabled={submitting}>
             {submitting ? '...' : fa.reportSubmit}

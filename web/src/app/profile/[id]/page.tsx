@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { formatToman, formatTehranTime } from 'shared';
 import { DeletedState, LoadingState } from '../../../components/StatusStates';
+import { parseApiError } from '../../../lib/api-error';
 import fa from '../../../locales/fa';
 
 type PublicProfile = {
@@ -44,7 +45,10 @@ export default function ProfilePage({ params }: { params: { id: string } }) {
       signal: controller.signal,
     })
       .then(async (response) => {
-        if (!response.ok) throw new Error(fa.profileNotFound);
+        if (!response.ok) {
+          const failure = await parseApiError(response, fa.profileNotFound);
+          throw new Error(failure.message);
+        }
         setProfile((await response.json()) as PublicProfile);
       })
       .catch((requestError: unknown) => {
@@ -75,7 +79,7 @@ export default function ProfilePage({ params }: { params: { id: string } }) {
     return (
       <main className="min-h-screen p-4">
         <div className="mx-auto max-w-md text-center">
-          <DeletedState title={error ? fa.loadingError : fa.profileNotFound} />
+          <DeletedState title={error || fa.profileNotFound} />
           <Link href="/" className="text-primary hover:underline">
             {fa.backHome}
           </Link>
