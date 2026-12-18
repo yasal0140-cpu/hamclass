@@ -8,6 +8,7 @@ import { Modal } from '@/components/ui/Modal';
 import { StatusBadge } from '@/components/ui/StatusBadge';
 import { EmptyState, LoadingState } from '@/components/StatusStates';
 import { apiBase } from '@/lib/api-url';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 type Tab = 'ads' | 'resources' | 'reviews' | 'reports';
@@ -69,10 +70,25 @@ export default function AdminQueuesPage() {
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [action, setAction] = useState<
-    | { kind: 'ad'; id: string; label: string }
-    | { kind: 'resource'; id: string; label: string; action: 'hide' | 'reject' | 'restore' }
-    | { kind: 'review'; id: string; label: string; action: 'hide' | 'remove' | 'restore' }
-    | { kind: 'report'; id: string; label: string; action: 'resolve' | 'dismiss' }
+    | { kind: 'ad'; id: string; label: string; action: 'disable' | 'restore' }
+    | {
+        kind: 'resource';
+        id: string;
+        label: string;
+        action: 'hide' | 'reject' | 'restore';
+      }
+    | {
+        kind: 'review';
+        id: string;
+        label: string;
+        action: 'hide' | 'remove' | 'restore';
+      }
+    | {
+        kind: 'report';
+        id: string;
+        label: string;
+        action: 'resolve' | 'dismiss';
+      }
     | null
   >(null);
   const [reason, setReason] = useState('');
@@ -91,7 +107,10 @@ export default function AdminQueuesPage() {
       const response = await fetch(`${apiBase()}${requests[tab]}`, {
         credentials: 'include',
       });
-      if (!response.ok) throw new Error(fa.loadingError);
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
+      }
       const data = await response.json();
       if (tab === 'ads') setAds(data as Ad[]);
       if (tab === 'resources') setResources(data as ResourceItem[]);
@@ -119,7 +138,10 @@ export default function AdminQueuesPage() {
       let path = '';
       let body: Record<string, unknown> = {};
       if (action.kind === 'ad') {
-        path = `/api/v1/admin/ads/${encodeURIComponent(action.id)}/disable`;
+        path =
+          action.action === 'restore'
+            ? `/api/v1/ads/${encodeURIComponent(action.id)}/restore`
+            : `/api/v1/admin/ads/${encodeURIComponent(action.id)}/disable`;
       } else if (action.kind === 'resource') {
         path = `/api/v1/resources/listings/${encodeURIComponent(action.id)}/${action.action}`;
         body = { reason: reason.trim() };
@@ -137,10 +159,8 @@ export default function AdminQueuesPage() {
         body: JSON.stringify(body),
       });
       if (!response.ok) {
-        const problem = await response.json().catch(() => null);
-        throw new Error(
-          problem?.message?.[0] ?? problem?.message ?? fa.loadingError,
-        );
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
       }
       setNotice('اقدام بازبینی ثبت شد.');
       setAction(null);
@@ -155,10 +175,7 @@ export default function AdminQueuesPage() {
     }
   };
 
-  const open = (
-    next: NonNullable<typeof action>,
-    needsReason = true,
-  ) => {
+  const open = (next: NonNullable<typeof action>, needsReason = true) => {
     setAction(next);
     setReason(needsReason ? '' : '—');
   };
@@ -201,16 +218,26 @@ export default function AdminQueuesPage() {
         <Card className="p-0 overflow-x-auto">
           {tab === 'ads' &&
             (ads.length === 0 ? (
-              <div className="p-8"><EmptyState title="آگهی در صف نیست" /></div>
+              <div className="p-8">
+                <EmptyState title="آگهی در صف نیست" />
+              </div>
             ) : (
               <table className="w-full text-sm">
                 <caption className="sr-only">صف بازبینی آگهی‌ها</caption>
                 <thead className="bg-neutral-chip">
                   <tr>
-                    <th scope="col" className="p-3 text-right">عنوان</th>
-                    <th scope="col" className="p-3 text-right">مدرس</th>
-                    <th scope="col" className="p-3 text-right">وضعیت</th>
-                    <th scope="col" className="p-3 text-right">عملیات</th>
+                    <th scope="col" className="p-3 text-right">
+                      عنوان
+                    </th>
+                    <th scope="col" className="p-3 text-right">
+                      مدرس
+                    </th>
+                    <th scope="col" className="p-3 text-right">
+                      وضعیت
+                    </th>
+                    <th scope="col" className="p-3 text-right">
+                      عملیات
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -218,17 +245,48 @@ export default function AdminQueuesPage() {
                     <tr key={ad.id}>
                       <td className="p-3">{ad.courseTitle}</td>
                       <td className="p-3">{ad.user.username}</td>
-                      <td className="p-3"><StatusBadge status={ad.status} /></td>
                       <td className="p-3">
-                        <Button
-                          size="sm"
-                          variant="gold"
-                          onClick={() =>
-                            open({ kind: 'ad', id: ad.id, label: ad.courseTitle }, false)
-                          }
-                        >
-                          غیرفعال‌سازی
-                        </Button>
+                        <StatusBadge status={ad.status} />
+                      </td>
+                      <td className="p-3">
+                        <div className="flex flex-wrap gap-1">
+                          <Button
+                            size="sm"
+                            variant="gold"
+                            onClick={() =>
+                              open(
+                                {
+                                  kind: 'ad',
+                                  id: ad.id,
+                                  label: ad.courseTitle,
+                                  action: 'disable',
+                                },
+                                false,
+                              )
+                            }
+                          >
+                            غیرفعال‌سازی
+                          </Button>
+                          {(ad.status === 'hidden' ||
+                            ad.status === 'rejected') && (
+                            <Button
+                              size="sm"
+                              onClick={() =>
+                                open(
+                                  {
+                                    kind: 'ad',
+                                    id: ad.id,
+                                    label: ad.courseTitle,
+                                    action: 'restore',
+                                  },
+                                  false,
+                                )
+                              }
+                            >
+                              بازگردانی
+                            </Button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -238,16 +296,26 @@ export default function AdminQueuesPage() {
 
           {tab === 'resources' &&
             (resources.length === 0 ? (
-              <div className="p-8"><EmptyState title="منبعی در صف نیست" /></div>
+              <div className="p-8">
+                <EmptyState title="منبعی در صف نیست" />
+              </div>
             ) : (
               <table className="w-full text-sm">
                 <caption className="sr-only">صف بازبینی منابع</caption>
                 <thead className="bg-neutral-chip">
                   <tr>
-                    <th scope="col" className="p-3 text-right">عنوان</th>
-                    <th scope="col" className="p-3 text-right">فروشنده</th>
-                    <th scope="col" className="p-3 text-right">وضعیت</th>
-                    <th scope="col" className="p-3 text-right">عملیات</th>
+                    <th scope="col" className="p-3 text-right">
+                      عنوان
+                    </th>
+                    <th scope="col" className="p-3 text-right">
+                      فروشنده
+                    </th>
+                    <th scope="col" className="p-3 text-right">
+                      وضعیت
+                    </th>
+                    <th scope="col" className="p-3 text-right">
+                      عملیات
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -255,7 +323,9 @@ export default function AdminQueuesPage() {
                     <tr key={resource.id}>
                       <td className="p-3">{resource.title}</td>
                       <td className="p-3">{resource.seller.username}</td>
-                      <td className="p-3"><StatusBadge status={resource.status} /></td>
+                      <td className="p-3">
+                        <StatusBadge status={resource.status} />
+                      </td>
                       <td className="p-3">
                         <div className="flex flex-wrap gap-1">
                           <Button
@@ -312,16 +382,26 @@ export default function AdminQueuesPage() {
 
           {tab === 'reviews' &&
             (reviews.length === 0 ? (
-              <div className="p-8"><EmptyState title="نظری در صف نیست" /></div>
+              <div className="p-8">
+                <EmptyState title="نظری در صف نیست" />
+              </div>
             ) : (
               <table className="w-full text-sm">
                 <caption className="sr-only">صف بازبینی نظرات</caption>
                 <thead className="bg-neutral-chip">
                   <tr>
-                    <th scope="col" className="p-3 text-right">مدرس</th>
-                    <th scope="col" className="p-3 text-right">امتیاز</th>
-                    <th scope="col" className="p-3 text-right">متن</th>
-                    <th scope="col" className="p-3 text-right">عملیات</th>
+                    <th scope="col" className="p-3 text-right">
+                      مدرس
+                    </th>
+                    <th scope="col" className="p-3 text-right">
+                      امتیاز
+                    </th>
+                    <th scope="col" className="p-3 text-right">
+                      متن
+                    </th>
+                    <th scope="col" className="p-3 text-right">
+                      عملیات
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -386,17 +466,29 @@ export default function AdminQueuesPage() {
 
           {tab === 'reports' &&
             (reports.length === 0 ? (
-              <div className="p-8"><EmptyState title="گزارشی در صف نیست" /></div>
+              <div className="p-8">
+                <EmptyState title="گزارشی در صف نیست" />
+              </div>
             ) : (
               <table className="w-full text-sm">
                 <caption className="sr-only">صف گزارش‌های کاربران</caption>
                 <thead className="bg-neutral-chip">
                   <tr>
-                    <th scope="col" className="p-3 text-right">هدف</th>
-                    <th scope="col" className="p-3 text-right">دسته</th>
-                    <th scope="col" className="p-3 text-right">شدت</th>
-                    <th scope="col" className="p-3 text-right">وضعیت</th>
-                    <th scope="col" className="p-3 text-right">عملیات</th>
+                    <th scope="col" className="p-3 text-right">
+                      هدف
+                    </th>
+                    <th scope="col" className="p-3 text-right">
+                      دسته
+                    </th>
+                    <th scope="col" className="p-3 text-right">
+                      شدت
+                    </th>
+                    <th scope="col" className="p-3 text-right">
+                      وضعیت
+                    </th>
+                    <th scope="col" className="p-3 text-right">
+                      عملیات
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
@@ -404,11 +496,15 @@ export default function AdminQueuesPage() {
                     <tr key={report.id}>
                       <td className="p-3">
                         {report.targetType} —{' '}
-                        <span className="font-mono text-xs">{report.targetId}</span>
+                        <span className="font-mono text-xs">
+                          {report.targetId}
+                        </span>
                       </td>
                       <td className="p-3">{report.category}</td>
                       <td className="p-3">{report.severity}</td>
-                      <td className="p-3"><StatusBadge status={report.status} /></td>
+                      <td className="p-3">
+                        <StatusBadge status={report.status} />
+                      </td>
                       <td className="p-3">
                         <div className="flex flex-wrap gap-1">
                           <Button

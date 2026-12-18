@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
 import { Modal } from '@/components/ui/Modal';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 
 type University = {
@@ -16,6 +17,15 @@ type University = {
   isActive: boolean;
   aliases: { id: string; name: string }[];
   _count: { ads: number };
+};
+
+type UniversitySuggestion = {
+  id: string;
+  name: string;
+  city: string | null;
+  reason: string | null;
+  status: string;
+  submittedBy?: { username: string } | null;
 };
 
 export default function AdminUniversitiesPage() {
@@ -27,29 +37,52 @@ export default function AdminUniversitiesPage() {
   const [mergeReason, setMergeReason] = useState('');
   const [merging, setMerging] = useState(false);
   const [mergeSuccess, setMergeSuccess] = useState<string | null>(null);
-  const [rejectOpen, setRejectOpen] = useState<{ id: string; name: string } | null>(null);
+  const [rejectOpen, setRejectOpen] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const [rejectReason, setRejectReason] = useState('');
   const [rejecting, setRejecting] = useState(false);
-  const [aliasUniversity, setAliasUniversity] = useState<University | null>(null);
-  const [aliasList, setAliasList] = useState<{ id: string; name: string }[]>([]);
+  const [aliasUniversity, setAliasUniversity] = useState<University | null>(
+    null,
+  );
+  const [aliasList, setAliasList] = useState<{ id: string; name: string }[]>(
+    [],
+  );
   const [aliasName, setAliasName] = useState('');
   const [aliasBusy, setAliasBusy] = useState(false);
   const [aliasLoading, setAliasLoading] = useState(false);
+  const [suggestions, setSuggestions] = useState<UniversitySuggestion[]>([]);
+  const [approvingId, setApprovingId] = useState<string | null>(null);
 
   useEffect(() => {
     const apiUrl = apiBase();
     const controller = new AbortController();
-    fetch(`${apiUrl}/api/v1/universities`, {
-      credentials: 'include',
-      signal: controller.signal,
-    })
-      .then(async (response) => {
-        if (response.status === 401) {
+    Promise.all([
+      fetch(`${apiUrl}/api/v1/universities`, {
+        credentials: 'include',
+        signal: controller.signal,
+      }),
+      fetch(`${apiUrl}/api/v1/universities/suggestions`, {
+        credentials: 'include',
+        signal: controller.signal,
+      }),
+    ])
+      .then(async ([unisResponse, suggestionsResponse]) => {
+        if (unisResponse.status === 401) {
           window.location.assign('/login');
           return;
         }
-        if (!response.ok) throw new Error(fa.loadingError);
-        setUniversities((await response.json()) as University[]);
+        if (!unisResponse.ok) {
+          const failure = await parseApiError(unisResponse, fa.loadingError);
+          throw new Error(failure.message);
+        }
+        setUniversities((await unisResponse.json()) as University[]);
+        if (suggestionsResponse.ok) {
+          setSuggestions(
+            (await suggestionsResponse.json()) as UniversitySuggestion[],
+          );
+        }
       })
       .catch((requestError: unknown) => {
         if (!controller.signal.aborted) {
@@ -99,13 +132,18 @@ export default function AdminUniversitiesPage() {
           }),
         },
       );
-      if (!response.ok) throw new Error(fa.mergeFailed);
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.mergeFailed);
+        throw new Error(failure.message);
+      }
       setMergeSuccess(fa.mergeSuccess);
       setMergeSource(null);
       setMergeTarget('');
       setMergeReason('');
-    } catch {
-      setError(fa.mergeFailed);
+    } catch (requestError: unknown) {
+      setError(
+        requestError instanceof Error ? requestError.message : fa.mergeFailed,
+      );
     } finally {
       setMerging(false);
     }
@@ -137,13 +175,66 @@ export default function AdminUniversitiesPage() {
           body: JSON.stringify({ reason: rejectReason.trim() }),
         },
       );
-      if (!response.ok) throw new Error('رد Suggestion انجام نشد');
+      if (!response.ok) {
+        const failure = await parseApiError(
+          response,
+          'رد پیشنهاد دانشگاه انجام نشد.',
+        );
+        throw new Error(failure.message);
+      }
+      const rejectedId = rejectOpen.id;
       closeReject();
-      setUniversities((prev) => prev.filter((u) => u.id !== rejectOpen!.id));
-    } catch {
-      setError('رد Suggestion انجام نشد');
+      setSuggestions((prev) => prev.filter((item) => item.id !== rejectedId));
+    } catch (requestError: unknown) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'رد پیشنهاد دانشگاه انجام نشد.',
+      );
     } finally {
       setRejecting(false);
+    }
+  };
+
+  const approveSuggestion = async (suggestion: UniversitySuggestion) => {
+    setApprovingId(suggestion.id);
+    setError(null);
+    try {
+      const apiUrl = apiBase();
+      const response = await fetch(
+        `${apiUrl}/api/v1/universities/suggestions/${encodeURIComponent(suggestion.id)}/approve`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        },
+      );
+      if (!response.ok) {
+        const failure = await parseApiError(
+          response,
+          'تأیید پیشنهاد دانشگاه انجام نشد.',
+        );
+        throw new Error(failure.message);
+      }
+      setSuggestions((prev) =>
+        prev.filter((item) => item.id !== suggestion.id),
+      );
+      const refreshed = await fetch(`${apiUrl}/api/v1/universities`, {
+        credentials: 'include',
+      });
+      if (refreshed.ok) {
+        setUniversities((await refreshed.json()) as University[]);
+      }
+      setMergeSuccess(`دانشگاه «${suggestion.name}» تأیید و اضافه شد.`);
+    } catch (requestError: unknown) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'تأیید پیشنهاد دانشگاه انجام نشد.',
+      );
+    } finally {
+      setApprovingId(null);
     }
   };
 
@@ -157,8 +248,13 @@ export default function AdminUniversitiesPage() {
         `${apiBase()}/api/v1/universities/${encodeURIComponent(university.id)}`,
         { credentials: 'include' },
       );
-      if (!response.ok) throw new Error(fa.loadingError);
-      const data = (await response.json()) as { aliases?: { id: string; name: string }[] };
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.loadingError);
+        throw new Error(failure.message);
+      }
+      const data = (await response.json()) as {
+        aliases?: { id: string; name: string }[];
+      };
       setAliasList(data.aliases ?? []);
     } catch {
       setAliasList(university.aliases ?? []);
@@ -182,13 +278,23 @@ export default function AdminUniversitiesPage() {
           body: JSON.stringify({ name: aliasName.trim() }),
         },
       );
-      if (!response.ok) throw new Error('افزودن نام جایگزین انجام نشد');
+      if (!response.ok) {
+        const failure = await parseApiError(
+          response,
+          'افزودن نام جایگزین انجام نشد.',
+        );
+        throw new Error(failure.message);
+      }
       const created = (await response.json()) as { id: string; name: string };
       setAliasList((current) => [...current, created]);
       setAliasName('');
       setMergeSuccess('نام جایگزین ثبت شد.');
-    } catch {
-      setError('افزودن نام جایگزین انجام نشد');
+    } catch (requestError: unknown) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'افزودن نام جایگزین انجام نشد.',
+      );
     } finally {
       setAliasBusy(false);
     }
@@ -202,10 +308,22 @@ export default function AdminUniversitiesPage() {
         `${apiBase()}/api/v1/admin/universities/aliases/${encodeURIComponent(aliasId)}`,
         { method: 'DELETE', credentials: 'include' },
       );
-      if (!response.ok) throw new Error('حذف نام جایگزین انجام نشد');
-      setAliasList((current) => current.filter((alias) => alias.id !== aliasId));
-    } catch {
-      setError('حذف نام جایگزین انجام نشد');
+      if (!response.ok) {
+        const failure = await parseApiError(
+          response,
+          'حذف نام جایگزین انجام نشد.',
+        );
+        throw new Error(failure.message);
+      }
+      setAliasList((current) =>
+        current.filter((alias) => alias.id !== aliasId),
+      );
+    } catch (requestError: unknown) {
+      setError(
+        requestError instanceof Error
+          ? requestError.message
+          : 'حذف نام جایگزین انجام نشد.',
+      );
     } finally {
       setAliasBusy(false);
     }
@@ -238,7 +356,9 @@ export default function AdminUniversitiesPage() {
           <Card className="p-4 border-red-200 bg-red-50">
             <div className="flex items-start gap-3">
               <AlertTriangle className="h-5 w-5 text-red-600 shrink-0 mt-0.5" />
-              <p className="text-sm text-red-900" role="alert">{error}</p>
+              <p className="text-sm text-red-900" role="alert">
+                {error}
+              </p>
             </div>
           </Card>
         )}
@@ -247,8 +367,56 @@ export default function AdminUniversitiesPage() {
           <Card className="p-4 border-green-200 bg-green-50">
             <div className="flex items-start gap-3">
               <Check className="h-5 w-5 text-green-600 shrink-0 mt-0.5" />
-              <p className="text-sm text-green-900" role="status">{mergeSuccess}</p>
+              <p className="text-sm text-green-900" role="status">
+                {mergeSuccess}
+              </p>
             </div>
+          </Card>
+        )}
+
+        {suggestions.length > 0 && (
+          <Card className="p-5 mb-6">
+            <h2 className="text-lg font-bold mb-4">پیشنهادهای دانشگاه</h2>
+            <ul className="space-y-3">
+              {suggestions.map((suggestion) => (
+                <li
+                  key={suggestion.id}
+                  className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-hairline p-3"
+                >
+                  <div>
+                    <p className="font-medium">{suggestion.name}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {[suggestion.city, suggestion.submittedBy?.username]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                    {suggestion.reason && (
+                      <p className="text-xs text-muted-foreground mt-1">
+                        {suggestion.reason}
+                      </p>
+                    )}
+                  </div>
+                  <div className="flex gap-2">
+                    <Button
+                      size="sm"
+                      onClick={() => void approveSuggestion(suggestion)}
+                      isLoading={approvingId === suggestion.id}
+                      disabled={approvingId !== null}
+                    >
+                      تأیید
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => openReject(suggestion.id, suggestion.name)}
+                      disabled={approvingId !== null}
+                    >
+                      رد
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
           </Card>
         )}
 
@@ -274,11 +442,15 @@ export default function AdminUniversitiesPage() {
                     )}
                   </td>
                   <td className="p-3">
-                    <span className={`px-2.5 py-0.5 rounded-full border text-xs font-medium border ${uni.isActive ? 'bg-green-100 text-green-700 border-green-200' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full border text-xs font-medium border ${uni.isActive ? 'bg-green-100 text-green-700 border-green-200' : 'bg-slate-100 text-slate-700 border-slate-200'}`}
+                    >
                       {uni.isActive ? fa.statusActive : fa.statusInactive}
                     </span>
                   </td>
-                  <td className="p-3 text-muted-foreground">{uni._count.ads}</td>
+                  <td className="p-3 text-muted-foreground">
+                    {uni._count.ads}
+                  </td>
                   <td className="p-3">
                     <div className="flex flex-wrap gap-2">
                       <Button
@@ -303,7 +475,10 @@ export default function AdminUniversitiesPage() {
               ))}
               {universities.length === 0 && (
                 <tr>
-                  <td colSpan={4} className="p-6 text-center text-muted-foreground">
+                  <td
+                    colSpan={4}
+                    className="p-6 text-center text-muted-foreground"
+                  >
                     {fa.noUniversities}
                   </td>
                 </tr>
@@ -317,7 +492,9 @@ export default function AdminUniversitiesPage() {
             <h2 className="text-lg font-bold mb-4">{fa.mergeButton}</h2>
             <form onSubmit={submitMerge} className="space-y-4 max-w-md">
               <div>
-                <label className="block text-sm font-medium mb-2">{fa.mergeInto}</label>
+                <label className="block text-sm font-medium mb-2">
+                  {fa.mergeInto}
+                </label>
                 <select
                   value={mergeTarget || ''}
                   onChange={(e) => setMergeTarget(e.target.value)}
@@ -327,21 +504,28 @@ export default function AdminUniversitiesPage() {
                   {universities
                     .filter((u) => u.id !== mergeSource && u.isActive)
                     .map((u) => (
-                      <option key={u.id} value={u.id}>{u.name}</option>
+                      <option key={u.id} value={u.id}>
+                        {u.name}
+                      </option>
                     ))}
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium mb-2">{fa.mergeReason}</label>
+                <label className="block text-sm font-medium mb-2">
+                  {fa.mergeReason}
+                </label>
                 <textarea
                   value={mergeReason}
-onChange={(e) => setMergeReason(e.target.value)}
+                  onChange={(e) => setMergeReason(e.target.value)}
                   rows={3}
                   className="w-full rounded-card border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
                 />
               </div>
               <div className="flex gap-2">
-                <Button type="submit" disabled={merging || !mergeTarget || !mergeReason.trim()}>
+                <Button
+                  type="submit"
+                  disabled={merging || !mergeTarget || !mergeReason.trim()}
+                >
                   {merging ? fa.loading : fa.mergeButton}
                 </Button>
                 <Button variant="outline" type="button" onClick={cancelMerge}>
@@ -352,10 +536,40 @@ onChange={(e) => setMergeReason(e.target.value)}
           </Card>
         )}
 
-        <Link href="/dashboard" className="mt-8 inline-block text-primary hover:underline">
+        <Link
+          href="/dashboard"
+          className="mt-8 inline-block text-primary hover:underline"
+        >
           {fa.dashboard}
         </Link>
       </div>
+
+      <Modal
+        open={rejectOpen !== null}
+        onClose={closeReject}
+        title={`رد پیشنهاد دانشگاه ${rejectOpen?.name ?? ''}`}
+      >
+        <form onSubmit={submitReject} className="space-y-3">
+          <Input
+            label="دلیل رد"
+            value={rejectReason}
+            onChange={(event) => setRejectReason(event.target.value)}
+            required
+          />
+          <div className="flex gap-2">
+            <Button
+              type="submit"
+              isLoading={rejecting}
+              disabled={!rejectReason.trim()}
+            >
+              ثبت رد
+            </Button>
+            <Button type="button" variant="outline" onClick={closeReject}>
+              انصراف
+            </Button>
+          </div>
+        </form>
+      </Modal>
 
       <Modal
         open={aliasUniversity !== null}
@@ -367,7 +581,9 @@ onChange={(e) => setMergeReason(e.target.value)}
         ) : (
           <ul className="space-y-2 text-sm">
             {aliasList.length === 0 && (
-              <li className="text-muted-foreground">نام جایگزینی ثبت نشده است.</li>
+              <li className="text-muted-foreground">
+                نام جایگزینی ثبت نشده است.
+              </li>
             )}
             {aliasList.map((alias) => (
               <li
