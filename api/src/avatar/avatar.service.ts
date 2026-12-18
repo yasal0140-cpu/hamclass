@@ -159,7 +159,12 @@ export default class AvatarService {
   }
 
   private async processImage(buffer: Buffer): Promise<Buffer> {
-    const metadata = await sharp(buffer).metadata();
+    let metadata: Awaited<ReturnType<ReturnType<typeof sharp>['metadata']>>;
+    try {
+      metadata = await sharp(buffer).metadata();
+    } catch {
+      throw new BadRequestException('Invalid image file');
+    }
     const width = metadata.width ?? 0;
     const height = metadata.height ?? 0;
 
@@ -174,13 +179,17 @@ export default class AvatarService {
       );
     }
 
-    return sharp(buffer)
-      .resize(AVATAR_SIZE, AVATAR_SIZE, {
-        fit: 'cover',
-        position: 'centre',
-      })
-      .toFormat('webp', { quality: 85 })
-      .toBuffer();
+    try {
+      return await sharp(buffer)
+        .resize(AVATAR_SIZE, AVATAR_SIZE, {
+          fit: 'cover',
+          position: 'centre',
+        })
+        .toFormat('webp', { quality: 85 })
+        .toBuffer();
+    } catch {
+      throw new BadRequestException('Invalid image file');
+    }
   }
 
   private generateKey(): string {

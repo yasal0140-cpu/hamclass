@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
 import { Avatar } from '@/components/ui/Avatar';
 import { LoadingState, NoPermissionState } from '@/components/StatusStates';
+import { parseApiError } from '@/lib/api-error';
 import fa from '@/locales/fa';
 import { containsProhibitedPublicText } from 'shared';
 
@@ -41,6 +42,7 @@ export default function ProfileSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
 
@@ -58,7 +60,10 @@ export default function ProfileSettingsPage() {
           );
           return;
         }
-        if (!response.ok) throw new Error(fa.loadingError);
+        if (!response.ok) {
+          const failure = await parseApiError(response, fa.loadingError);
+          throw new Error(failure.message);
+        }
         const profile = await response.json();
         setForm({
           name: profile.name || '',
@@ -95,6 +100,7 @@ export default function ProfileSettingsPage() {
     event.preventDefault();
     setSaving(true);
     setError(null);
+    setFieldErrors({});
     setSaved(false);
     try {
       if (
@@ -102,7 +108,8 @@ export default function ProfileSettingsPage() {
           containsProhibitedPublicText(value),
         )
       ) {
-        throw new Error(fa.publicTextBlocked);
+        setError(fa.publicTextBlocked);
+        return;
       }
       const apiUrl = apiBase();
       const response = await fetch(`${apiUrl}/api/v1/profile/me`, {
@@ -119,8 +126,17 @@ export default function ProfileSettingsPage() {
           biography: form.biography,
         }),
       });
+      if (response.status === 401) {
+        window.location.assign(
+          `/login?returnTo=${encodeURIComponent('/profile/settings')}`,
+        );
+        return;
+      }
       if (!response.ok) {
-        throw new Error(fa.submitError);
+        const failure = await parseApiError(response, fa.submitError);
+        setFieldErrors(failure.fieldErrors);
+        setError(failure.message);
+        return;
       }
       const updated = await response.json();
       setForm((current) => ({
@@ -128,13 +144,8 @@ export default function ProfileSettingsPage() {
         universityName: updated.university || '',
       }));
       setSaved(true);
-    } catch (requestError) {
-      setError(
-        requestError instanceof Error &&
-          requestError.message === fa.publicTextBlocked
-          ? fa.publicTextBlocked
-          : fa.submitError,
-      );
+    } catch {
+      setError(fa.submitError);
     } finally {
       setSaving(false);
     }
@@ -154,7 +165,11 @@ export default function ProfileSettingsPage() {
         credentials: 'include',
         body: formData,
       });
-      if (!response.ok) throw new Error(fa.avatarUploadFailed);
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.avatarUploadFailed);
+        setError(failure.message);
+        return;
+      }
       const result = await response.json();
       setForm((current) => ({ ...current, avatarUrl: result.avatarUrl }));
       setSaved(false);
@@ -175,7 +190,11 @@ export default function ProfileSettingsPage() {
         method: 'DELETE',
         credentials: 'include',
       });
-      if (!response.ok) throw new Error(fa.avatarUploadFailed);
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.avatarUploadFailed);
+        setError(failure.message);
+        return;
+      }
       setForm((current) => ({ ...current, avatarUrl: null }));
       setSaved(false);
     } catch {
@@ -194,7 +213,11 @@ export default function ProfileSettingsPage() {
         `${apiUrl}/api/v1/users/${allDevices ? 'logout-all' : 'logout'}`,
         { method: 'POST', credentials: 'include' },
       );
-      if (!response.ok) throw new Error(fa.loginFailed);
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.loginFailed);
+        setError(failure.message);
+        return;
+      }
       router.push('/login');
     } catch {
       setError(fa.loginFailed);
@@ -316,7 +339,7 @@ export default function ProfileSettingsPage() {
             value={form.name}
             onChange={(event) => update('name', event.target.value)}
             required
-            error=""
+            error={fieldErrors.name}
           />
           <Input
             label={fa.username}
@@ -324,7 +347,7 @@ export default function ProfileSettingsPage() {
             value={form.username}
             onChange={(event) => update('username', event.target.value)}
             required
-            error=""
+            error={fieldErrors.username}
           />
           <UniversityPicker
             id="universityId"
@@ -333,12 +356,17 @@ export default function ProfileSettingsPage() {
             selectedName={form.universityName}
             onChange={(universityId) => update('universityId', universityId)}
           />
+          {fieldErrors.universityId && (
+            <p role="alert" className="text-xs text-coral-dark">
+              {fieldErrors.universityId}
+            </p>
+          )}
           <Input
             label={fa.majorOptional}
             id="major"
             value={form.major}
             onChange={(event) => update('major', event.target.value)}
-            error=""
+            error={fieldErrors.major}
           />
           <div className="space-y-2">
             <label
@@ -358,6 +386,11 @@ export default function ProfileSettingsPage() {
             <p className="text-xs text-muted-foreground">
               {form.biography.length}/۵۰۰
             </p>
+            {fieldErrors.biography && (
+              <p role="alert" className="text-xs text-coral-dark">
+                {fieldErrors.biography}
+              </p>
+            )}
           </div>
           <button
             type="submit"

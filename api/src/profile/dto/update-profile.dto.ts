@@ -20,9 +20,10 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsString()
   @MinLength(3)
-  @MaxLength(50)
-  @Matches(/^[a-zA-Z0-9_]+$/, {
-    message: 'Username must contain only letters, numbers, and underscores',
+  @MaxLength(32)
+  @Matches(/^[\p{L}\p{N}_.-]+$/u, {
+    message:
+      'Username must contain only letters, numbers, underscores, dots, and hyphens',
   })
   username?: string;
 
@@ -33,7 +34,7 @@ export class UpdateProfileDto {
   @IsOptional()
   @IsString()
   @MaxLength(100)
-  @Matches(/\S/, { message: 'Major must not be blank' })
+  @Matches(/^$|\S/, { message: 'Major must not be blank' })
   @IsAllowedPublicText()
   major?: string;
 

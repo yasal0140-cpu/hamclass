@@ -156,6 +156,12 @@ describe('uploadAvatar', () => {
     );
   });
 
+  it('rejects a malformed image with 400 instead of a server error', async () => {
+    await expect(
+      service.uploadAvatar(userId, validBuffer, 'image/png', 'broken.png'),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it('throws when user not found', async () => {
     mockPrismaService.user.findUnique.mockResolvedValue(null);
     jest
