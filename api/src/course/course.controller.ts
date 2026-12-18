@@ -7,6 +7,7 @@ import {
   Query,
   UseGuards,
   Request,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import CourseService from './course.service';
 import { CreateCourseDto } from './dto/create-course.dto';
@@ -23,7 +24,7 @@ export default class CourseController {
   }
 
   @Get(':id')
-  async getCourse(@Param('id') id: string) {
+  async getCourse(@Param('id', ParseUUIDPipe) id: string) {
     return this.courseService.getCourse(id);
   }
 

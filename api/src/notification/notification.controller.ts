@@ -6,6 +6,7 @@ import {
   Param,
   UseGuards,
   Request,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import NotificationService from './notification.service';
 import { AuthGuard } from '../auth/auth.guard';
@@ -37,7 +38,7 @@ export default class NotificationController {
   @Post(':id/read')
   @UseGuards(AuthGuard)
   async markAsRead(
-    @Param('id') notificationId: string,
+    @Param('id', ParseUUIDPipe) notificationId: string,
     @Request() request: any,
   ) {
     return this.notificationService.markAsRead(notificationId, request.user.id);

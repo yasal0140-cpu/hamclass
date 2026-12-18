@@ -7,6 +7,7 @@ import {
   UseGuards,
   Request,
   Query,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import UniversityService from './university.service';
 import {
@@ -35,7 +36,7 @@ export default class UniversityController {
   }
 
   @Get(':id')
-  async getUniversity(@Param('id') id: string) {
+  async getUniversity(@Param('id', ParseUUIDPipe) id: string) {
     return this.universityService.getUniversity(id);
   }
 
@@ -63,7 +64,10 @@ export default class UniversityController {
 
   @Post('suggestions/:id/approve')
   @UseGuards(AuthGuard, AdminGuard)
-  async approveSuggestion(@Param('id') id: string, @Request() req: any) {
+  async approveSuggestion(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() req: any,
+  ) {
     return this.universityService.approveSuggestion(
       id,
       req.user.id,
@@ -74,7 +78,7 @@ export default class UniversityController {
   @Post('suggestions/:id/reject')
   @UseGuards(AuthGuard, AdminGuard)
   async rejectUniversity(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() body: { reason: string },
     @Request() req: any,
   ) {
@@ -89,7 +93,7 @@ export default class UniversityController {
   @Post(':id/merge')
   @UseGuards(AuthGuard, AdminGuard)
   async mergeUniversity(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: MergeUniversityDto,
     @Request() req: any,
   ) {

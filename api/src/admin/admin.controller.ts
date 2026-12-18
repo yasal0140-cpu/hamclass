@@ -6,6 +6,7 @@ import {
   Param,
   UseGuards,
   Request,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { IsInt, Max, Min } from 'class-validator';
 import AdminService from './admin.service';
@@ -36,7 +37,7 @@ export default class AdminController {
   @RequirePermissions('users:suspend')
   @UseGuards(RecentAuthGuard)
   async suspendUser(
-    @Param('id') userId: string,
+    @Param('id', ParseUUIDPipe) userId: string,
     @Body() body: { reason?: string } = {},
     @Request() request: any,
   ) {
@@ -51,7 +52,10 @@ export default class AdminController {
   @Post('users/:id/activate')
   @RequirePermissions('users:activate')
   @UseGuards(RecentAuthGuard)
-  async activateUser(@Param('id') userId: string, @Request() request: any) {
+  async activateUser(
+    @Param('id', ParseUUIDPipe) userId: string,
+    @Request() request: any,
+  ) {
     return this.adminService.activateUser(
       userId,
       request.user.id,
@@ -78,7 +82,10 @@ export default class AdminController {
 
   @Post('ads/:id/disable')
   @RequirePermissions('ads:moderate')
-  async disableAd(@Param('id') adId: string, @Request() request: any) {
+  async disableAd(
+    @Param('id', ParseUUIDPipe) adId: string,
+    @Request() request: any,
+  ) {
     return this.adminService.disableAd(
       adId,
       request.user.id,
@@ -101,7 +108,7 @@ export default class AdminController {
   @Post('reports/:id/resolve')
   @RequirePermissions('reports:resolve')
   async resolveReport(
-    @Param('id') reportId: string,
+    @Param('id', ParseUUIDPipe) reportId: string,
     @Body() body: { resolutionNote?: string } = {},
     @Request() request: any,
   ) {
@@ -116,7 +123,7 @@ export default class AdminController {
   @Post('reports/:id/dismiss')
   @RequirePermissions('reports:resolve')
   async dismissReport(
-    @Param('id') reportId: string,
+    @Param('id', ParseUUIDPipe) reportId: string,
     @Body() body: { resolutionNote?: string } = {},
     @Request() request: any,
   ) {
@@ -131,7 +138,7 @@ export default class AdminController {
   @Get('reports/:id/history')
   @RequirePermissions('reports:read')
   async getReportHistory(
-    @Param('id') reportId: string,
+    @Param('id', ParseUUIDPipe) reportId: string,
     @Request() request: any,
   ) {
     return this.adminService.getReportHistory(reportId, request.user.roles);
@@ -140,7 +147,7 @@ export default class AdminController {
   @Post('reviews/:id/hide')
   @RequirePermissions('reviews:moderate')
   async hideReview(
-    @Param('id') reviewId: string,
+    @Param('id', ParseUUIDPipe) reviewId: string,
     @Body() body: { reason?: string } = {},
     @Request() request: any,
   ) {
@@ -156,7 +163,7 @@ export default class AdminController {
   @Post('reviews/:id/remove')
   @RequirePermissions('reviews:moderate')
   async removeReview(
-    @Param('id') reviewId: string,
+    @Param('id', ParseUUIDPipe) reviewId: string,
     @Body() body: { reason?: string } = {},
     @Request() request: any,
   ) {
@@ -171,7 +178,10 @@ export default class AdminController {
 
   @Post('reviews/:id/restore')
   @RequirePermissions('reviews:moderate')
-  async restoreReview(@Param('id') reviewId: string, @Request() request: any) {
+  async restoreReview(
+    @Param('id', ParseUUIDPipe) reviewId: string,
+    @Request() request: any,
+  ) {
     return this.adminService.setReviewStatus(
       reviewId,
       'restore',

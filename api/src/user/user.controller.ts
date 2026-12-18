@@ -8,6 +8,7 @@ import {
   Request,
   UnauthorizedException,
   Res,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import UserService from './user.service';
 import { ConfirmAdultDto, CreateUserDto } from './dto/create-user.dto';
@@ -198,7 +199,10 @@ export default class UserController {
 
   @Get(':id')
   @UseGuards(AuthGuard)
-  async findOne(@Param('id') id: string, @Request() request: any) {
+  async findOne(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() request: any,
+  ) {
     return this.accounts.findUser(id, request.user.id, request.user.roles);
   }
 }

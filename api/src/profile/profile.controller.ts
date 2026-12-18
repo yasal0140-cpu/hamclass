@@ -6,6 +6,7 @@ import {
   UseGuards,
   Request,
   Param,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import ProfileService from './profile.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
@@ -22,7 +23,7 @@ export default class ProfileController {
   }
 
   @Get(':userId')
-  async getPublicProfile(@Param('userId') userId: string) {
+  async getPublicProfile(@Param('userId', ParseUUIDPipe) userId: string) {
     return this.profileService.getProfile(userId);
   }
 

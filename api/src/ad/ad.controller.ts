@@ -9,6 +9,7 @@ import {
   Patch,
   Delete,
   Query,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import AdService from './ad.service';
 import { CreateAdDto } from './dto/create-ad.dto';
@@ -40,41 +41,46 @@ export default class AdController {
 
   @Post(':id/publish')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async publish(@Param('id') adId: string, @Request() req: any) {
+  async publish(@Param('id', ParseUUIDPipe) adId: string, @Request() req: any) {
     return this.adService.publish(adId, req.user.id);
   }
 
   @Post(':id/pause')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async pause(@Param('id') adId: string, @Request() req: any) {
+  async pause(@Param('id', ParseUUIDPipe) adId: string, @Request() req: any) {
     return this.adService.pause(adId, req.user.id);
   }
 
   @Post(':id/resume')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async resume(@Param('id') adId: string, @Request() req: any) {
+  async resume(@Param('id', ParseUUIDPipe) adId: string, @Request() req: any) {
     return this.adService.resume(adId, req.user.id);
   }
 
   @Post(':id/hide')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async hide(@Param('id') adId: string, @Request() req: any) {
+  async hide(@Param('id', ParseUUIDPipe) adId: string, @Request() req: any) {
     return this.adService.hide(adId, req.user.id, req.user.roles);
   }
 
   @Post(':id/reject')
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async reject(
-    @Param('id') adId: string,
+    @Param('id', ParseUUIDPipe) adId: string,
     @Body() body: { reason: string },
     @Request() req: any,
   ) {
-    return this.adService.reject(adId, req.user.id, req.user.roles, body.reason);
+    return this.adService.reject(
+      adId,
+      req.user.id,
+      req.user.roles,
+      body.reason,
+    );
   }
 
   @Post(':id/restore')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async restore(@Param('id') adId: string, @Request() req: any) {
+  async restore(@Param('id', ParseUUIDPipe) adId: string, @Request() req: any) {
     return this.adService.restore(adId, req.user.id, req.user.roles);
   }
 
@@ -113,14 +119,14 @@ export default class AdController {
   }
 
   @Get(':id')
-  async findOne(@Param('id') adId: string) {
+  async findOne(@Param('id', ParseUUIDPipe) adId: string) {
     return this.adService.findById(adId, true);
   }
 
   @Patch(':id')
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async update(
-    @Param('id') adId: string,
+    @Param('id', ParseUUIDPipe) adId: string,
     @Body() data: UpdateAdDto,
     @Request() req: any,
   ) {
@@ -129,7 +135,7 @@ export default class AdController {
 
   @Delete(':id')
   @UseGuards(AuthGuard, VerifiedUserGuard)
-  async remove(@Param('id') adId: string, @Request() req: any) {
+  async remove(@Param('id', ParseUUIDPipe) adId: string, @Request() req: any) {
     return this.adService.softDelete(adId, req.user.id);
   }
 }

@@ -6,6 +6,7 @@ import {
   Post,
   Request,
   UseGuards,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { IsOptional, IsString, MaxLength, MinLength } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
@@ -80,7 +81,10 @@ export default class SettingsController {
   @Post(':id/approve')
   @RequirePermissions('settings:approve')
   @UseGuards(RecentAuthGuard)
-  async approve(@Param('id') id: string, @Request() request: any) {
+  async approve(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Request() request: any,
+  ) {
     return this.settings.approve(id, request.user.id, request.user.roles);
   }
 
@@ -88,7 +92,7 @@ export default class SettingsController {
   @RequirePermissions('settings:approve')
   @UseGuards(RecentAuthGuard)
   async reject(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Body() dto: RejectSettingDto,
     @Request() request: any,
   ) {

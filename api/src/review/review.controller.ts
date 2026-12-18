@@ -7,6 +7,7 @@ import {
   Param,
   UseGuards,
   Request,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import ReviewService from './review.service';
 import { AuthGuard } from '../auth/auth.guard';
@@ -33,7 +34,7 @@ export default class ReviewController {
   @Patch(':id')
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async update(
-    @Param('id') reviewId: string,
+    @Param('id', ParseUUIDPipe) reviewId: string,
     @Body() body: UpdateReviewDto,
     @Request() req: any,
   ) {
@@ -48,26 +49,26 @@ export default class ReviewController {
   @Get('eligibility/:bookingId')
   @UseGuards(AuthGuard)
   async getEligibility(
-    @Param('bookingId') bookingId: string,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
     @Request() req: any,
   ) {
     return this.reviewService.getEligibility(bookingId, req.user.id);
   }
 
   @Get('tutor/:tutorId/stats')
-  async getTutorStats(@Param('tutorId') tutorId: string) {
+  async getTutorStats(@Param('tutorId', ParseUUIDPipe) tutorId: string) {
     return this.reviewService.getTutorStats(tutorId);
   }
 
   @Get('tutor/:tutorId')
-  async getByTutor(@Param('tutorId') tutorId: string) {
+  async getByTutor(@Param('tutorId', ParseUUIDPipe) tutorId: string) {
     return this.reviewService.findByTutor(tutorId);
   }
 
   @Get('booking/:bookingId')
   @UseGuards(AuthGuard)
   async getByBooking(
-    @Param('bookingId') bookingId: string,
+    @Param('bookingId', ParseUUIDPipe) bookingId: string,
     @Request() req: any,
   ) {
     return this.reviewService.findByBooking(

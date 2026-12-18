@@ -8,6 +8,7 @@ import {
   Query,
   Request,
   UseGuards,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import {
   IsIn,
@@ -64,7 +65,10 @@ export default class AdminOpsController {
 
   @Get('users/:id/profile')
   @RequirePermissions('users:read')
-  async userProfile(@Param('id') userId: string, @Request() request: any) {
+  async userProfile(
+    @Param('id', ParseUUIDPipe) userId: string,
+    @Request() request: any,
+  ) {
     return this.ops.getUserProfile(userId, {
       id: request.user.id,
       roles: request.user.roles ?? [],
@@ -73,7 +77,10 @@ export default class AdminOpsController {
 
   @Get('users/:id/notes')
   @RequirePermissions('users:read')
-  async userNotes(@Param('id') userId: string, @Request() request: any) {
+  async userNotes(
+    @Param('id', ParseUUIDPipe) userId: string,
+    @Request() request: any,
+  ) {
     return this.ops.listUserNotes(userId, {
       id: request.user.id,
       roles: request.user.roles ?? [],
@@ -83,7 +90,7 @@ export default class AdminOpsController {
   @Post('users/:id/notes')
   @RequirePermissions('users:note')
   async addNote(
-    @Param('id') userId: string,
+    @Param('id', ParseUUIDPipe) userId: string,
     @Body() dto: UserNoteDto,
     @Request() request: any,
   ) {
@@ -97,7 +104,7 @@ export default class AdminOpsController {
   @RequirePermissions('roles:manage')
   @UseGuards(RecentAuthGuard)
   async changeRole(
-    @Param('id') userId: string,
+    @Param('id', ParseUUIDPipe) userId: string,
     @Body() dto: ChangeRoleDto,
     @Request() request: any,
   ) {
@@ -293,7 +300,7 @@ export default class AdminOpsController {
   @Post('outbox/:id/retry')
   @RequirePermissions('email:manage')
   async retryOutbox(
-    @Param('id') id: string,
+    @Param('id', ParseUUIDPipe) id: string,
     @Request() request: any,
   ) {
     return this.ops.retryOutboxMessage(id, {
@@ -319,7 +326,7 @@ export default class AdminOpsController {
   @Post('universities/:id/aliases')
   @RequirePermissions('universities:manage')
   async addAlias(
-    @Param('id') universityId: string,
+    @Param('id', ParseUUIDPipe) universityId: string,
     @Body() dto: AliasDto,
     @Request() request: any,
   ) {
@@ -331,7 +338,10 @@ export default class AdminOpsController {
 
   @Delete('universities/aliases/:id')
   @RequirePermissions('universities:manage')
-  async removeAlias(@Param('id') aliasId: string, @Request() request: any) {
+  async removeAlias(
+    @Param('id', ParseUUIDPipe) aliasId: string,
+    @Request() request: any,
+  ) {
     return this.ops.removeAlias(aliasId, {
       id: request.user.id,
       roles: request.user.roles ?? [],

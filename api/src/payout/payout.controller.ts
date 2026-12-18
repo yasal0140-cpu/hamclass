@@ -7,6 +7,7 @@ import {
   UseGuards,
   Request,
   Query,
+  ParseUUIDPipe,
 } from '@nestjs/common';
 import { AuthGuard } from '../auth/auth.guard';
 import { VerifiedUserGuard } from '../auth/verified-user.guard';
@@ -43,7 +44,7 @@ export default class PayoutController {
   @Post('accounts/:id/verify')
   @UseGuards(AuthGuard, VerifiedUserGuard, FinanceAdminGuard)
   async verifyPayoutAccount(
-    @Param('id') accountId: string,
+    @Param('id', ParseUUIDPipe) accountId: string,
     @Request() req: any,
   ) {
     return this.payoutService.verifyPayoutAccount(
@@ -101,7 +102,10 @@ export default class PayoutController {
 
   @Post('finance/requests/:id/approve')
   @UseGuards(AuthGuard, FinanceAdminGuard, RecentAuthGuard)
-  async approvePayout(@Param('id') requestId: string, @Request() req: any) {
+  async approvePayout(
+    @Param('id', ParseUUIDPipe) requestId: string,
+    @Request() req: any,
+  ) {
     const result = await this.payoutService.approvePayout(
       requestId,
       req.user.id,
@@ -119,7 +123,7 @@ export default class PayoutController {
   @Post('finance/requests/:id/reject')
   @UseGuards(AuthGuard, FinanceAdminGuard, RecentAuthGuard)
   async rejectPayout(
-    @Param('id') requestId: string,
+    @Param('id', ParseUUIDPipe) requestId: string,
     @Body() body: { reason: string },
     @Request() req: any,
   ) {
@@ -141,7 +145,10 @@ export default class PayoutController {
 
   @Post('finance/requests/:id/start')
   @UseGuards(AuthGuard, FinanceAdminGuard, RecentAuthGuard)
-  async startPayout(@Param('id') requestId: string, @Request() req: any) {
+  async startPayout(
+    @Param('id', ParseUUIDPipe) requestId: string,
+    @Request() req: any,
+  ) {
     const result = await this.payoutService.startPayoutProcessing(
       requestId,
       req.user.id,
@@ -159,7 +166,7 @@ export default class PayoutController {
   @Post('finance/requests/:id/complete')
   @UseGuards(AuthGuard, FinanceAdminGuard, RecentAuthGuard)
   async completePayout(
-    @Param('id') requestId: string,
+    @Param('id', ParseUUIDPipe) requestId: string,
     @Body() body: { providerRef: string },
     @Request() req: any,
   ) {
@@ -180,7 +187,10 @@ export default class PayoutController {
 
   @Post('finance/requests/:id/cancel')
   @UseGuards(AuthGuard, FinanceAdminGuard, RecentAuthGuard)
-  async cancelPayout(@Param('id') requestId: string, @Request() req: any) {
+  async cancelPayout(
+    @Param('id', ParseUUIDPipe) requestId: string,
+    @Request() req: any,
+  ) {
     const result = await this.payoutService.cancelPayout(
       requestId,
       req.user.id,
