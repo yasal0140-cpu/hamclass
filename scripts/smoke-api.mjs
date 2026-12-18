@@ -80,6 +80,30 @@ async function call(
   return { status: response.status, body: json, text, response };
 }
 
+async function callForm(path, formData) {
+  const headers = {
+    Referer: `${WEB_ORIGIN}/`,
+    Origin: WEB_ORIGIN,
+  };
+  const cookie = cookieHeader();
+  if (cookie) headers.Cookie = cookie;
+  const response = await fetch(`${BASE}${path}`, {
+    method: 'POST',
+    headers,
+    body: formData,
+    redirect: 'manual',
+  });
+  setCookies(response);
+  let json = null;
+  const text = await response.text();
+  try {
+    json = JSON.parse(text);
+  } catch {
+    json = null;
+  }
+  return { status: response.status, body: json, text, response };
+}
+
 function snapshotCookies() {
   return { ...cookies };
 }
@@ -146,7 +170,13 @@ function createUnsubscribeToken(userId, category) {
 
 import fs from 'node:fs';
 import { createHmac } from 'node:crypto';
+import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
+
+const requireFromApi = createRequire(
+  new URL('../api/package.json', import.meta.url),
+);
+const sharp = requireFromApi('sharp');
 
 // ---------------------------------------------------------------------------
 
@@ -321,6 +351,106 @@ async function main() {
     `status=${r.status}`,
   );
 
+  // Profile editing must accept an explicitly cleared optional major field
+  // (the settings form sends '' when the user removes their major).
+  r = await call('/api/v1/profile/me', {
+    method: 'PUT',
+    body: { name: `Smoke User ${suffix}`, major: '' },
+  });
+  record(
+    'profile edit: blank optional major accepted',
+    r.status === 200 && r.body?.major === '',
+    `status=${r.status} body=${JSON.stringify(r.body).slice(0, 180)}`,
+  );
+
+  // Avatar uploads: a real image succeeds and is served back; tiny or corrupt
+  // images produce clear 400 validation errors instead of 500.
+  const validPng = await sharp({
+    create: {
+      width: 120,
+      height: 120,
+      channels: 3,
+      background: { r: 20, g: 120, b: 220 },
+    },
+  })
+    .png()
+    .toBuffer();
+  let avatarForm = new FormData();
+  avatarForm.append(
+    'avatar',
+    new Blob([validPng], { type: 'image/png' }),
+    'avatar.png',
+  );
+  r = await callForm('/api/v1/avatar/upload', avatarForm);
+  const avatarUrl = r.body?.avatarUrl;
+  record(
+    'avatar upload: valid image accepted',
+    r.status < 300 &&
+      typeof avatarUrl === 'string' &&
+      avatarUrl.startsWith('/api/v1/avatar/'),
+    `status=${r.status} body=${JSON.stringify(r.body).slice(0, 160)}`,
+  );
+  if (typeof avatarUrl === 'string') {
+    const avatarResponse = await fetch(`${BASE}${avatarUrl}`);
+    const avatarBytes = Buffer.from(await avatarResponse.arrayBuffer());
+    record(
+      'avatar upload: uploaded image is served with image content type',
+      avatarResponse.status === 200 &&
+        (avatarResponse.headers.get('content-type') || '').startsWith(
+          'image/',
+        ) &&
+        avatarBytes.length > 0,
+      `status=${avatarResponse.status} type=${avatarResponse.headers.get('content-type')} bytes=${avatarBytes.length}`,
+    );
+  } else {
+    record(
+      'avatar upload: uploaded image is served with image content type',
+      false,
+      'skipped: upload failed',
+    );
+  }
+
+  const tinyPng = await sharp({
+    create: {
+      width: 10,
+      height: 10,
+      channels: 3,
+      background: { r: 0, g: 0, b: 0 },
+    },
+  })
+    .png()
+    .toBuffer();
+  avatarForm = new FormData();
+  avatarForm.append(
+    'avatar',
+    new Blob([tinyPng], { type: 'image/png' }),
+    'tiny.png',
+  );
+  r = await callForm('/api/v1/avatar/upload', avatarForm);
+  record(
+    'avatar upload: too-small image rejected with clear 400',
+    r.status === 400 &&
+      JSON.stringify(r.body).includes('Avatar must be at least 50x50 pixels'),
+    `status=${r.status} body=${JSON.stringify(r.body).slice(0, 180)}`,
+  );
+
+  const corruptPng = Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    Buffer.from('not-a-real-png-body'),
+  ]);
+  avatarForm = new FormData();
+  avatarForm.append(
+    'avatar',
+    new Blob([corruptPng], { type: 'image/png' }),
+    'corrupt.png',
+  );
+  r = await callForm('/api/v1/avatar/upload', avatarForm);
+  record(
+    'avatar upload: malformed image rejected with clear 400',
+    r.status === 400 && JSON.stringify(r.body).includes('Invalid image file'),
+    `status=${r.status} body=${JSON.stringify(r.body).slice(0, 180)}`,
+  );
+
   // Cookie-authenticated state changes must come from the configured web
   // origin; missing or foreign origins are rejected before the handler.
   r = await call('/api/v1/users/logout', {
@@ -353,8 +483,10 @@ async function main() {
   });
   record(
     'registered user: account export',
-    r.status < 300,
-    `status=${r.status} ${JSON.stringify(r.body).slice(0, 120)}`,
+    r.status < 300 &&
+      r.body?.profile?.email === regEmail &&
+      !JSON.stringify(r.body).includes('passwordHash'),
+    `status=${r.status} keys=${Object.keys(r.body || {}).slice(0, 6).join(',')}`,
   );
 
   r = await call('/api/v1/users/logout', { method: 'POST' });
@@ -379,6 +511,7 @@ async function main() {
     { u: 'suspended_user', p: 'suspended123', expect: 'reject' },
   ];
   const sessions = {};
+  let unverifiedLoginEmail = 'unverified@ut.ac.ir';
   for (const account of demoAccounts) {
     cookies = {};
     const res = await call('/api/v1/users/login', {
@@ -386,17 +519,33 @@ async function main() {
       body: { identifier: account.u, password: account.p },
     });
     const loggedIn = res.status < 300 && cookies['session'];
-    const pass =
-      account.expect === 'ok'
-        ? loggedIn
-        : res.status === 401 ||
-          res.status === 403 ||
-          res.status === 429 ||
-          !loggedIn;
+    let pass;
+    let detail = `status=${res.status}`;
+    if (account.expect === 'ok') {
+      pass = loggedIn;
+    } else if (account.u === 'unverified_user') {
+      if (typeof res.body?.email === 'string') {
+        unverifiedLoginEmail = res.body.email;
+      }
+      pass =
+        res.status === 403 &&
+        res.body?.code === 'EMAIL_NOT_VERIFIED' &&
+        res.body?.message === 'Email not verified' &&
+        Boolean(res.body?.email);
+      detail = `status=${res.status} code=${res.body?.code} message=${res.body?.message}`;
+    } else if (account.u === 'suspended_user') {
+      pass =
+        res.status === 403 &&
+        res.body?.code === 'ACCOUNT_SUSPENDED' &&
+        res.body?.message === 'Account is suspended';
+      detail = `status=${res.status} code=${res.body?.code} message=${res.body?.message}`;
+    } else {
+      pass = !loggedIn;
+    }
     record(
       `login ${account.u} (expect ${account.expect})`,
       pass,
-      `status=${res.status}`,
+      detail,
     );
     if (loggedIn) {
       sessions[account.u] = {
@@ -407,6 +556,21 @@ async function main() {
     // clear rate-limit headroom by spacing logins slightly
     await sleep(120);
   }
+
+  // The unverified login response exposes the email for the resend action and
+  // the resend endpoint stays generic (no account enumeration).
+  cookies = {};
+  r = await call('/api/v1/email-verification/resend', {
+    method: 'POST',
+    body: { email: unverifiedLoginEmail },
+  });
+  record(
+    'unverified login: resend verification action',
+    r.status < 300 &&
+      r.body?.message ===
+        'If the account can be verified, a verification email will be sent.',
+    `status=${r.status} body=${JSON.stringify(r.body).slice(0, 160)}`,
+  );
 
   const tutor = { cookies: sessions.tutor_math.cookies };
   const learner = { cookies: sessions.learner_physics.cookies };
@@ -455,6 +619,61 @@ async function main() {
   r = await call(`/api/v1/ads/${ad.id}/resume`, { method: 'POST' });
   record('tutor: resume ad', r.status < 300, `status=${r.status}`);
 
+  r = await call(`/api/v1/ads/${ad.id}`, {
+    method: 'PATCH',
+    body: {
+      pricePerHour: 130000,
+      description: 'Edited by the smoke test.',
+    },
+  });
+  record(
+    'tutor: edit ad',
+    r.status === 200 &&
+      r.body?.pricePerHour === 130000 &&
+      r.body?.description === 'Edited by the smoke test.',
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 160)}`,
+  );
+
+  cookies = learner.cookies;
+  r = await call(`/api/v1/ads/${ad.id}`, {
+    method: 'PATCH',
+    body: { pricePerHour: 90000 },
+  });
+  record(
+    'learner: edit another user ad -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
+  cookies = tutor.cookies;
+
+  // Ad soft-delete on a separate ad so the booking/review fixtures stay intact.
+  r = await call('/api/v1/ads', {
+    method: 'POST',
+    body: {
+      universityId: utId,
+      courseTitle: `Smoke Delete Ad ${suffix}`,
+      description: 'Created to verify ad delete.',
+      topics: 'smoke, delete',
+      city: 'Tehran',
+      level: 'Undergraduate',
+      pricePerHour: 123000,
+      deliveryMode: 'both',
+    },
+  });
+  const deleteAd = r.body;
+  r = await call(`/api/v1/ads/${deleteAd.id}`, { method: 'DELETE' });
+  record(
+    'tutor: delete ad',
+    r.status === 200 && r.body?.status === 'deleted',
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`,
+  );
+  r = await call(`/api/v1/ads/${deleteAd.id}`);
+  record(
+    'deleted ad hidden from public detail',
+    r.status === 404,
+    `status=${r.status}`,
+  );
+
   r = await call(
     `/api/v1/ads?courseTitle=${encodeURIComponent('Smoke Test Ad')}`,
   );
@@ -465,6 +684,19 @@ async function main() {
       r.body.data &&
       r.body.data.some((a) => a.id === ad.id),
     `status=${r.status}`,
+  );
+
+  r = await call(
+    `/api/v1/ads?courseTitle=${encodeURIComponent(
+      `Smoke Test Ad ${suffix}`,
+    )}&university=${encodeURIComponent(utId)}&deliveryMode=both&minPrice=100000&maxPrice=200000&sort=cheapest&page=1&limit=5`,
+  );
+  record(
+    'guest: search/filter ads',
+    r.status === 200 &&
+      r.body?.data?.some((a) => a.id === ad.id) &&
+      typeof r.body?.total === 'number',
+    `status=${r.status} total=${r.body?.total}`,
   );
 
   r = await call(`/api/v1/ads/${ad.id}`);
@@ -499,15 +731,49 @@ async function main() {
   const booking = r.body;
   record(
     'learner: booking request',
-    r.status < 300 && booking && booking.id,
+    r.status < 300 && booking && booking.id && booking.status === 'pending',
     `status=${r.status} ${JSON.stringify(booking).slice(0, 150)}`,
+  );
+
+  r = await call(`/api/v1/bookings/${booking.id}/confirm`, { method: 'POST' });
+  record(
+    'learner: accept own booking request -> 403',
+    r.status === 403,
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 120)}`,
+  );
+
+  r = await call(`/api/v1/bookings/${booking.id}/decline`, { method: 'POST' });
+  record(
+    'learner: decline booking request -> 403',
+    r.status === 403,
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 120)}`,
+  );
+
+  cookies = support.cookies;
+  r = await call(`/api/v1/bookings/${booking.id}/confirm`, { method: 'POST' });
+  record(
+    'non-participant: accept booking -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
+  r = await call(`/api/v1/bookings/${booking.id}/decline`, { method: 'POST' });
+  record(
+    'non-participant: decline booking -> 403',
+    r.status === 403,
+    `status=${r.status}`,
+  );
+  r = await call(`/api/v1/bookings/${booking.id}`);
+  record(
+    'non-participant: view booking -> 403',
+    r.status === 403,
+    `status=${r.status}`,
   );
 
   cookies = tutor.cookies;
   r = await call(`/api/v1/bookings/${booking.id}/confirm`, { method: 'POST' });
   record(
     'tutor: accept booking',
-    r.status < 300,
+    r.status < 300 && r.body?.status === 'confirmed',
     `status=${r.status} ${JSON.stringify(r.body).slice(0, 150)}`,
   );
 
@@ -538,6 +804,18 @@ async function main() {
     r.status < 300 && payment && payment.id && payment.providerRef,
     `status=${r.status} ${JSON.stringify(payment).slice(0, 150)}`,
   );
+
+  cookies = tutor.cookies;
+  r = await call(`/api/v1/payments/${payment.id}/confirm`, {
+    method: 'POST',
+    body: { providerRef: payment.providerRef },
+  });
+  record(
+    'tutor: confirm learner payment -> 403',
+    r.status === 403,
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 120)}`,
+  );
+  cookies = learner.cookies;
 
   r = await call(`/api/v1/payments/${payment.id}/confirm`, {
     method: 'POST',
@@ -698,6 +976,74 @@ async function main() {
     `status=${r.status} ${JSON.stringify(review).slice(0, 150)}`,
   );
 
+  cookies = tutor.cookies;
+  r = await call(`/api/v1/reviews/${review.id}`, {
+    method: 'PATCH',
+    body: { rating: 3, comment: 'Tutor should not edit this review.' },
+  });
+  record(
+    'non-author: edit review -> 403',
+    r.status === 403,
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 120)}`,
+  );
+
+  cookies = learner.cookies;
+  r = await call(`/api/v1/reviews/${review.id}`, {
+    method: 'PATCH',
+    body: { rating: 4, comment: 'Updated smoke review.' },
+  });
+  record(
+    'learner: edit own review',
+    r.status === 200 &&
+      r.body?.rating === 4 &&
+      r.body?.comment === 'Updated smoke review.',
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 140)}`,
+  );
+
+  // --- learner booking decline flow (separate ad) ---------------------------
+  cookies = tutor.cookies;
+  r = await call('/api/v1/ads', {
+    method: 'POST',
+    body: {
+      universityId: utId,
+      courseTitle: `Smoke Decline Ad ${suffix}`,
+      description: 'Created for the decline flow.',
+      topics: 'smoke, decline',
+      city: 'Tehran',
+      level: 'Undergraduate',
+      pricePerHour: 150000,
+      deliveryMode: 'online',
+    },
+  });
+  const declineAd = r.body;
+  r = await call(`/api/v1/ads/${declineAd.id}/publish`, { method: 'POST' });
+  const declineStart = new Date(Date.now() + 3 * 60 * 60 * 1000);
+  const declineEnd = new Date(declineStart.getTime() + 60 * 60 * 1000);
+  cookies = learner.cookies;
+  r = await call('/api/v1/bookings', {
+    method: 'POST',
+    body: {
+      adId: declineAd.id,
+      startTime: declineStart.toISOString(),
+      endTime: declineEnd.toISOString(),
+    },
+  });
+  const declineBooking = r.body;
+  record(
+    'learner: second booking request for decline flow',
+    r.status < 300 && declineBooking?.id && declineBooking?.status === 'pending',
+    `status=${r.status} ${JSON.stringify(declineBooking).slice(0, 140)}`,
+  );
+  cookies = tutor.cookies;
+  r = await call(`/api/v1/bookings/${declineBooking.id}/decline`, {
+    method: 'POST',
+  });
+  record(
+    'tutor: decline booking request',
+    r.status < 300 && r.body?.status === 'declined',
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 140)}`,
+  );
+
   // --- admin ----------------------------------------------------------------
   cookies = learner.cookies;
   r = await call('/api/v1/universities/suggest', {
@@ -738,6 +1084,38 @@ async function main() {
   }
 
   cookies = learner.cookies;
+  r = await call('/api/v1/universities/suggest', {
+    method: 'POST',
+    body: {
+      name: `Smoke Rejected University ${suffix}`,
+      city: 'Tehran',
+      reason: 'smoke reject test',
+    },
+  });
+  const rejectedSuggestion = r.body;
+  cookies = admin.cookies;
+  if (rejectedSuggestion && rejectedSuggestion.id) {
+    r = await call(
+      `/api/v1/universities/suggestions/${rejectedSuggestion.id}/reject`,
+      {
+        method: 'POST',
+        body: { reason: 'Duplicate smoke suggestion' },
+      },
+    );
+    record(
+      'admin: reject university suggestion',
+      r.status < 300 && r.body?.status === 'rejected',
+      `status=${r.status} ${JSON.stringify(r.body).slice(0, 140)}`,
+    );
+  } else {
+    record(
+      'admin: reject university suggestion',
+      false,
+      'failed to submit suggestion',
+    );
+  }
+
+  cookies = learner.cookies;
   r = await call('/api/v1/reports', {
     method: 'POST',
     body: {
@@ -760,6 +1138,19 @@ async function main() {
 
   r = await call('/api/v1/admin/reports');
   record('moderator: reports list', r.status === 200, `status=${r.status}`);
+
+  r = await call(`/api/v1/admin/ads/${ad.id}/disable`, { method: 'POST' });
+  record(
+    'moderator: hide reported ad',
+    r.status < 300 && r.body?.status === 'hidden',
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 120)}`,
+  );
+  r = await call(`/api/v1/ads/${ad.id}/restore`, { method: 'POST' });
+  record(
+    'moderator: restore hidden ad',
+    r.status < 300 && r.body?.status === 'published',
+    `status=${r.status} ${JSON.stringify(r.body).slice(0, 120)}`,
+  );
 
   cookies = admin.cookies;
   r = await call('/api/v1/admin/users');
@@ -1211,6 +1602,225 @@ async function main() {
     r.status === 403,
     `status=${r.status}`,
   );
+
+  // --- hardening regressions: wrong roles 401/403, never 500 ---------------
+  const stubUuid = '00000000-0000-4000-8000-000000000000';
+  const anonymousProtectedChecks = [
+    ['POST', '/api/v1/ads', { body: {} }],
+    ['POST', '/api/v1/bookings', { body: {} }],
+    ['POST', '/api/v1/payments', { body: {} }],
+    ['PUT', '/api/v1/profile/me', { body: {} }],
+    ['POST', '/api/v1/avatar/upload', {}],
+    ['POST', '/api/v1/users/me/export', { body: { password: 'x' } }],
+    ['POST', '/api/v1/reports', { body: {} }],
+    ['GET', `/api/v1/bookings/${booking.id}`, {}],
+    ['POST', '/api/v1/reviews', { body: {} }],
+  ];
+  for (const [method, path, options] of anonymousProtectedChecks) {
+    cookies = {};
+    r = await call(path, { method, ...options });
+    record(
+      `anonymous: ${method} ${path.replace(/[0-9a-f-]{36}/gi, ':id')} -> 401`,
+      r.status === 401,
+      `status=${r.status}`,
+    );
+  }
+
+  const forbiddenByRole = [
+    {
+      role: 'learner',
+      cookies: learner.cookies,
+      checks: [
+        ['GET', '/api/v1/admin/reports'],
+        ['GET', '/api/v1/admin/moderation/queue'],
+        ['GET', '/api/v1/admin/queues/ads'],
+        ['GET', '/api/v1/admin/finance/summary'],
+        ['GET', '/api/v1/admin/audit'],
+        ['GET', '/api/v1/admin/users/search?q=learner'],
+        ['GET', '/api/v1/universities/suggestions'],
+        ['GET', '/api/v1/admin/exports/payments'],
+        ['POST', `/api/v1/admin/ads/${stubUuid}/disable`],
+        ['POST', `/api/v1/admin/reports/${stubUuid}/resolve`],
+        ['POST', `/api/v1/admin/users/${stubUuid}/suspend`],
+        ['POST', `/api/v1/universities/suggestions/${stubUuid}/reject`],
+        ['POST', `/api/v1/admin/universities/${stubUuid}/aliases`],
+        ['POST', `/api/v1/admin/outbox/${stubUuid}/retry`],
+        ['POST', `/api/v1/ads/${ad.id}/pause`],
+      ],
+    },
+    {
+      role: 'tutor',
+      cookies: tutor.cookies,
+      checks: [
+        ['GET', '/api/v1/admin/users'],
+        ['GET', '/api/v1/admin/queues/ads'],
+        ['GET', '/api/v1/admin/finance/summary'],
+        ['POST', `/api/v1/admin/reports/${stubUuid}/resolve`],
+        ['POST', `/api/v1/admin/ads/${stubUuid}/disable`],
+      ],
+    },
+    {
+      role: 'support',
+      cookies: support.cookies,
+      checks: [
+        ['GET', '/api/v1/admin/queues/ads'],
+        ['POST', `/api/v1/admin/ads/${stubUuid}/disable`],
+        ['POST', `/api/v1/admin/reports/${stubUuid}/resolve`],
+        ['POST', `/api/v1/admin/users/${stubUuid}/role`],
+        ['GET', '/api/v1/universities/suggestions'],
+      ],
+    },
+    {
+      role: 'moderator',
+      cookies: moderator.cookies,
+      checks: [
+        ['GET', '/api/v1/admin/exports/payments'],
+        ['GET', '/api/v1/admin/analytics/funnel?days=7'],
+        ['POST', `/api/v1/admin/users/${stubUuid}/role`],
+        ['GET', '/api/v1/universities/suggestions'],
+        ['POST', `/api/v1/admin/outbox/${stubUuid}/retry`],
+      ],
+    },
+    {
+      role: 'finance-admin',
+      cookies: finance.cookies,
+      checks: [
+        ['GET', '/api/v1/admin/queues/ads'],
+        ['POST', `/api/v1/admin/ads/${stubUuid}/disable`],
+        ['GET', '/api/v1/universities/suggestions'],
+        ['POST', `/api/v1/admin/reports/${stubUuid}/resolve`],
+      ],
+    },
+  ];
+  for (const group of forbiddenByRole) {
+    for (const [method, path] of group.checks) {
+      cookies = group.cookies;
+      r = await call(path, {
+        method,
+        ...(method === 'POST' ? { body: {} } : {}),
+      });
+      record(
+        `wrong role: ${group.role} ${method} ${path.replace(
+          /[0-9a-f-]{36}/gi,
+          ':id',
+        )} -> 403`,
+        r.status === 403,
+        `status=${r.status}`,
+      );
+    }
+  }
+
+  // Permission checks run before parameter pipes: a wrong role on a malformed
+  // id must still receive 403, never 500.
+  cookies = learner.cookies;
+  r = await call('/api/v1/admin/ads/not-a-uuid/disable', {
+    method: 'POST',
+    body: {},
+  });
+  record(
+    'wrong role: learner disable-ad with malformed id -> 403 not 500',
+    r.status === 403,
+    `status=${r.status}`,
+  );
+
+  // Malformed UUID path parameters must return 400, never 500.
+  const invalidUuidChecks = [
+    ['public profile', 'GET', '/api/v1/profile/not-a-uuid', null],
+    ['course', 'GET', '/api/v1/courses/not-a-uuid', null],
+    ['ad', 'GET', '/api/v1/ads/not-a-uuid', null],
+    ['university', 'GET', '/api/v1/universities/not-a-uuid', null],
+    [
+      'review tutor stats',
+      'GET',
+      '/api/v1/reviews/tutor/not-a-uuid/stats',
+      null,
+    ],
+    ['resource', 'GET', '/api/v1/resources/not-a-uuid', null],
+    ['booking', 'GET', '/api/v1/bookings/not-a-uuid', learner.cookies],
+    ['payment', 'GET', '/api/v1/payments/not-a-uuid', learner.cookies],
+    [
+      'notification read',
+      'POST',
+      '/api/v1/notifications/not-a-uuid/read',
+      learner.cookies,
+    ],
+    [
+      'admin user profile',
+      'GET',
+      '/api/v1/admin/users/not-a-uuid/profile',
+      admin.cookies,
+    ],
+    [
+      'admin user notes',
+      'POST',
+      '/api/v1/admin/users/not-a-uuid/notes',
+      admin.cookies,
+      { body: 'note body' },
+    ],
+    [
+      'admin ad disable',
+      'POST',
+      '/api/v1/admin/ads/not-a-uuid/disable',
+      admin.cookies,
+      {},
+    ],
+    [
+      'admin suggestion reject',
+      'POST',
+      '/api/v1/universities/suggestions/not-a-uuid/reject',
+      admin.cookies,
+      { reason: 'not a valid uuid' },
+    ],
+    [
+      'admin outbox retry',
+      'POST',
+      '/api/v1/admin/outbox/not-a-uuid/retry',
+      admin.cookies,
+      {},
+    ],
+    ['user detail', 'GET', '/api/v1/users/not-a-uuid', admin.cookies],
+    [
+      'payout account verify',
+      'POST',
+      '/api/v1/payouts/accounts/not-a-uuid/verify',
+      finance.cookies,
+      {},
+    ],
+  ];
+  for (const [
+    label,
+    method,
+    path,
+    roleCookies,
+    requestBody,
+  ] of invalidUuidChecks) {
+    cookies = roleCookies || {};
+    r = await call(path, {
+      method,
+      ...(method === 'POST' ? { body: requestBody ?? {} } : {}),
+    });
+    record(
+      `invalid UUID: ${label} -> 400 not 500`,
+      r.status === 400,
+      `status=${r.status} body=${JSON.stringify(r.body).slice(0, 120)}`,
+    );
+  }
+
+  // Valid but unknown UUIDs should return 404 from public resources.
+  for (const [label, path] of [
+    ['profile', `/api/v1/profile/${stubUuid}`],
+    ['course', `/api/v1/courses/${stubUuid}`],
+    ['ad', `/api/v1/ads/${stubUuid}`],
+    ['university', `/api/v1/universities/${stubUuid}`],
+  ]) {
+    cookies = {};
+    r = await call(path);
+    record(
+      `unknown UUID: ${label} -> 404 not 500`,
+      r.status === 404,
+      `status=${r.status}`,
+    );
+  }
 
   // --- university UUID filter -------------------------------------------------
   cookies = {};
