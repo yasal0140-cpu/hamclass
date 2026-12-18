@@ -10,6 +10,7 @@ import { Mail, Lock, AlertTriangle, ChevronRight } from 'lucide-react';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { Input } from '@/components/ui/Input';
+import { parseApiError } from '@/lib/api-error';
 import { getSafeReturnTo } from '@/lib/safe-return-to';
 import fa from '@/locales/fa';
 
@@ -19,8 +20,13 @@ type LoginForm = {
 };
 
 const loginSchema = z.object({
-  identifier: z.string().trim().min(1),
-  password: z.string().min(1),
+  identifier: z
+    .string({ required_error: fa.fieldRequired })
+    .trim()
+    .min(1, fa.fieldRequired),
+  password: z
+    .string({ required_error: fa.fieldRequired })
+    .min(1, fa.fieldRequired),
 });
 
 export default function LoginPage() {
@@ -29,16 +35,37 @@ export default function LoginPage() {
   const {
     register,
     handleSubmit,
+    setError: setFieldError,
+    clearErrors,
     formState: { errors },
   } = useForm<LoginForm>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
+  const [resending, setResending] = useState(false);
+  const [resendMessage, setResendMessage] = useState<string | null>(null);
+  const [resendError, setResendError] = useState<string | null>(null);
 
   const onSubmit = async (data: LoginForm) => {
-    setLoading(true);
     setError(null);
+    setResendMessage(null);
+    setResendError(null);
+    setUnverifiedEmail(null);
+    clearErrors();
+    const parsed = loginSchema.safeParse(data);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) {
+        const field = issue.path[0];
+        if (field === 'identifier' || field === 'password') {
+          setFieldError(field, { message: issue.message });
+        }
+      }
+      setError(parsed.error.issues[0]?.message || fa.validationFailed);
+      return;
+    }
+    setLoading(true);
     try {
-      const validated = loginSchema.parse(data);
+      const validated = parsed.data;
       const requestedReturnTo = getSafeReturnTo(
         new URLSearchParams(window.location.search).get('returnTo'),
         window.location.origin,
@@ -54,12 +81,24 @@ export default function LoginPage() {
         }),
       });
 
-      const result = await response.json();
-
       if (!response.ok) {
-        throw new Error(fa.loginFailed);
+        const failure = await parseApiError(response, fa.loginFailed);
+        if (failure.code === 'EMAIL_NOT_VERIFIED') {
+          setUnverifiedEmail(
+            failure.email ||
+              (validated.identifier.includes('@')
+                ? validated.identifier
+                : null),
+          );
+        }
+        setError(failure.message);
+        return;
       }
 
+      const result = (await response.json()) as {
+        user?: unknown;
+        returnTo?: string;
+      };
       if (result.user) {
         router.push(
           getSafeReturnTo(result.returnTo, window.location.origin) ||
@@ -69,16 +108,38 @@ export default function LoginPage() {
       } else {
         setError(fa.loginFailed);
       }
-    } catch (err) {
-      setError(
-        err instanceof z.ZodError
-          ? err.issues[0]?.message || fa.loginFailed
-          : err instanceof Error
-          ? err.message
-          : fa.loginFailed,
-      );
+    } catch {
+      setError(fa.loginFailed);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const resendVerification = async () => {
+    if (!unverifiedEmail) return;
+    setResending(true);
+    setResendMessage(null);
+    setResendError(null);
+    try {
+      const response = await fetch(`${apiBase()}/api/v1/email-verification/resend`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ email: unverifiedEmail }),
+      });
+      if (!response.ok) {
+        const failure = await parseApiError(
+          response,
+          fa.resendVerificationFailed,
+        );
+        setResendError(failure.message);
+        return;
+      }
+      setResendMessage(fa.verificationResent);
+    } catch {
+      setResendError(fa.resendVerificationFailed);
+    } finally {
+      setResending(false);
     }
   };
 
@@ -117,6 +178,28 @@ export default function LoginPage() {
                   {error}
                 </p>
               </div>
+              {unverifiedEmail && (
+                <div className="mt-3 space-y-2">
+                  <button
+                    type="button"
+                    onClick={resendVerification}
+                    disabled={resending}
+                    className="text-sm font-medium text-primary underline disabled:opacity-50"
+                  >
+                    {resending ? fa.resendingVerification : fa.resendVerification}
+                  </button>
+                  {resendMessage && (
+                    <p role="status" className="text-sm text-green-800">
+                      {resendMessage}
+                    </p>
+                  )}
+                  {resendError && (
+                    <p role="alert" className="text-sm text-red-800">
+                      {resendError}
+                    </p>
+                  )}
+                </div>
+              )}
             </Card>
           )}
 

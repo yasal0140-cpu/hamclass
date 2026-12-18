@@ -1,6 +1,7 @@
 import {
   Injectable,
   BadRequestException,
+  ForbiddenException,
   NotFoundException,
   HttpException,
   HttpStatus,
@@ -246,12 +247,30 @@ export default class UserService {
     if (
       !user ||
       !user.passwordHash ||
-      user.status !== 'active' ||
       user.deletedAt ||
-      !user.emailVerified ||
       !(await this.validateUser(password, user.passwordHash))
     ) {
       return null;
+    }
+
+    // Only after the password is verified do we reveal account state, so
+    // unknown identifiers and wrong passwords keep the generic 401 response.
+    if (user.status !== 'active') {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message: 'Account is suspended',
+        error: 'Forbidden',
+        code: 'ACCOUNT_SUSPENDED',
+      });
+    }
+    if (!user.emailVerified) {
+      throw new ForbiddenException({
+        statusCode: 403,
+        message: 'Email not verified',
+        error: 'Forbidden',
+        code: 'EMAIL_NOT_VERIFIED',
+        email: user.email,
+      });
     }
 
     if (!user.passwordHash.startsWith('$argon2')) {

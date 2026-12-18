@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ForbiddenException,
   HttpStatus,
 } from '@nestjs/common';
 import UserService from './user.service';
@@ -257,14 +258,68 @@ describe('UserService', () => {
         });
       });
 
-      it('uses the same failed-authentication result for unverified or suspended accounts', async () => {
+      it('returns a distinct unverified response only after a valid password', async () => {
         mockPrismaService.user.findFirst.mockResolvedValue({
           ...user,
           emailVerified: false,
         });
+        (bcrypt.compare as jest.Mock).mockResolvedValue(true);
 
         await expect(
-          service.authenticate('test@example.com', 'password', '192.0.2.11'),
+          service.authenticate(
+            'test@example.com',
+            'StrongPassword123!',
+            '192.0.2.11',
+          ),
+        ).rejects.toMatchObject({
+          status: HttpStatus.FORBIDDEN,
+          response: {
+            code: 'EMAIL_NOT_VERIFIED',
+            message: 'Email not verified',
+            email: 'test@example.com',
+          },
+        });
+      });
+
+      it('keeps the generic failure for an unverified account with a wrong password', async () => {
+        mockPrismaService.user.findFirst.mockResolvedValue({
+          ...user,
+          emailVerified: false,
+        });
+        (bcrypt.compare as jest.Mock).mockResolvedValue(false);
+
+        await expect(
+          service.authenticate('test@example.com', 'wrong', '192.0.2.11'),
+        ).resolves.toBeNull();
+      });
+
+      it('returns a distinct suspended response only after a valid password', async () => {
+        mockPrismaService.user.findFirst.mockResolvedValue({
+          ...user,
+          status: 'suspended',
+        });
+        (bcrypt.compare as jest.Mock).mockResolvedValue(true);
+
+        const request = service.authenticate(
+          'test@example.com',
+          'StrongPassword123!',
+          '192.0.2.14',
+        );
+        await expect(request).rejects.toBeInstanceOf(ForbiddenException);
+        await expect(request).rejects.toMatchObject({
+          status: HttpStatus.FORBIDDEN,
+          response: {
+            code: 'ACCOUNT_SUSPENDED',
+            message: 'Account is suspended',
+          },
+        });
+      });
+
+      it('does not reveal account state for an unknown identifier', async () => {
+        mockPrismaService.user.findFirst.mockResolvedValue(null);
+
+        await expect(
+          service.authenticate('missing@example.com', 'wrong', '192.0.2.15'),
         ).resolves.toBeNull();
         expect(bcrypt.compare).not.toHaveBeenCalled();
       });
