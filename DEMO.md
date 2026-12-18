@@ -59,8 +59,8 @@ Then restart the terminal and run `pnpm demo:setup` again.
 | Moderator | `moderator` | `moderator123` | Moderation/report queues |
 | Support | `support_agent` | `support123` | User search, profiles and notes |
 | Finance admin | `finance_admin` | `finance123` | Payouts and reconciliation |
-| Unverified | `unverified_user` | `unverified123` | Login rejected by design |
-| Suspended | `suspended_user` | `suspended123` | Login rejected by design |
+| Unverified | `unverified_user` | `unverified123` | Login rejected with `EMAIL_NOT_VERIFIED` + resend action |
+| Suspended | `suspended_user` | `suspended123` | Login rejected with `ACCOUNT_SUSPENDED` |
 
 The last two accounts are intentionally blocked so the verification and
 suspension rules can be demonstrated. The six active accounts can sign in.
@@ -84,27 +84,49 @@ returns you to the ad afterwards.
 
 Register a new account (18+ confirmation, Terms, Privacy). The verification link
 is written to the API console and to `api/.dev-outbox.log`; there is no external
-mail provider. Open the link, then log in.
+mail provider. Open the link, then log in. Validation and API errors are shown
+in Persian, including per-field errors.
+
+Try the blocked accounts to see the distinct messages: `unverified_user` shows
+the Persian verify-email message with a resend button (`POST
+/api/v1/email-verification/resend` returns a generic confirmation), while
+`suspended_user` shows the suspended message without a resend action. A wrong
+password keeps the generic invalid-credentials message.
 
 ### Tutor flow
 
 Log in as `tutor_math` / `tutor123`.
 
-1. Open `/ad/create` and create a draft ad with an active university.
-2. Publish it from the ad management page; it appears publicly.
-3. Pause and resume it to show the state machine.
-4. Review `/dashboard/my-ads` for status and moderation reasons.
+1. Open `/ad/create`; submitting the empty form shows per-field Persian
+   validation errors.
+2. Choose an approved university (for example University of Tehran), enter a
+   course title and a normal integer toman price (for example `50000`), then
+   create the draft ad.
+3. `/dashboard/my-ads` lists the new draft with its status and allows opening
+   its detail page. The current page does not show edit/pause/resume/delete
+   buttons; those owner actions (and publish/pause/resume/edit/delete lifecycle)
+   are available through the API and are verified by `pnpm smoke:api`.
+4. `/ad/create` success message and My Ads listing can also be verified in a
+   real browser with `pnpm e2e:create-ad`.
 
 ### Learner flow
 
 Log in as `learner_physics` / `learner123`.
 
-1. Open a published ad and request a class.
-2. Return as the tutor and accept the request.
-3. Return as the learner and complete the mock payment.
-4. After the scheduled end time, confirm completion and leave a review.
+1. Open a published ad and request a class. The request starts as `pending` and
+   redirects to `/booking/<id>?requested=true`.
+2. The tutor opens `/booking/<id>` directly (there is no request inbox UI yet;
+   `/dashboard/requests-received` is a placeholder) and can accept or decline
+   the request. Only the tutor can accept/decline.
+3. After acceptance, the learner opens the same booking page and completes the
+   mock payment. The web app sends only the created payment's `providerRef`;
+   the server hardcodes the fake provider.
+4. After the scheduled end time, confirm completion and leave a review. The
+   review edit action sends only `rating` and `comment`.
 
-Payments are simulated (`provider: fake`); no money moves.
+Payments are simulated (`provider: fake`); no money moves. There are no
+account-export or request-list web screens; `pnpm smoke:api` covers those flows
+against the real API and PostgreSQL.
 
 ### Admin console, moderator, support, finance
 
@@ -112,10 +134,15 @@ Payments are simulated (`provider: fake`); no money moves.
   queues, versioned settings, finance views, immutable audit, university
   suggestions/merge/aliases.
 - `moderator` / `moderator123`: moderation queue, reports, ad/resource/review
-  queues, suspend/reactivate with a reason.
+  queues (ad rows support hide and restore), suspend/reactivate with a reason.
 - `support_agent` / `support123`: user search, profile and internal notes only.
 - `finance_admin` / `finance123`: finance views, capped exports, refunds,
   releases, payouts and the second approval for finance settings.
+- `/admin/universities` lists pending university suggestions and supports
+  approve/reject (reject requires a reason and keeps the catalogue intact).
+- `/admin` other screens (finance, outbox, ops, analytics, settings, users)
+  are backed by the tested APIs; browser e2e coverage is limited to the flows
+  listed in the README.
 
 ## 4. Database reset and inspection
 
@@ -164,9 +191,38 @@ pnpm smoke:api
 ```
 
 The smoke test verifies `/docs`, the public university list (including
-`/api/universities?search=`), registration, email verification, login, every
-seeded demo account (including the expected rejections), and a broad GET sweep
-for 500 errors. It prints a PASS/FAIL table.
+`/api/universities?search=`), registration, email verification, login states
+(including `EMAIL_NOT_VERIFIED`/resend and `ACCOUNT_SUSPENDED`), profile and
+avatar validation, ad create/edit/lifecycle/delete and guest search filters,
+booking accept/decline authorization, payments, review editing, reports,
+moderator hide/restore, university suggestions, account export, malformed-UUID
+400 handling, wrong-role 401/403 checks, every seeded demo account, and a broad
+GET sweep for 500 errors. It prints a PASS/FAIL table; on 2026-12-18 it passed
+**727/727** checks.
+
+### Browser end-to-end checks
+
+With both apps running and the demo data seeded, in another terminal:
+
+```powershell
+pnpm e2e
+```
+
+This runs `pnpm e2e:create-ad` (real browser create-ad with Persian per-field
+errors, HTTP 201 assertion, My Ads listing, and a direct PostgreSQL row check)
+and `pnpm e2e:ui` (unverified/suspended login messages, resend action, profile
+validation/save, avatar error, logout). Both print PASS/FAIL tables. Playwright
+is installed by `pnpm install`; if Chromium is not downloaded, the scripts use
+an installed Edge/Chrome (set `BROWSER_EXECUTABLE` to override). In the
+2026-12-18 local run, Playwright's Chromium download was blocked with HTTP 403,
+so the scripts used installed Microsoft Edge. The suites mutate demo data
+(draft ads and a temporary blank-major check); run `pnpm db:reset` for a clean
+seed. Logs/screenshots are written to the ignored `e2e-artifacts/` folder.
+
+Because the login limiter is in-memory and fixed-window (5 attempts/15 min per
+identity, 20/15 min per IP), running smoke and e2e repeatedly within 15 minutes
+can return `429 Too many login attempts`; restart `pnpm dev:api` or wait for
+the window.
 
 ## 6. Optional Mailpit
 
@@ -195,3 +251,7 @@ image may also need a mirror if Docker Hub is unavailable.
 | Full reset | `pnpm db:reset` |
 | API has no database | Check `api/.env`, then run `pnpm db:check` |
 | Migration checksum error | `pnpm db:reset` (the database is disposable) |
+| `pnpm e2e` reports no browser binary | Run `pnpm exec playwright install chromium`, or set `BROWSER_EXECUTABLE` to an installed Edge/Chrome path |
+| Playwright Chromium download fails (e.g. HTTP 403) | Use installed Edge/Chrome (auto-detected on Windows or via `BROWSER_EXECUTABLE`) |
+| Smoke/e2e returns `429 Too many login attempts` | Wait 15 minutes or restart `pnpm dev:api` |
+| Browser console shows `/favicon.ico` 404 | Expected pre-existing missing favicon; browser e2e ignores only that benign 404 |

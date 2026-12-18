@@ -12,7 +12,7 @@ Hamclass is a student-to-student tutoring marketplace built as a university cour
 | Database | PostgreSQL 17 in Docker, Prisma migrations, `pg_trgm` search, SQL constraints and ledger triggers |
 | Email | Console transport and local outbox (`api/.dev-outbox.log`); optional Mailpit container |
 | Payments | Fake provider (`PAYMENT_PROVIDER=fake`); no real gateway |
-| Tooling | Jest, ESLint, Prettier, TypeScript, Docker Compose |
+| Tooling | Jest, Playwright (browser e2e), ESLint, Prettier, TypeScript, Docker Compose |
 
 ## Prerequisites
 
@@ -96,9 +96,24 @@ With the API still running:
 pnpm smoke:api
 ```
 
-The smoke test checks Swagger, registration, email verification, login, every seeded demo account, the booking/payment/review flow, and a broad GET sweep for 500 errors. It prints a PASS/FAIL table and exits non-zero on failure. It takes about a minute because it waits for a booking slot to end. It also creates test records (an account, an ad, a booking, and so on); run `pnpm db:reset` afterwards if you want the pristine seed data back.
+The smoke test checks Swagger, registration, email verification, login state handling (unverified/suspended/wrong-password), every seeded demo account, profile/avatar validation, ad create/edit/lifecycle/delete and guest search filters, booking accept/decline authorization, payment/review flows, reports, admin moderation/restore and university suggestions, account export, malformed-UUID 400 handling, wrong-role 401/403 checks, and a broad GET sweep for 500 errors. It prints a PASS/FAIL table and exits non-zero on failure. It takes about a minute because it waits for a booking slot to end. It also creates test records (an account, ads, bookings, payments, and so on); run `pnpm db:reset` afterwards if you want the pristine seed data back.
 
-> This guide was verified from a clean PostgreSQL volume on 2026-12-01 with the versions above. `pnpm smoke:api` passed **606/606** checks.
+> Verified on 2026-12-18 against real PostgreSQL: `pnpm smoke:api` passed **727/727** checks; API unit tests **741/741** (74 suites) and web tests **17/17** (3 suites) passed; `pnpm typecheck`, `pnpm lint`, `pnpm db:validate`, and `pnpm build` passed. The quick-start setup itself was previously verified from a clean volume on 2026-12-01.
+
+### 8. Run browser end-to-end checks — Terminal 3 (optional)
+
+With the API and web app still running and the demo data seeded:
+
+```powershell
+pnpm e2e
+```
+
+`pnpm e2e` runs two Playwright suites and prints PASS/FAIL tables:
+
+- `pnpm e2e:create-ad` logs in as `tutor_math` through the real UI, checks per-field Persian validation errors on `/ad/create`, creates a draft ad with a valid UUID university and a normal toman price, asserts the POST response is HTTP 201 with no unexpected console errors or CSP violations, checks the ad appears in `/dashboard/my-ads`, and verifies the persisted row directly in PostgreSQL.
+- `pnpm e2e:ui` checks unverified login (Persian verify-email message + resend action), suspended login (clear message without resend), profile edit per-field validation, saving a blank optional major, the avatar validation error, and logout.
+
+Playwright is a root devDependency. Install its Chromium once with `pnpm exec playwright install chromium`, or let the scripts use an existing Chromium/Edge/Chrome (common Windows paths are auto-detected; set `BROWSER_EXECUTABLE` to override). In the 2026-12-18 environment Playwright's Chromium download was blocked with HTTP 403, so the scripts used the locally installed Microsoft Edge (`C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe`) via `executablePath`; if no browser binary is found the scripts exit non-zero with a clear message. Both suites mutate demo data (draft ads, profile blank-major check); run `pnpm db:reset` to restore seed data. Logs/screenshots go to the ignored `e2e-artifacts/` directory.
 
 ## URLs
 
@@ -150,7 +165,7 @@ Support is intentionally least-privilege: it can search users, read profiles, an
 ├─ web/                  Next.js App Router frontend
 │  └─ src/app/           search, ads, booking, dashboard, admin pages
 ├─ packages/shared/      shared TypeScript contracts and utilities
-├─ scripts/              db.mjs, check-db.mjs, smoke-api.mjs
+├─ scripts/              db.mjs, check-db.mjs, smoke-api.mjs, e2e-create-ad.mjs, e2e-ui-flows.mjs
 ├─ docker/db-init/       PostgreSQL extension bootstrap SQL
 ├─ documentation/        PRD, tech stack, delivery checklist
 ├─ docs/                 API notes, deployment notes, runbooks
@@ -204,6 +219,18 @@ The PRD splits requirements into Must, Should, and Won't priorities. This protot
 - **Security review scope.** A manual Phase 15 review covered auth/session, IDOR, uploads, callbacks, refunds, payouts, and admin routes. Critical/high findings were fixed (buyer confirmation is demo-provider-only and bound to the issued reference; payout verification is finance-only; booking expiration is admin-only; buyer class refunds follow the 24-hour/50% policy; ad edits are allow-listed; reset/verification logs no longer contain email). It is not a third-party penetration test; notification/resource edit DTO hardening, MFA, and shared rate limiting remain future work. See `docs/SECURITY.md` for the findings and accepted low risks.
 - **Privacy baseline only.** `docs/PRIVACY.md` and `/policies#privacy` are course-project documentation, not legal advice or an approved privacy program. Payout account references are encrypted at rest with AES-256-GCM (`FIELD_ENCRYPTION_KEY`), but no scheduled retention purge, data-subject request queue, or processor agreement is implemented; an operator must add those before using real personal or financial data.
 - **Reliability targets are not monitored.** `docs/RELIABILITY.md` defines course-project SLOs, readiness/liveness endpoints, outbox dead-letter handling, and RPO/RTO targets. A local staging restore drill passed 33/33 checks and a local load test passed 368/368 checks with every PRD/SLO latency target at pilot margin on 2026-12-05 (`docs/runbooks/restore-drill.md`, `docs/runbooks/load-test.md`); an 8-way same-tutor stress scenario stayed functional but exceeded some write and download SLOs. Both drills are short local runs, the backup dump is plaintext and restored in place, and there is still no APM/pager, encrypted off-host backup schedule, soak test, or production-scale recovery/capacity proof.
+- **Browser E2E scope and pre-existing UI gaps.** Browser tests cover login states, create-ad validation/creation with a PostgreSQL assertion, profile settings/avatar validation errors, and logout. The remaining authenticated flows (ad edit/pause/resume/delete, guest search filters, booking accept/decline, mock payment, review edit, report, moderator hide/restore, university suggestion approve/reject, account export, resource marketplace) are exercised against the real API and PostgreSQL by `pnpm smoke:api`, not all through browser forms. The web UI still has pre-existing scope gaps: `/dashboard/my-ads` lists ads but has no edit/pause/resume/delete buttons, `/dashboard/requests-received`, `/dashboard/requests-sent`, `/dashboard/my-classes`, and `/dashboard/transactions` are `ComingSoon` placeholders, `/dashboard/settings` only manages email preferences, and there is no account-export UI. Those controls were not added here to avoid scope creep or a UI redesign.
+- **Some error states remain intentionally generic or minimal.** Wrong-password/login failures stay generic to avoid account enumeration; forgot-password returns a generic confirmation by design; the ad detail page (`/ad/[id]`) returns its not-found/empty state instead of an inline API error; the header logout action does not surface a logout API failure message. Known API errors are mapped to Persian via `web/src/lib/api-error.ts`; unknown server messages fall back to a generic Persian message.
+- **Benign missing favicon.** The web app has no favicon, so Chromium logs a 404 for `/favicon.ico` on page load. Browser scripts log it explicitly and ignore only that resource 404; any other console error fails the check.
+- **Login rate limits during repeated tests.** The login limiter is in-memory (5 attempts/15 min per identity, 20/15 min per IP) and resets when the API restarts. Repeated smoke/e2e runs in quick succession can receive `429 Too many login attempts`; restart `pnpm dev:api` or wait for the window.
+
+## Assumptions
+
+- **Course-project demo scope.** No production, legal, or privacy decisions are made here. The app assumes fake payments, console/outbox email, local disk storage, a single API process with in-memory rate limits, and seeded demo accounts, as listed under Known limitations.
+- **Browser availability.** Browser e2e assumes Playwright Chromium is installed; if not, it uses a locally installed Edge/Chrome (auto-detected or `BROWSER_EXECUTABLE`). The 2026-12-18 verification used installed Microsoft Edge because Playwright's Chromium download returned HTTP 403.
+- **Test environment.** Smoke and e2e assume the API is on `http://127.0.0.1:3001`, the web app is on `http://localhost:3000`, PostgreSQL is migrated/seeded with the demo accounts and approved University of Tehran, and test data is disposable (`pnpm db:reset` restores pristine seed data). `e2e:ui` temporarily clears `tutor_math`'s optional major and restores it only if it was originally set; the seeded state has `Mathematics`.
+- **Error contract.** API error messages remain English for API clients and tests; the web app translates known messages and per-field validation errors to Persian with `parseApiError`, falling back to generic Persian text rather than showing raw English. Authentication responses reveal `EMAIL_NOT_VERIFIED` (with the account email for the resend action) or `ACCOUNT_SUSPENDED` only after the password is verified, keeping unknown-user and wrong-password responses generic.
+- **Runtime artifacts.** Uploaded avatars (`api/avatars/`) and test logs/screenshots (`e2e-artifacts/`) are local runtime output and are ignored by Git.
 
 ## Stopping and resetting
 
@@ -232,5 +259,9 @@ pnpm db:reset
 | `pnpm smoke:api` cannot connect | Start the API with `pnpm dev:api` and make sure the seed has run (`pnpm demo:setup`) |
 | Mailpit image pull fails | Retry once or skip it; Mailpit is optional and the demo does not need it |
 | Swagger at `/docs` returns a redirect | Expected: `/docs` redirects to `/api/v1/docs` |
+| `pnpm e2e` reports no browser binary | Run `pnpm exec playwright install chromium`, or set `BROWSER_EXECUTABLE` to an installed Edge/Chrome path |
+| Playwright Chromium download is blocked (e.g. HTTP 403) | Use an installed browser: the scripts auto-detect common Windows Edge/Chrome paths, or set `BROWSER_EXECUTABLE` |
+| Smoke/e2e returns `429 Too many login attempts` | Wait 15 minutes or restart `pnpm dev:api`; the limiter is in-memory and fixed-window (5/15 min per identity, 20/15 min per IP) |
+| Browser console reports `/favicon.ico` 404 | Expected pre-existing missing favicon; e2e ignores only this benign 404, all other console errors fail |
 
 For a guided product walkthrough, see [DEMO.md](DEMO.md). For API, deployment, and operational notes, see [docs/](docs/).
