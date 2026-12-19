@@ -42,6 +42,12 @@ export default class PaymentController {
     });
   }
 
+  @Get('mine')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  async findMine(@Request() req: any) {
+    return this.paymentService.listMyPayments(req.user.id);
+  }
+
   @Get(':id')
   @UseGuards(AuthGuard, VerifiedUserGuard)
   async findOne(

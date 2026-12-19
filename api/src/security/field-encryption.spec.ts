@@ -25,7 +25,8 @@ describe('field encryption', () => {
 
   it('rejects tampered ciphertext and the wrong key', () => {
     const encrypted = encryptField('sensitive-reference', KEY);
-    const tampered = `${encrypted.slice(0, -1)}A`;
+    const lastChar = encrypted.slice(-1);
+    const tampered = `${encrypted.slice(0, -1)}${lastChar === 'A' ? 'B' : 'A'}`;
     expect(() => decryptField(tampered, KEY)).toThrow();
     expect(() => decryptField(encrypted, Buffer.alloc(32, 8))).toThrow();
   });

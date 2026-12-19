@@ -77,9 +77,12 @@ confirmation instead.
 ### Guest browse
 
 Open http://localhost:3000 and go to `/search`. The 8 published ads appear; the
-paused and hidden ads do not. Open an ad to see its detail page, tutor summary,
-and review data. Clicking "Request Class" while signed out sends you to login and
-returns you to the ad afterwards.
+paused and hidden ads do not. The home page featured cards are loaded from the
+same live API as search, so every card opens a real seeded ad. Open an ad to see
+its detail page, tutor summary, price, review section, and review data (paused
+and hidden ads also open with a status notice instead of a not-found page).
+Clicking "Request Class" while signed out sends you to login and returns you to
+the ad afterwards. The footer "Policies" link opens `/policies`.
 
 ### Register and log in
 
@@ -106,31 +109,39 @@ Log in as `tutor_math` / `tutor123`.
 2. Choose an approved university (for example University of Tehran), enter a
    course title and a normal integer toman price (for example `50000`), then
    create the draft ad.
-3. `/dashboard/my-ads` lists the new draft with its status and allows opening
-   its detail page. The current page does not show edit/pause/resume/delete
-   buttons; those owner actions (and publish/pause/resume/edit/delete lifecycle)
-   are available through the API and are verified by `pnpm smoke:api`.
+3. `/dashboard/my-ads` lists the new draft with its status and provides
+   publish, pause, resume, and delete buttons; `/dashboard/requests-received`
+   lists incoming requests and lets the tutor accept or decline pending ones;
+   `/dashboard/my-classes`, `/dashboard/requests-sent`, and
+   `/dashboard/transactions` are real API-backed pages instead of placeholders.
 4. `/ad/create` success message and My Ads listing can also be verified in a
-   real browser with `pnpm e2e:create-ad`.
+   real browser with `pnpm e2e:create-ad`; the ad lifecycle buttons and tutor
+   inbox accept flow are verified by `pnpm e2e:ui`.
 
 ### Learner flow
 
 Log in as `learner_physics` / `learner123`.
 
 1. Open a published ad and request a class. The request starts as `pending` and
-   redirects to `/booking/<id>?requested=true`.
-2. The tutor opens `/booking/<id>` directly (there is no request inbox UI yet;
-   `/dashboard/requests-received` is a placeholder) and can accept or decline
-   the request. Only the tutor can accept/decline.
+   redirects to `/booking/<id>?requested=true`. `/dashboard/requests-sent` lists
+   your sent requests, and `/dashboard/my-classes` shows your active and past
+   classes.
+2. The tutor opens `/dashboard/requests-received` to accept or decline the
+   request (or opens `/booking/<id>` directly) and can also respond with a
+   counter-proposal, which the learner accepts or declines on the booking page.
+   Only the tutor can accept/decline.
 3. After acceptance, the learner opens the same booking page and completes the
    mock payment. The web app sends only the created payment's `providerRef`;
    the server hardcodes the fake provider.
 4. After the scheduled end time, confirm completion and leave a review. The
    review edit action sends only `rating` and `comment`.
+5. `/dashboard/transactions` shows your payments and ledger lines, and
+   `/dashboard/purchases` lists the seeded resource purchase with a download
+   action.
 
-Payments are simulated (`provider: fake`); no money moves. There are no
-account-export or request-list web screens; `pnpm smoke:api` covers those flows
-against the real API and PostgreSQL.
+Payments are simulated (`provider: fake`); no money moves. There is no
+account-export web screen; `pnpm smoke:api` covers that and deeper API-only
+edge cases against the real API and PostgreSQL.
 
 ### Admin console, moderator, support, finance
 
@@ -144,9 +155,11 @@ against the real API and PostgreSQL.
   releases, payouts and the second approval for finance settings.
 - `/admin/universities` lists pending university suggestions and supports
   approve/reject (reject requires a reason and keeps the catalogue intact).
-- `/admin` other screens (finance, outbox, ops, analytics, settings, users)
-  are backed by the tested APIs; browser e2e coverage is limited to the flows
-  listed in the README.
+- `/admin` other screens (finance, queues, outbox, ops, analytics, settings,
+  users) are backed by real APIs; `pnpm e2e:ui` renders every admin page and
+  clicks through the finance tabs and moderation queues. The seeded data
+  includes a hidden ad, a draft resource, a hidden review, and an open report so
+  those queues are not empty on a fresh database.
 
 ## 4. Database reset and inspection
 
@@ -214,15 +227,18 @@ pnpm e2e
 
 This runs `pnpm e2e:create-ad` (real browser create-ad with Persian per-field
 errors, HTTP 201 assertion, My Ads listing, and a direct PostgreSQL row check)
-and `pnpm e2e:ui` (login page state, hidden forgot-password link, normal
-`unverified_user` login, suspended login message, profile validation/save,
-avatar error, logout). Both print PASS/FAIL tables. Playwright
-is installed by `pnpm install`; if Chromium is not downloaded, the scripts use
-an installed Edge/Chrome (set `BROWSER_EXECUTABLE` to override). In the
-2026-12-18 local run, Playwright's Chromium download was blocked with HTTP 403,
-so the scripts used installed Microsoft Edge. The suites mutate demo data
-(draft ads and a temporary blank-major check); run `pnpm db:reset` for a clean
-seed. Logs/screenshots are written to the ignored `e2e-artifacts/` folder.
+and `pnpm e2e:ui` (guest, learner, tutor, and admin flows: login states, hidden
+forgot-password link, profile/avatar validation, dashboard pages with seeded
+data, ad lifecycle buttons, tutor inbox accept, report submission, admin
+pages/finance tabs/moderation queues/user search, all seeded ad details,
+home/search/footer navigation, and console/page/CSP cleanliness). Both print
+PASS/FAIL tables. Playwright is installed by `pnpm install`; if Chromium is not
+downloaded, the scripts use an installed Edge/Chrome (set `BROWSER_EXECUTABLE`
+to override). In the 2026-12-18 local run, Playwright's Chromium download was
+blocked with HTTP 403, so the scripts used installed Microsoft Edge. The suites
+mutate demo data (fresh ads, a booking, reports, and a temporary blank-major
+check); run `pnpm db:reset` for a clean seed. Logs/screenshots are written to
+the ignored `e2e-artifacts/` folder.
 
 Because the login limiter is in-memory and fixed-window (5 attempts/15 min per
 identity, 20/15 min per IP), running smoke and e2e repeatedly within 15 minutes

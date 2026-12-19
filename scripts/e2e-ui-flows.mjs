@@ -76,14 +76,308 @@ function printTable() {
 async function gotoApp(page, path) {
   for (let attempt = 0; attempt < 3; attempt += 1) {
     try {
-      await page.goto(path, { waitUntil: 'domcontentloaded', timeout: 120000 });
-      return;
+      return await page.goto(path, {
+        waitUntil: 'domcontentloaded',
+        timeout: 120000,
+      });
     } catch (error) {
       if (attempt === 2 || !String(error).includes('ERR_ABORTED')) throw error;
       await page.waitForTimeout(300);
     }
   }
 }
+
+function attachDiagnostics(page, diagnostics) {
+  const currentPath = () => {
+    try {
+      return new URL(page.url()).pathname;
+    } catch {
+      return '';
+    }
+  };
+  page.on('pageerror', (error) => {
+    diagnostics.pageErrors.push(`${currentPath()}: ${error.message}`);
+  });
+  page.on('console', (message) => {
+    const text = message.text();
+    if (message.type() === 'error' && !/favicon/i.test(text)) {
+      diagnostics.consoleErrors.push(text);
+    }
+    if (/content security policy|csp/i.test(text)) {
+      diagnostics.cspViolations.push(`${currentPath()}: ${text}`);
+    }
+  });
+}
+
+async function apiCall(context, path, { method = 'GET', data } = {}) {
+  return context.request.fetch(path, {
+    method,
+    headers: { Origin: WEB_URL },
+    ...(data !== undefined ? { data } : {}),
+  });
+}
+
+async function readJson(response) {
+  try {
+    return await response.json();
+  } catch {
+    return null;
+  }
+}
+
+async function waitText(page, marker, timeout = 15000) {
+  return page
+    .waitForFunction(
+      (text) =>
+        Boolean(document.body && document.body.innerText.includes(text)),
+      marker,
+      { timeout },
+    )
+    .then(() => true)
+    .catch(() => false);
+}
+
+async function bodyText(page) {
+  try {
+    return await page.locator('body').innerText({ timeout: 10000 });
+  } catch {
+    return '';
+  }
+}
+
+async function clickAndWaitForResponse(
+  page,
+  locator,
+  method,
+  urlPart,
+  timeout = 30000,
+) {
+  const responsePromise = page.waitForResponse(
+    (response) =>
+      response.url().includes(urlPart) &&
+      response.request().method() === method,
+    { timeout },
+  );
+  await locator.click();
+  return responsePromise;
+}
+
+function cardForHeading(page, title) {
+  return page
+    .getByRole('heading', { name: title, exact: true })
+    .locator("xpath=ancestor::div[contains(@class,'rounded-card')][1]");
+}
+
+const PLACEHOLDER_MARKERS = [
+  'به‌زودی',
+  'در دست ساخت',
+  'Coming soon',
+  'این بخش به‌زودی',
+];
+
+function containsPlaceholder(text) {
+  return PLACEHOLDER_MARKERS.some((marker) => text.includes(marker));
+}
+
+async function openRoleSession(
+  browser,
+  attach,
+  identifier,
+  password,
+) {
+  const context = await browser.newContext({
+    baseURL: WEB_URL,
+    locale: 'fa-IR',
+  });
+  const page = await context.newPage();
+  attach(page);
+  await gotoApp(page, '/login');
+  await page.locator('#login-identifier').waitFor({ timeout: 60000 });
+  await page.waitForLoadState('networkidle').catch(() => {});
+  await waitForReact(page);
+  await page.waitForTimeout(300);
+  const login = await submitLogin(page, identifier, password);
+  await page
+    .waitForURL((url) => !url.pathname.startsWith('/login'), {
+      timeout: 30000,
+    })
+    .catch(() => {});
+  const leftLogin = !new URL(page.url()).pathname.startsWith('/login');
+  return { context, page, login, leftLogin };
+}
+
+function formatFailures(failures) {
+  if (!failures.length) return 'all checks passed';
+  const shown = failures.slice(0, 4).join(' | ');
+  return failures.length > 4 ? `${shown} (+${failures.length - 4} more)` : shown;
+}
+
+async function visitPath(page, path, { waitText, timeout = 15000 } = {}) {
+  let status = null;
+  let error = null;
+  try {
+    const response = await gotoApp(page, path);
+    status = response ? response.status() : null;
+  } catch (requestError) {
+    error = String(requestError);
+  }
+  await page.waitForLoadState('networkidle', { timeout: 15000 }).catch(() => {});
+  if (!error && waitText) {
+    const markers = Array.isArray(waitText) ? waitText : [waitText];
+    for (const marker of markers) {
+      await page
+        .waitForFunction(
+          (text) =>
+            Boolean(document.body && document.body.innerText.includes(text)),
+          marker,
+          { timeout },
+        )
+        .catch(() => {});
+    }
+  }
+  await page.waitForTimeout(350);
+  let text = '';
+  try {
+    text = await page.locator('body').innerText({ timeout: 10000 });
+  } catch {
+    text = '';
+  }
+  let pathname = '';
+  let url = '';
+  try {
+    url = page.url();
+    pathname = new URL(url).pathname;
+  } catch {
+    pathname = '';
+  }
+  return { status, error, url, pathname, text };
+}
+
+async function runPageSweep(page, items) {
+  const failures = [];
+  for (const item of items) {
+    const result = await visitPath(page, item.path, {
+      waitText: item.waitText,
+    });
+    if (result.status !== 200) {
+      failures.push(
+        `${item.path} status=${result.status}${result.error ? ` (${result.error})` : ''}`,
+      );
+    }
+    if (item.expectedPath && result.pathname !== item.expectedPath) {
+      failures.push(`${item.path} pathname=${result.pathname}`);
+    }
+    for (const marker of item.includes || []) {
+      if (!result.text.includes(marker)) {
+        failures.push(`${item.path} missing "${marker}"`);
+      }
+    }
+    if ((item.absent || []).some((marker) => result.text.includes(marker))) {
+      failures.push(`${item.path} still shows placeholder text`);
+    }
+  }
+  return failures;
+}
+
+const SEEDED_ADS = [
+  {
+    id: '00000000-0000-4000-8000-000000000100',
+    title: 'Calculus II Private Tutoring',
+    published: true,
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000101',
+    title: 'Classical Mechanics Help',
+    published: true,
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000102',
+    title: 'English Conversation Practice',
+    published: true,
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000103',
+    title: 'Introduction to Programming',
+    published: true,
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000104',
+    title: 'Statistics and Probability',
+    published: true,
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000105',
+    title: 'Organic Chemistry Review',
+    published: true,
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000106',
+    title: 'Linear Algebra Essentials',
+    published: true,
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000107',
+    title: 'Calculus II Exam Prep',
+    published: true,
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000108',
+    title: 'Paused Ad - Advanced Calculus',
+    published: false,
+    notice:
+      'این آگهی در حال حاضر متوقف است و در فهرست عمومی نمایش داده نمی‌شود.',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000109',
+    title: 'Hidden Ad - Discrete Math',
+    published: false,
+    notice:
+      'این آگهی توسط مدیریت مخفی شده و برای عموم نمایش داده نمی‌شود.',
+  },
+];
+
+const SEEDED_BOOKINGS = [
+  {
+    id: '00000000-0000-4000-8000-000000000301',
+    title: 'Calculus II Private Tutoring',
+    status: 'تکمیل‌شده',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000302',
+    title: 'Classical Mechanics Help',
+    status: 'در انتظار',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000303',
+    title: 'English Conversation Practice',
+    status: 'تأییدشده',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000304',
+    title: 'Introduction to Programming',
+    status: 'در انتظار پرداخت',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000305',
+    title: 'Statistics and Probability',
+    status: 'پرداخت‌شده',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000306',
+    title: 'Organic Chemistry Review',
+    status: 'پیشنهاد متقابل',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000307',
+    title: 'Linear Algebra Essentials',
+    status: 'ردشده',
+  },
+  {
+    id: '00000000-0000-4000-8000-000000000308',
+    title: 'Calculus II Exam Prep',
+    status: 'لغوشده',
+  },
+];
 
 async function submitLogin(page, identifier, password) {
   const responsePromise = page.waitForResponse(
@@ -105,6 +399,932 @@ async function submitLogin(page, identifier, password) {
   return { status: response.status(), body };
 }
 
+const UNIVERSITY_ID = 'eaffe8a7-0e38-4f5b-a6b4-f76cbaa84e1f';
+const TUTOR_ID = '00000000-0000-4000-8000-000000000002';
+const LEARNER_ID = '00000000-0000-4000-8000-000000000003';
+const AD_100_ID = '00000000-0000-4000-8000-000000000100';
+const RESOURCE_201_ID = '00000000-0000-4000-8000-000000000201';
+const BOOKING_305_ID = '00000000-0000-4000-8000-000000000305';
+
+async function runStep(name, fn) {
+  try {
+    const outcome = await fn();
+    if (typeof outcome === 'boolean') {
+      record(name, outcome, '');
+      return;
+    }
+    if (outcome && typeof outcome === 'object') {
+      record(name, Boolean(outcome.pass), outcome.detail || '');
+      return;
+    }
+    record(name, false, 'no result returned');
+  } catch (error) {
+    const message = String(error).split('\n')[0].slice(0, 280);
+    record(name, false, `exception: ${message}`);
+  }
+}
+
+async function createAdThroughApi(context, title) {
+  const response = await apiCall(context, '/api/v1/ads', {
+    method: 'POST',
+    data: {
+      universityId: UNIVERSITY_ID,
+      courseTitle: title,
+      pricePerHour: 150000,
+      deliveryMode: 'online',
+      description: 'Automated end-to-end check ad.',
+      topics: 'E2E',
+    },
+  });
+  return { response, body: await readJson(response) };
+}
+
+async function runTutorChecks(page, context, learnerSession) {
+  await runStep('tutor dashboard pages load seeded data without placeholders', async () => {
+    const items = [
+      {
+        path: '/dashboard/my-ads',
+        waitText: 'آگهی‌های من',
+        includes: [
+          'Calculus II Private Tutoring',
+          'Paused Ad - Advanced Calculus',
+          'Hidden Ad - Discrete Math',
+          'حذف آگهی',
+        ],
+      },
+      {
+        path: '/dashboard/requests-received',
+        waitText: 'درخواست‌های دریافتی',
+        includes: ['Classical Mechanics Help', 'پذیرش درخواست', 'رد درخواست'],
+      },
+      { path: '/dashboard/requests-sent', waitText: 'درخواست‌های ارسال‌شده' },
+      {
+        path: '/dashboard/my-classes',
+        waitText: 'کلاس‌های من',
+        includes: [
+          'English Conversation Practice',
+          'Statistics and Probability',
+          'Introduction to Programming',
+          'تأییدشده',
+          'پرداخت‌شده',
+          'تکمیل‌شده',
+        ],
+      },
+      {
+        path: '/dashboard/my-resources',
+        waitText: 'منابع من',
+        includes: ['جزوه دست‌نویس حسابان ۲ (متن اصل خودم)'],
+      },
+      { path: '/dashboard/purchases', waitText: 'خریدهای من' },
+      {
+        path: '/dashboard/transactions',
+        waitText: 'تراکنش‌ها',
+        includes: ['پرداخت‌ها', 'دفتر کل'],
+      },
+      { path: '/dashboard/settings', waitText: 'تنظیمات' },
+      { path: '/ad/create', waitText: 'ثبت آگهی تدریس' },
+      { path: '/resource/create', waitText: 'ثبت منبع آموزشی' },
+      { path: '/report', waitText: 'گزارش تخلف' },
+    ];
+    const failures = [];
+    for (const item of items) {
+      const result = await visitPath(page, item.path, {
+        waitText: item.waitText,
+      });
+      if (result.status !== 200) {
+        failures.push(
+          `${item.path} status=${result.status}${result.error ? ` (${result.error})` : ''}`,
+        );
+      }
+      if (containsPlaceholder(result.text)) {
+        failures.push(`${item.path} still shows placeholder text`);
+      }
+      for (const marker of item.includes || []) {
+        if (!result.text.includes(marker)) {
+          failures.push(`${item.path} missing "${marker}"`);
+        }
+      }
+    }
+    return { pass: failures.length === 0, detail: formatFailures(failures) };
+  });
+
+  await runStep('tutor my-ads publish/pause/resume/delete flow works in UI', async () => {
+    const title = `E2E Lifecycle Ad ${Date.now().toString(36)}`;
+    const created = await createAdThroughApi(context, title);
+    if (created.response.status() >= 300 || !created.body?.id) {
+      return {
+        pass: false,
+        detail: `create status=${created.response.status()} body=${JSON.stringify(created.body).slice(0, 140)}`,
+      };
+    }
+    const adId = created.body.id;
+    await gotoApp(page, '/dashboard/my-ads');
+    const listed = await waitText(page, title, 20000);
+    if (!listed) {
+      return { pass: false, detail: `ad ${adId} not listed in my-ads` };
+    }
+    const card = cardForHeading(page, title);
+    const publishResp = await clickAndWaitForResponse(
+      page,
+      card.getByRole('button', { name: 'انتشار آگهی', exact: true }),
+      'POST',
+      `/api/v1/ads/${adId}/publish`,
+    );
+    const publishedNotice = await waitText(page, 'آگهی منتشر شد.');
+    const canPause = await card
+      .getByRole('button', { name: 'توقف آگهی', exact: true })
+      .waitFor({ timeout: 15000 })
+      .then(() => true)
+      .catch(() => false);
+    if (publishResp.status() >= 300 || !publishedNotice || !canPause) {
+      return {
+        pass: false,
+        detail: `publish status=${publishResp.status()} notice=${publishedNotice} pauseButton=${canPause}`,
+      };
+    }
+    const pauseResp = await clickAndWaitForResponse(
+      page,
+      card.getByRole('button', { name: 'توقف آگهی', exact: true }),
+      'POST',
+      `/api/v1/ads/${adId}/pause`,
+    );
+    const pausedNotice = await waitText(page, 'آگهی متوقف شد.');
+    const canResume = await card
+      .getByRole('button', { name: 'ازسرگیری آگهی', exact: true })
+      .waitFor({ timeout: 15000 })
+      .then(() => true)
+      .catch(() => false);
+    if (pauseResp.status() >= 300 || !pausedNotice || !canResume) {
+      return {
+        pass: false,
+        detail: `pause status=${pauseResp.status()} notice=${pausedNotice} resumeButton=${canResume}`,
+      };
+    }
+    const resumeResp = await clickAndWaitForResponse(
+      page,
+      card.getByRole('button', { name: 'ازسرگیری آگهی', exact: true }),
+      'POST',
+      `/api/v1/ads/${adId}/resume`,
+    );
+    const resumedNotice = await waitText(page, 'آگهی دوباره منتشر شد.');
+    const canPauseAgain = await card
+      .getByRole('button', { name: 'توقف آگهی', exact: true })
+      .waitFor({ timeout: 15000 })
+      .then(() => true)
+      .catch(() => false);
+    if (resumeResp.status() >= 300 || !resumedNotice || !canPauseAgain) {
+      return {
+        pass: false,
+        detail: `resume status=${resumeResp.status()} notice=${resumedNotice} pauseButton=${canPauseAgain}`,
+      };
+    }
+    page.once('dialog', (dialog) => dialog.accept());
+    const deleteResp = await clickAndWaitForResponse(
+      page,
+      card.getByRole('button', { name: 'حذف آگهی', exact: true }),
+      'DELETE',
+      `/api/v1/ads/${adId}`,
+    );
+    const deletedNotice = await waitText(page, 'آگهی حذف شد.');
+    const removed = await page
+      .waitForFunction(
+        (value) =>
+          ![...document.querySelectorAll('h3')].some(
+            (el) => el.textContent.trim() === value,
+          ),
+        title,
+        { timeout: 15000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    const afterDelete = await apiCall(context, `/api/v1/ads/${adId}`);
+    return {
+      pass:
+        deleteResp.status() < 300 &&
+        deletedNotice &&
+        removed &&
+        afterDelete.status() === 404,
+      detail: `delete=${deleteResp.status()} getAfter=${afterDelete.status()} notice=${deletedNotice} removed=${removed}`,
+    };
+  });
+
+  await runStep('fresh pending booking is accepted through tutor inbox UI', async () => {
+    const title = `E2E Booking Ad ${Date.now().toString(36)}`;
+    const created = await createAdThroughApi(context, title);
+    if (created.response.status() >= 300 || !created.body?.id) {
+      return {
+        pass: false,
+        detail: `create status=${created.response.status()} body=${JSON.stringify(created.body).slice(0, 140)}`,
+      };
+    }
+    const adId = created.body.id;
+    const publishResp = await apiCall(context, `/api/v1/ads/${adId}/publish`, {
+      method: 'POST',
+    });
+    if (publishResp.status() >= 300) {
+      return {
+        pass: false,
+        detail: `publish status=${publishResp.status()}`,
+      };
+    }
+    const dayOffset = 30 + (Math.floor(Date.now() / 1000) % 300);
+    const start = new Date(Date.now() + dayOffset * 24 * 3600 * 1000);
+    start.setUTCHours(10, 0, 0, 0);
+    const end = new Date(start.getTime() + 3600 * 1000);
+    const bookingResp = await apiCall(learnerSession.context, '/api/v1/bookings', {
+      method: 'POST',
+      data: {
+        adId,
+        startTime: start.toISOString(),
+        endTime: end.toISOString(),
+      },
+    });
+    const booking = await readJson(bookingResp);
+    if (bookingResp.status() >= 300 || !booking?.id) {
+      return {
+        pass: false,
+        detail: `booking status=${bookingResp.status()} body=${JSON.stringify(booking).slice(0, 140)}`,
+      };
+    }
+    const bookingId = booking.id;
+    await gotoApp(page, '/dashboard/requests-received');
+    const listed = await waitText(page, title, 20000);
+    if (!listed) {
+      return { pass: false, detail: `booking ${bookingId} not listed in inbox` };
+    }
+    const card = cardForHeading(page, title);
+    const acceptResp = await clickAndWaitForResponse(
+      page,
+      card.getByRole('button', { name: 'پذیرش درخواست', exact: true }),
+      'POST',
+      `/api/v1/bookings/${bookingId}/confirm`,
+    );
+    const cardConfirmed = await page
+      .waitForFunction(
+        (value) => {
+          const heading = [...document.querySelectorAll('h2')].find(
+            (el) => el.textContent.trim() === value,
+          );
+          const targetCard = heading?.closest('div.rounded-card');
+          return Boolean(
+            targetCard && targetCard.innerText.includes('تأییدشده'),
+          );
+        },
+        title,
+        { timeout: 20000 },
+      )
+      .then(() => true)
+      .catch(() => false);
+    await gotoApp(page, `/booking/${bookingId}`);
+    await page.waitForLoadState('networkidle').catch(() => {});
+    const detailTitle = await waitText(page, title, 20000);
+    const detailText = await bodyText(page);
+    const detailConfirmed = detailText.includes('تأییدشده');
+    return {
+      pass:
+        acceptResp.status() < 300 &&
+        cardConfirmed &&
+        detailTitle &&
+        detailConfirmed,
+      detail: `accept=${acceptResp.status()} cardConfirmed=${cardConfirmed} detailTitle=${detailTitle} detailConfirmed=${detailConfirmed}`,
+    };
+  });
+
+  await runStep('report form submits through UI', async () => {
+    await gotoApp(
+      page,
+      `/report?targetType=ad&targetId=${AD_100_ID}`,
+    );
+    await page.locator('#explanation').waitFor({ timeout: 30000 });
+    await page.waitForLoadState('networkidle').catch(() => {});
+    await page
+      .locator('#explanation')
+      .fill('گزارش خودکار پایان‌به‌پایان برای بررسی');
+    const resp = await clickAndWaitForResponse(
+      page,
+      page.getByRole('button', { name: 'ارسال گزارش', exact: true }),
+      'POST',
+      '/api/v1/reports',
+    );
+    const notice = await waitText(
+      page,
+      'گزارش شما ثبت شد و بررسی خواهد شد.',
+    );
+    return {
+      pass: resp.status() < 300 && notice,
+      detail: `status=${resp.status()} notice=${notice}`,
+    };
+  });
+}
+
+async function runLearnerChecks(session) {
+  const { page } = session;
+
+  await runStep('learner dashboard pages show seeded bookings, purchases and ledger', async () => {
+    const items = [
+      { path: '/dashboard/my-ads', waitText: 'آگهی‌های من' },
+      {
+        path: '/dashboard/requests-sent',
+        waitText: 'درخواست‌های ارسال‌شده',
+        includes: [
+          'Calculus II Private Tutoring',
+          'Classical Mechanics Help',
+          'English Conversation Practice',
+          'Introduction to Programming',
+          'Statistics and Probability',
+          'Organic Chemistry Review',
+          'Linear Algebra Essentials',
+          'Calculus II Exam Prep',
+          'در انتظار',
+          'تأییدشده',
+          'در انتظار پرداخت',
+          'پرداخت‌شده',
+          'پیشنهاد متقابل',
+          'ردشده',
+          'لغوشده',
+          'تکمیل‌شده',
+        ],
+      },
+      { path: '/dashboard/requests-received', waitText: 'درخواست‌های دریافتی' },
+      {
+        path: '/dashboard/my-classes',
+        waitText: 'کلاس‌های من',
+        includes: [
+          'English Conversation Practice',
+          'Introduction to Programming',
+          'Statistics and Probability',
+          'Calculus II Private Tutoring',
+          'تأییدشده',
+          'در انتظار پرداخت',
+          'پرداخت‌شده',
+          'تکمیل‌شده',
+        ],
+      },
+      { path: '/dashboard/my-resources', waitText: 'منابع من' },
+      {
+        path: '/dashboard/purchases',
+        waitText: 'خریدهای من',
+        includes: [
+          'جزوه دست‌نویس حسابان ۲ (متن اصل خودم)',
+          'دانلود',
+        ],
+      },
+      {
+        path: '/dashboard/transactions',
+        waitText: 'تراکنش‌ها',
+        includes: [
+          'پرداخت‌ها',
+          'دفتر کل',
+          'Statistics and Probability',
+          'جزوه دست‌نویس حسابان ۲ (متن اصل خودم)',
+        ],
+      },
+      { path: '/dashboard/settings', waitText: 'تنظیمات' },
+      { path: '/profile/settings', waitText: 'تنظیمات نمایه' },
+      {
+        path: '/resource',
+        waitText: 'بازار منابع آموزشی',
+        includes: [
+          'جزوه دست‌نویس حسابان ۲ (متن اصل خودم)',
+          'نمودارهای مکانیک کلاسیک (ساخته خودم)',
+        ],
+      },
+      {
+        path: `/resource/${RESOURCE_201_ID}`,
+        waitText: 'جزوه دست‌نویس حسابان ۲ (متن اصل خودم)',
+        includes: ['خرید (پرداخت نمونه)'],
+      },
+      { path: `/profile/${TUTOR_ID}`, waitText: 'Ali Rezaei' },
+      {
+        path: `/booking/${BOOKING_305_ID}`,
+        waitText: 'Statistics and Probability',
+        includes: ['پرداخت‌شده'],
+      },
+    ];
+    const failures = [];
+    for (const item of items) {
+      const result = await visitPath(page, item.path, {
+        waitText: item.waitText,
+      });
+      if (result.status !== 200) {
+        failures.push(
+          `${item.path} status=${result.status}${result.error ? ` (${result.error})` : ''}`,
+        );
+      }
+      if (containsPlaceholder(result.text)) {
+        failures.push(`${item.path} still shows placeholder text`);
+      }
+      for (const marker of item.includes || []) {
+        if (!result.text.includes(marker)) {
+          failures.push(`${item.path} missing "${marker}"`);
+        }
+      }
+    }
+    return { pass: failures.length === 0, detail: formatFailures(failures) };
+  });
+
+  await runStep('learner ad detail request CTA opens booking form', async () => {
+    const detail = await visitPath(page, `/ad/${AD_100_ID}`, {
+      waitText: 'Calculus II Private Tutoring',
+    });
+    if (detail.status !== 200) {
+      return { pass: false, detail: `ad status=${detail.status}` };
+    }
+    const link = page
+      .getByRole('link', { name: 'درخواست کلاس', exact: true })
+      .first();
+    if (!(await link.count())) {
+      return { pass: false, detail: 'request link missing on ad detail' };
+    }
+    await link.click();
+    await page
+      .waitForURL(
+        (url) =>
+          url.pathname === '/booking' && url.searchParams.get('id') === AD_100_ID,
+        { timeout: 15000 },
+      )
+      .catch(() => {});
+    await page.waitForLoadState('networkidle').catch(() => {});
+    const titleShown = await waitText(
+      page,
+      'Calculus II Private Tutoring',
+      15000,
+    );
+    const text = await bodyText(page);
+    const url = new URL(page.url());
+    return {
+      pass:
+        url.pathname === '/booking' &&
+        url.searchParams.get('id') === AD_100_ID &&
+        titleShown &&
+        text.includes('تاریخ شروع (شمسی)'),
+      detail: `url=${url.pathname}${url.search} title=${titleShown} form=${text.includes('تاریخ شروع (شمسی)')}`,
+    };
+  });
+}
+
+async function runAdminChecks(browser, attach, diagnostics) {
+  const session = await openRoleSession(
+    browser,
+    attach,
+    'admin',
+    'admin123',
+  );
+  const { page, context } = session;
+  await runStep('admin login via UI', async () => ({
+    pass: session.login.status < 300 && session.leftLogin,
+    detail: `status=${session.login.status} url=${page.url()}`,
+  }));
+
+  await runStep('all admin pages render with real data', async () => {
+    const items = [
+      {
+        path: '/admin',
+        waitText: 'نمای کلی',
+        includes: [
+          'کاربران و پشتیبانی',
+          'صف‌های بازبینی',
+          'مالی و تسویه',
+          'رویدادهای حسابرسی',
+          'دانشگاه‌ها',
+        ],
+      },
+      {
+        path: '/admin/users',
+        waitText: 'کاربران',
+        includes: ['جست‌وجوی نام کاربری، نام یا ایمیل'],
+      },
+      {
+        path: '/admin/queues',
+        waitText: 'صف‌های بازبینی',
+        includes: ['آگهی‌ها', 'منابع', 'نظرات', 'گزارش‌ها'],
+      },
+      {
+        path: '/admin/settings',
+        waitText: 'تنظیمات نسخه‌دار',
+        includes: ['مقادیر مؤثر'],
+      },
+      {
+        path: '/admin/finance',
+        waitText: 'مالی و تسویه',
+        includes: ['موجودی و خلاصه', 'تراکنش‌ها', 'دفتر کل'],
+      },
+      {
+        path: '/admin/audit',
+        waitText: 'رویدادهای حسابرسی',
+        includes: ['فیلتر دقیق action'],
+      },
+      {
+        path: '/admin/universities',
+        waitText: 'مدیریت دانشگاه‌ها',
+        includes: ['دانشگاه تهران'],
+      },
+      {
+        path: '/admin/resources',
+        waitText: 'مدیریت منابع',
+        includes: ['جزوه دست‌نویس حسابان ۲ (متن اصل خودم)'],
+      },
+      {
+        path: '/admin/outbox',
+        waitText: 'ایمیل تراکنشی و صندوق ارسال',
+        includes: ['در انتظار/تلاش مجدد'],
+      },
+      {
+        path: '/admin/analytics',
+        waitText: 'قیف رویدادهای محصول',
+      },
+      {
+        path: '/admin/ops',
+        waitText: 'مشاهدات عملیاتی',
+      },
+    ];
+    const failures = [];
+    for (const item of items) {
+      const result = await visitPath(page, item.path, {
+        waitText: item.waitText,
+      });
+      if (result.status !== 200) {
+        failures.push(
+          `${item.path} status=${result.status}${result.error ? ` (${result.error})` : ''}`,
+        );
+      }
+      if (result.pathname !== item.path) {
+        failures.push(`${item.path} pathname=${result.pathname}`);
+      }
+      if (containsPlaceholder(result.text)) {
+        failures.push(`${item.path} still shows placeholder text`);
+      }
+      for (const marker of item.includes || []) {
+        if (!result.text.includes(marker)) {
+          failures.push(`${item.path} missing "${marker}"`);
+        }
+      }
+    }
+    return { pass: failures.length === 0, detail: formatFailures(failures) };
+  });
+
+  await runStep('admin finance tabs load without errors', async () => {
+    await visitPath(page, '/admin/finance', {
+      waitText: 'موجودی حساب‌های دفتر کل',
+    });
+    const tabs = [
+      ['موجودی و خلاصه', '/api/v1/admin/finance/summary'],
+      ['تراکنش‌ها', '/api/v1/admin/finance/transactions'],
+      ['دفتر کل', '/api/v1/admin/finance/ledger'],
+      ['مغایرت‌گیری', '/api/v1/admin/finance/reconciliation'],
+      ['اختلاف‌ها', '/api/v1/admin/finance/disputes'],
+      ['بازپرداخت‌ها', '/api/v1/admin/finance/refunds'],
+      ['تسویه‌ها', '/api/v1/admin/finance/payouts'],
+    ];
+    const failures = [];
+    for (const [label, endpoint] of tabs) {
+      const button = page
+        .locator('button[aria-pressed]')
+        .filter({ hasText: label })
+        .first();
+      let status = 200;
+      const alreadyActive = (await button.getAttribute('aria-pressed')) === 'true';
+      if (!alreadyActive) {
+        const resp = await clickAndWaitForResponse(page, button, 'GET', endpoint);
+        status = resp.status();
+        await page
+          .waitForLoadState('networkidle', { timeout: 15000 })
+          .catch(() => {});
+        await page.waitForTimeout(250);
+      }
+      const pressed = await button.getAttribute('aria-pressed');
+      const alerts = (
+        await page.locator('[role="alert"]').allInnerTexts().catch(() => [])
+      )
+        .map((text) => text.trim())
+        .filter(Boolean);
+      if (status !== 200 || pressed !== 'true' || alerts.length) {
+        failures.push(
+          `${label}: status=${status} pressed=${pressed} alerts=${alerts.join(' ').slice(0, 60)}`,
+        );
+      }
+      if (label === 'موجودی و خلاصه') {
+        const text = await bodyText(page);
+        if (!text.includes('موجودی حساب‌های دفتر کل')) {
+          failures.push(`${label}: summary content missing`);
+        }
+      }
+    }
+    return { pass: failures.length === 0, detail: formatFailures(failures) };
+  });
+
+  await runStep('admin moderation queues show seeded data', async () => {
+    await visitPath(page, '/admin/queues', {
+      waitText: 'صف‌های بازبینی',
+    });
+    await waitText(page, 'Hidden Ad - Discrete Math', 20000);
+    const tabs = [
+      ['آگهی‌ها', '/api/v1/admin/queues/ads', 'Hidden Ad - Discrete Math'],
+      [
+        'منابع',
+        '/api/v1/admin/queues/resources',
+        'جزوه پیش‌نویس ریاضی عمومی ۱',
+      ],
+      [
+        'نظرات',
+        '/api/v1/admin/queues/reviews',
+        'نمونه نظر مخفی‌شده برای صف بازبینی مدیریت.',
+      ],
+      ['گزارش‌ها', '/api/v1/admin/reports', AD_100_ID],
+    ];
+    const failures = [];
+    for (const [label, endpoint, expected] of tabs) {
+      const button = page
+        .locator('button[aria-pressed]')
+        .filter({ hasText: label })
+        .first();
+      let status = 200;
+      const alreadyActive = (await button.getAttribute('aria-pressed')) === 'true';
+      if (!alreadyActive) {
+        const resp = await clickAndWaitForResponse(page, button, 'GET', endpoint);
+        status = resp.status();
+        await page
+          .waitForLoadState('networkidle', { timeout: 15000 })
+          .catch(() => {});
+        await page.waitForTimeout(300);
+      }
+      const pressed = await button.getAttribute('aria-pressed');
+      const text = await bodyText(page);
+      const hasExpected = expected ? text.includes(expected) : true;
+      if (status !== 200 || pressed !== 'true' || !hasExpected) {
+        failures.push(
+          `${label}: status=${status} pressed=${pressed} hasExpected=${expected ? text.includes(expected) : 'n/a'}`,
+        );
+      }
+    }
+    return { pass: failures.length === 0, detail: formatFailures(failures) };
+  });
+
+  await runStep('admin user search finds seeded accounts', async () => {
+    await gotoApp(page, '/admin/users');
+    const input = page.getByPlaceholder('مثلاً tutor_math');
+    await input.waitFor({ timeout: 30000 });
+    await page.waitForLoadState('networkidle').catch(() => {});
+    await input.fill('tutor_math');
+    const resp = await clickAndWaitForResponse(
+      page,
+      page.getByRole('button', { name: 'جست‌وجو', exact: true }),
+      'GET',
+      '/api/v1/admin/users/search',
+    );
+    const found = await waitText(page, 'tutor_math');
+    const text = await bodyText(page);
+    return {
+      pass: resp.status() === 200 && found && text.includes('Ali Rezaei'),
+      detail: `status=${resp.status()} username=${text.includes('tutor_math')} name=${text.includes('Ali Rezaei')}`,
+    };
+  });
+
+  await context.close();
+}
+
+async function runGuestChecks(browser, attach) {
+  const context = await browser.newContext({
+    baseURL: WEB_URL,
+    locale: 'fa-IR',
+  });
+  const page = await context.newPage();
+  attach(page);
+
+  await runStep('guest public pages render without placeholders', async () => {
+    const items = [
+      {
+        path: '/',
+        waitText: 'یادگیری با همراهی مدرس',
+        includes: [
+          'جست‌وجوی مدرس',
+          'ثبت آگهی تدریس',
+          'بازار منابع آموزشی',
+        ],
+      },
+      {
+        path: '/search',
+        waitText: 'جست‌وجوی مدرس',
+        includes: ['نام درس', 'حداقل قیمت (تومان)', 'مرتب‌سازی'],
+      },
+      {
+        path: '/resource',
+        waitText: 'بازار منابع آموزشی',
+        includes: [
+          'جزوه دست‌نویس حسابان ۲ (متن اصل خودم)',
+          'نمودارهای مکانیک کلاسیک (ساخته خودم)',
+        ],
+      },
+      {
+        path: `/resource/${RESOURCE_201_ID}`,
+        waitText: 'جزوه دست‌نویس حسابان ۲ (متن اصل خودم)',
+        includes: ['خرید (پرداخت نمونه)'],
+      },
+      {
+        path: '/policies',
+        waitText: 'راهنمای پروژه درسی',
+      },
+      { path: '/login', waitText: 'خوش آمدید' },
+      { path: '/register', waitText: 'ساخت حساب' },
+      {
+        path: '/forgot-password',
+        waitText: 'بازنشانی گذرواژه با ایمیل در این نسخه غیرفعال است',
+        includes: ['تماس با پشتیبانی'],
+      },
+      { path: `/profile/${TUTOR_ID}`, waitText: 'Ali Rezaei' },
+      {
+        path: `/booking?id=${AD_100_ID}`,
+        waitText: 'Calculus II Private Tutoring',
+        includes: ['درخواست کلاس', 'تاریخ شروع (شمسی)'],
+      },
+      {
+        path: `/report?targetType=ad&targetId=${AD_100_ID}`,
+        waitText: 'گزارش تخلف',
+        includes: ['ارسال گزارش'],
+      },
+    ];
+    const failures = [];
+    for (const item of items) {
+      const result = await visitPath(page, item.path, {
+        waitText: item.waitText,
+      });
+      if (result.status !== 200) {
+        failures.push(
+          `${item.path} status=${result.status}${result.error ? ` (${result.error})` : ''}`,
+        );
+      }
+      if (containsPlaceholder(result.text)) {
+        failures.push(`${item.path} still shows placeholder text`);
+      }
+      for (const marker of item.includes || []) {
+        if (!result.text.includes(marker)) {
+          failures.push(`${item.path} missing "${marker}"`);
+        }
+      }
+    }
+    return { pass: failures.length === 0, detail: formatFailures(failures) };
+  });
+
+  await runStep('guest can open every seeded ad detail (published, paused, hidden)', async () => {
+    const failures = [];
+    for (const ad of SEEDED_ADS) {
+      const result = await visitPath(page, `/ad/${ad.id}`, {
+        waitText: ad.title,
+      });
+      if (result.status !== 200) {
+        failures.push(`ad ${ad.id} status=${result.status}`);
+        continue;
+      }
+      const markers = [
+        ad.title,
+        'Ali Rezaei',
+        'نظرهای ثبت‌شده',
+        'قیمت هر ساعت',
+      ];
+      for (const marker of markers) {
+        if (!result.text.includes(marker)) {
+          failures.push(`ad ${ad.id} missing "${marker}"`);
+        }
+      }
+      if (containsPlaceholder(result.text)) {
+        failures.push(`ad ${ad.id} placeholder text`);
+      }
+      if (ad.id === AD_100_ID && !result.text.includes('5/5')) {
+        failures.push('ad 100 seeded review not shown');
+      }
+      const requestLink = page.locator(
+        `a[href="/booking?id=${encodeURIComponent(ad.id)}"]`,
+      );
+      if (ad.published) {
+        if (!(await requestLink.count())) {
+          failures.push(`ad ${ad.id} missing request-class link`);
+        }
+      } else {
+        if (await requestLink.count()) {
+          failures.push(`ad ${ad.id} shows request link while not published`);
+        }
+        if (!result.text.includes(ad.notice)) {
+          failures.push(`ad ${ad.id} missing status notice`);
+        }
+        const disabled = await page
+          .getByRole('button', { name: 'درخواست کلاس', exact: true })
+          .isDisabled()
+          .catch(() => false);
+        if (!disabled) {
+          failures.push(`ad ${ad.id} request button is not disabled`);
+        }
+      }
+    }
+    return { pass: failures.length === 0, detail: formatFailures(failures) };
+  });
+
+  await runStep('missing ad detail shows friendly not-found message', async () => {
+    const result = await visitPath(
+      page,
+      '/ad/00000000-0000-4000-8000-000000000999',
+      { waitText: 'این آگهی پیدا نشد.' },
+    );
+    return {
+      pass:
+        result.status === 200 &&
+        result.text.includes('این آگهی پیدا نشد.'),
+      detail: `status=${result.status} notFound=${result.text.includes('این آگهی پیدا نشد.')}`,
+    };
+  });
+
+  await runStep('guest home featured ad link opens ad detail', async () => {
+    const home = await visitPath(page, '/', {
+      waitText: 'یادگیری با همراهی مدرس',
+    });
+    if (home.status !== 200) {
+      return { pass: false, detail: `home status=${home.status}` };
+    }
+    const adLink = page
+      .locator('main a[href^="/ad/"]:not([href="/ad/create"])')
+      .first();
+    if (!(await adLink.count())) {
+      return { pass: false, detail: 'no featured ad link on home' };
+    }
+    await adLink.click();
+    await page
+      .waitForURL(/\/ad\/[0-9a-f-]{36}$/, { timeout: 15000 })
+      .catch(() => {});
+    await page.waitForLoadState('networkidle').catch(() => {});
+    const titleShown = await waitText(page, 'درخواست کلاس', 15000);
+    const text = await bodyText(page);
+    const pathname = new URL(page.url()).pathname;
+    return {
+      pass:
+        /^\/ad\/[0-9a-f-]{36}$/.test(pathname) &&
+        titleShown &&
+        text.includes('نظرهای ثبت‌شده'),
+      detail: `url=${pathname} requestButton=${titleShown} reviews=${text.includes('نظرهای ثبت‌شده')}`,
+    };
+  });
+
+  await runStep('guest search from header finds seeded ad and opens it', async () => {
+    await gotoApp(page, '/');
+    await page.locator('header a[href="/search"]').first().click();
+    await page.waitForURL('**/search', { timeout: 15000 }).catch(() => {});
+    await page.waitForLoadState('networkidle').catch(() => {});
+    const input = page.locator('#search-course');
+    await input.waitFor({ timeout: 30000 });
+    await waitForReact(page);
+    await input.fill('Calculus');
+    const resp = await clickAndWaitForResponse(
+      page,
+      page.locator('form button[type="submit"]').first(),
+      'GET',
+      '/api/v1/ads?',
+    );
+    const found = await waitText(page, 'Calculus II Private Tutoring', 20000);
+    const resultLink = page
+      .locator(`a[href="/ad/${AD_100_ID}"]`)
+      .first();
+    const linkVisible = await resultLink.isVisible().catch(() => false);
+    if (resp.status() !== 200 || !found || !linkVisible) {
+      return {
+        pass: false,
+        detail: `search=${resp.status()} found=${found} link=${linkVisible}`,
+      };
+    }
+    await resultLink.click();
+    await page
+      .waitForURL(`**/ad/${AD_100_ID}`, { timeout: 15000 })
+      .catch(() => {});
+    await page.waitForLoadState('networkidle').catch(() => {});
+    const detailShown = await waitText(
+      page,
+      'Calculus II Private Tutoring',
+      15000,
+    );
+    return {
+      pass:
+        new URL(page.url()).pathname === `/ad/${AD_100_ID}` && detailShown,
+      detail: `url=${new URL(page.url()).pathname} detail=${detailShown}`,
+    };
+  });
+
+  await runStep('guest footer policies link navigates to policies page', async () => {
+    await gotoApp(page, '/');
+    await page.waitForLoadState('networkidle').catch(() => {});
+    const policyLink = page.locator('footer a[href="/policies"]').first();
+    if (!(await policyLink.count())) {
+      return { pass: false, detail: 'footer policies link missing' };
+    }
+    await policyLink.click();
+    await page.waitForURL('**/policies', { timeout: 15000 }).catch(() => {});
+    await page.waitForLoadState('networkidle').catch(() => {});
+    const loaded = await waitText(page, 'راهنمای پروژه درسی', 15000);
+    return {
+      pass: new URL(page.url()).pathname === '/policies' && loaded,
+      detail: `url=${new URL(page.url()).pathname} loaded=${loaded}`,
+    };
+  });
+
+  await context.close();
+}
+
 async function main() {
   const executablePath = findBrowserExecutable();
   if (!executablePath) {
@@ -122,17 +1342,13 @@ async function main() {
   });
   const page = await context.newPage();
 
-  const pageErrors = [];
-  const consoleErrors = [];
-  const cspViolations = [];
-  page.on('pageerror', (error) => {
-    pageErrors.push(error.message);
-  });
-  page.on('console', (message) => {
-    const text = message.text();
-    if (message.type() === 'error') consoleErrors.push(text);
-    if (/content security policy|csp/i.test(text)) cspViolations.push(text);
-  });
+  const diagnostics = {
+    pageErrors: [],
+    consoleErrors: [],
+    cspViolations: [],
+  };
+  const attach = (targetPage) => attachDiagnostics(targetPage, diagnostics);
+  attach(page);
 
   try {
     // --- login page: verification off, forgot-password hidden when no mail --
@@ -367,6 +1583,26 @@ async function main() {
       `status=${avatarResponse.status()} visible=${avatarErrorVisible}`,
     );
 
+    const learnerSession = await openRoleSession(
+      browser,
+      attach,
+      'learner_physics',
+      'learner123',
+    );
+    record(
+      'learner_physics login via UI',
+      learnerSession.login.status < 300 && learnerSession.leftLogin,
+      `status=${learnerSession.login.status} url=${learnerSession.page.url()}`,
+    );
+
+    await runTutorChecks(page, context, learnerSession);
+
+    // Return to profile settings before logging out through the UI.
+    await gotoApp(page, '/profile/settings');
+    await page.locator('#name').waitFor({ timeout: 60000 });
+    await page.waitForLoadState('networkidle').catch(() => {});
+    await waitForReact(page);
+
     // Logout through the profile settings UI.
     const logoutResponsePromise = page.waitForResponse(
       (response) =>
@@ -388,19 +1624,28 @@ async function main() {
       `status=${logoutResponse.status()} url=${page.url()}`,
     );
 
+    await runLearnerChecks(learnerSession);
+    await learnerSession.context.close();
+    await runAdminChecks(browser, attach, diagnostics);
+    await runGuestChecks(browser, attach);
+
     record(
       'no uncaught page errors during UI flows',
-      pageErrors.length === 0,
-      pageErrors.length ? pageErrors.slice(0, 3).join(' | ') : 'clean',
+      diagnostics.pageErrors.length === 0,
+      diagnostics.pageErrors.length
+        ? diagnostics.pageErrors.slice(0, 3).join(' | ')
+        : 'clean',
     );
     record(
       'no CSP violations during UI flows',
-      cspViolations.length === 0,
-      cspViolations.length ? cspViolations.slice(0, 3).join(' | ') : 'clean',
+      diagnostics.cspViolations.length === 0,
+      diagnostics.cspViolations.length
+        ? diagnostics.cspViolations.slice(0, 3).join(' | ')
+        : 'clean',
     );
-    if (consoleErrors.length) {
+    if (diagnostics.consoleErrors.length) {
       console.log(
-        `\n[console errors observed (expected 4xx responses included)]\n${consoleErrors.join('\n')}`,
+        `\n[console errors observed (expected 4xx responses included)]\n${diagnostics.consoleErrors.join('\n')}`,
       );
     }
   } catch (error) {

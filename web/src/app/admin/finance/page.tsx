@@ -33,6 +33,7 @@ const TABS: { id: Tab; label: string }[] = [
 export default function AdminFinancePage() {
   const { fetchWithReauth, dialog } = useReauth();
   const [tab, setTab] = useState<Tab>('summary');
+  const [dataTab, setDataTab] = useState<Tab | null>(null);
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +62,7 @@ export default function AdminFinancePage() {
   );
 
   const load = useCallback(async () => {
+    const requestedTab = tab;
     setLoading(true);
     setError(null);
     try {
@@ -72,8 +74,10 @@ export default function AdminFinancePage() {
         throw new Error(failure.message);
       }
       setData(await response.json());
+      setDataTab(requestedTab);
     } catch (requestError) {
       setData(null);
+      setDataTab(null);
       setError(
         requestError instanceof Error ? requestError.message : fa.loadingError,
       );
@@ -130,7 +134,12 @@ export default function AdminFinancePage() {
             key={item.id}
             type="button"
             aria-pressed={tab === item.id}
-            onClick={() => setTab(item.id)}
+            onClick={() => {
+              if (item.id === tab) return;
+              setData(null);
+              setDataTab(null);
+              setTab(item.id);
+            }}
             className={`rounded-card border px-3 py-1.5 text-sm ${
               tab === item.id
                 ? 'border-primary bg-primary text-primary-foreground'
@@ -179,7 +188,7 @@ export default function AdminFinancePage() {
       {error && <p className="text-sm text-coral-dark mb-3" role="alert">{error}</p>}
       {loading && <LoadingState title={fa.loading} />}
 
-      {!loading && data && tab === 'summary' && (
+      {!loading && data && dataTab === tab && tab === 'summary' && (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card className="p-5 overflow-x-auto">
             <h3 className="font-semibold mb-2">موجودی حساب‌های دفتر کل</h3>
@@ -227,7 +236,7 @@ export default function AdminFinancePage() {
         </div>
       )}
 
-      {!loading && data && tab === 'transactions' && (
+      {!loading && data && dataTab === tab && tab === 'transactions' && (
         <Card className="p-0 overflow-x-auto">
           {data.data?.length === 0 ? (
             <div className="p-8"><EmptyState title="تراکنشی نیست" /></div>
@@ -265,7 +274,7 @@ export default function AdminFinancePage() {
         </Card>
       )}
 
-      {!loading && data && tab === 'ledger' && (
+      {!loading && data && dataTab === tab && tab === 'ledger' && (
         <Card className="p-0 overflow-x-auto">
           {data.data?.length === 0 ? (
             <div className="p-8"><EmptyState title="رویداد دفتر کل نیست" /></div>
@@ -304,7 +313,7 @@ export default function AdminFinancePage() {
         </Card>
       )}
 
-      {!loading && data && tab === 'reconciliation' && (
+      {!loading && data && dataTab === tab && tab === 'reconciliation' && (
         <Card className="p-5">
           <h3 className="font-semibold mb-2">مغایرت‌گیری {data.date}</h3>
           <dl className="grid gap-2 sm:grid-cols-2 text-sm">
@@ -329,7 +338,7 @@ export default function AdminFinancePage() {
         </Card>
       )}
 
-      {!loading && data && tab === 'disputes' && (
+      {!loading && data && dataTab === tab && tab === 'disputes' && (
         <Card className="p-0 overflow-x-auto">
           {data.length === 0 ? (
             <div className="p-8"><EmptyState title="اختلافی ثبت نشده است" /></div>
@@ -362,7 +371,7 @@ export default function AdminFinancePage() {
         </Card>
       )}
 
-      {!loading && data && tab === 'refunds' && (
+      {!loading && data && dataTab === tab && tab === 'refunds' && (
         <div className="grid gap-4 lg:grid-cols-2">
           <Card className="p-5">
             <h3 className="font-semibold mb-2">پرداخت‌های بازپرداخت‌شده</h3>
@@ -399,7 +408,7 @@ export default function AdminFinancePage() {
         </div>
       )}
 
-      {!loading && data && tab === 'payouts' && (
+      {!loading && data && dataTab === tab && tab === 'payouts' && (
         <Card className="p-0 overflow-x-auto">
           {data.length === 0 ? (
             <div className="p-8"><EmptyState title="درخواست تسویه‌ای نیست" /></div>

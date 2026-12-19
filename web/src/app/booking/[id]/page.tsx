@@ -14,7 +14,7 @@ import { statusLabels } from '../../../components/StatusStates';
 
 type BookingDetails = {
   id: string;
-  status: keyof typeof statusLabels;
+  status: string;
   startTime: string;
   endTime: string;
   priceTotal: number;
@@ -51,7 +51,7 @@ export default function BookingDetailsPage({
   const [paying, setPaying] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [bookingAction, setBookingAction] = useState<
-    'confirm' | 'decline' | null
+    'confirm' | 'decline' | 'accept-counter' | 'decline-counter' | null
   >(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionMessage, setActionMessage] = useState<string | null>(null);
@@ -130,7 +130,9 @@ export default function BookingDetailsPage({
     }
   }, [booking, loading, error, loadEligibility]);
 
-  const actOnBooking = async (action: 'confirm' | 'decline') => {
+  const actOnBooking = async (
+    action: 'confirm' | 'decline' | 'accept-counter' | 'decline-counter',
+  ) => {
     if (!booking) return;
     setBookingAction(action);
     setActionError(null);
@@ -149,7 +151,9 @@ export default function BookingDetailsPage({
       const updated = (await response.json()) as BookingDetails;
       setBooking(updated);
       setActionMessage(
-        action === 'confirm' ? fa.bookingAccepted : fa.bookingDeclined,
+        action === 'decline' || action === 'decline-counter'
+          ? fa.bookingDeclined
+          : fa.bookingAccepted,
       );
     } catch {
       setActionError(fa.bookingFailed);
@@ -345,6 +349,39 @@ export default function BookingDetailsPage({
                   disabled={bookingAction !== null}
                 >
                   {fa.declineBooking}
+                </Button>
+              </div>
+            </div>
+          )}
+        {booking.status === 'counter_proposed' &&
+          currentUserId &&
+          booking.learnerId === currentUserId && (
+            <div className="space-y-2">
+              {actionError && (
+                <p role="alert" className="rounded border p-3 text-red-700">
+                  {actionError}
+                </p>
+              )}
+              {actionMessage && (
+                <p role="status" className="rounded border p-3 text-green-700">
+                  {actionMessage}
+                </p>
+              )}
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  onClick={() => void actOnBooking('accept-counter')}
+                  isLoading={bookingAction === 'accept-counter'}
+                  disabled={bookingAction !== null}
+                >
+                  {fa.acceptCounter}
+                </Button>
+                <Button
+                  variant="outline"
+                  onClick={() => void actOnBooking('decline-counter')}
+                  isLoading={bookingAction === 'decline-counter'}
+                  disabled={bookingAction !== null}
+                >
+                  {fa.declineCounter}
                 </Button>
               </div>
             </div>

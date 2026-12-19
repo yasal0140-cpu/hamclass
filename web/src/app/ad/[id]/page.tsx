@@ -1,10 +1,11 @@
 import { apiBase } from '../../../lib/api-url';
 import Link from 'next/link';
 import { formatToman } from 'shared';
-import { ArrowRight, Star, MapPin, Clock } from 'lucide-react';
+import { Star, MapPin, Clock } from 'lucide-react';
 import { DirectionalIcon } from '@/components/AccessibilityPrimitives';
 import { Card } from '@/components/ui/Card';
 import { Button } from '@/components/ui/Button';
+import { StatusBadge } from '@/components/ui/StatusBadge';
 import fa from '@/locales/fa';
 
 type TutorSummary = {
@@ -26,15 +27,24 @@ type RelatedAd = {
 type AdDetails = {
   id: string;
   courseTitle: string;
+  description: string | null;
+  topics: string | null;
+  level: string | null;
+  availabilityText: string | null;
   pricePerHour: number;
   deliveryMode: string;
   city: string | null;
-  university: { name: string };
+  university: { name: string } | null;
   user: TutorSummary;
   status: string;
   viewCount: number;
   createdAt: string;
-  reviews: { id: string; rating: number; comment: string | null }[];
+  reviews: {
+    id: string;
+    rating: number;
+    comment: string | null;
+    createdAt?: string;
+  }[];
 };
 
 type PageProps = {
@@ -42,32 +52,48 @@ type PageProps = {
 };
 
 async function fetchAdDetail(adId: string): Promise<AdDetails | null> {
-  const apiUrl = apiBase();
-  const response = await fetch(
-    `${apiUrl}/api/v1/ads/${encodeURIComponent(adId)}`,
-    { cache: 'no-store' },
-  );
-  if (!response.ok) return null;
-  return (await response.json()) as AdDetails;
+  try {
+    const apiUrl = apiBase();
+    const response = await fetch(
+      `${apiUrl}/api/v1/ads/${encodeURIComponent(adId)}`,
+      { cache: 'no-store' },
+    );
+    if (!response.ok) return null;
+    return (await response.json()) as AdDetails;
+  } catch {
+    return null;
+  }
 }
 
 async function fetchRelatedAds(
   adId: string,
   courseTitle: string,
 ): Promise<RelatedAd[]> {
-  const apiUrl = apiBase();
-  const response = await fetch(
-    `${apiUrl}/api/v1/ads?courseTitle=${encodeURIComponent(courseTitle)}`,
-    { cache: 'no-store' },
-  );
-  if (!response.ok) return [];
-  const ads = (await response.json()) as RelatedAd[];
-  return ads.filter((ad) => ad.id !== adId).slice(0, 4);
+  try {
+    const apiUrl = apiBase();
+    const response = await fetch(
+      `${apiUrl}/api/v1/ads?courseTitle=${encodeURIComponent(courseTitle)}`,
+      { cache: 'no-store' },
+    );
+    if (!response.ok) return [];
+    const payload = (await response.json()) as
+      | { data?: RelatedAd[] }
+      | RelatedAd[];
+    const ads = Array.isArray(payload) ? payload : payload.data ?? [];
+    return ads.filter((ad) => ad.id !== adId).slice(0, 4);
+  } catch {
+    return [];
+  }
 }
 
-export default async function AdDetailsPage({
-  params,
-}: PageProps) {
+function statusNotice(status: string): string | null {
+  if (status === 'published') return null;
+  if (status === 'paused') return fa.adPausedNotice;
+  if (status === 'hidden') return fa.adHiddenNotice;
+  return fa.adNotPublishedNotice;
+}
+
+export default async function AdDetailsPage({ params }: PageProps) {
   const ad = await fetchAdDetail(params.id);
 
   if (!ad) {
@@ -75,20 +101,10 @@ export default async function AdDetailsPage({
       <main className="p-4" id="main-content">
         <Card className="p-8 text-center">
           <h1 className="text-2xl font-bold">{fa.adNotFound}</h1>
-          <Link href="/search" className="text-primary hover:underline mt-4 inline-block">
-            {fa.backHome}
-          </Link>
-        </Card>
-      </main>
-    );
-  }
-
-  if (ad.status !== 'published') {
-    return (
-      <main className="p-4" id="main-content">
-        <Card className="p-8 text-center">
-          <h1 className="text-2xl font-bold">{fa.adNotFound}</h1>
-          <Link href="/search" className="text-primary hover:underline mt-4 inline-block">
+          <Link
+            href="/search"
+            className="text-primary hover:underline mt-4 inline-block"
+          >
             {fa.backHome}
           </Link>
         </Card>
@@ -97,6 +113,8 @@ export default async function AdDetailsPage({
   }
 
   const relatedAds = await fetchRelatedAds(ad.id, ad.courseTitle);
+  const notice = statusNotice(ad.status);
+  const isPublished = ad.status === 'published';
 
   return (
     <main className="min-h-screen bg-background p-4" id="main-content">
@@ -121,30 +139,95 @@ export default async function AdDetailsPage({
                 <p className="text-muted-foreground">
                   {ad.user.name || ad.user.username}
                 </p>
-                <p className="text-xs text-muted-foreground">
-                  {ad.university?.name}
-                </p>
+                {ad.university?.name && (
+                  <p className="text-xs text-muted-foreground">
+                    {ad.university.name}
+                  </p>
+                )}
               </div>
-              <div className="flex gap-2">
-                <StatusBadgeInline status={ad.deliveryMode} />
+              <div className="flex items-center gap-2">
+                <StatusBadge status={ad.deliveryMode} size="sm" />
                 <span className="text-xl font-bold text-primary">
                   {formatToman(ad.pricePerHour)} / ساعت
                 </span>
               </div>
             </div>
+            {notice && (
+              <div
+                role="status"
+                className="rounded-card border border-hairline bg-gold-tint p-3 text-sm text-gold-ink flex flex-wrap items-center gap-2"
+              >
+                <StatusBadge status={ad.status} size="sm" />
+                <span>{notice}</span>
+              </div>
+            )}
           </header>
 
           <section className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="lg:col-span-2 space-y-6">
+              {/* Ad details */}
+              <Card className="p-5 space-y-3">
+                <h2 className="text-lg font-semibold">
+                  {fa.descriptionLabel}
+                </h2>
+                {ad.description ? (
+                  <p className="text-sm whitespace-pre-line leading-7">
+                    {ad.description}
+                  </p>
+                ) : (
+                  <p className="text-sm text-muted-foreground">
+                    {fa.noItemsYet}
+                  </p>
+                )}
+                <dl className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-hairline text-sm">
+                  {ad.topics && (
+                    <div>
+                      <dt className="text-muted-foreground">
+                        {fa.topicsLabel}
+                      </dt>
+                      <dd>{ad.topics}</dd>
+                    </div>
+                  )}
+                  {ad.level && (
+                    <div>
+                      <dt className="text-muted-foreground">
+                        {fa.levelLabel}
+                      </dt>
+                      <dd>{ad.level}</dd>
+                    </div>
+                  )}
+                  {ad.availabilityText && (
+                    <div>
+                      <dt className="text-muted-foreground">
+                        {fa.availabilityLabel}
+                      </dt>
+                      <dd>{ad.availabilityText}</dd>
+                    </div>
+                  )}
+                  {ad.city && (
+                    <div>
+                      <dt className="text-muted-foreground">
+                        {fa.cityLabel}
+                      </dt>
+                      <dd>{ad.city}</dd>
+                    </div>
+                  )}
+                </dl>
+              </Card>
+
               {/* Tutor summary */}
               <Card className="p-5">
-                <h2 className="mb-4 text-lg font-semibold">{fa.tutorSummary}</h2>
+                <h2 className="mb-4 text-lg font-semibold">
+                  {fa.tutorSummary}
+                </h2>
                 <div className="flex gap-4 items-start">
                   <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center text-lg font-medium">
                     {(ad.user.name || ad.user.username).charAt(0).toUpperCase()}
                   </div>
                   <div className="flex-1">
-                    <h3 className="font-semibold">{ad.user.name || ad.user.username}</h3>
+                    <h3 className="font-semibold">
+                      {ad.user.name || ad.user.username}
+                    </h3>
                     {ad.user.biography && (
                       <p className="text-sm text-muted-foreground mt-2">
                         {ad.user.biography}
@@ -152,7 +235,9 @@ export default async function AdDetailsPage({
                     )}
                     <div className="flex items-center gap-2 mt-4 text-sm">
                       <Star className="h-4 w-4 text-yellow-500" />
-                      <span className="font-medium">{ad.user.rating.toFixed(1)}</span>
+                      <span className="font-medium">
+                        {ad.user.rating.toFixed(1)}
+                      </span>
                       <span className="text-muted-foreground ml-1">
                         ({ad.user.reviewCount} نظر)
                       </span>
@@ -162,22 +247,42 @@ export default async function AdDetailsPage({
               </Card>
 
               {/* Reviews */}
-              {ad.reviews.length > 0 && (
-                <Card className="p-5">
-                  <h2 className="mb-4 text-lg font-semibold">{fa.courseReviews}</h2>
+              <Card className="p-5">
+                <h2 className="mb-4 text-lg font-semibold">
+                  {fa.courseReviews}
+                </h2>
+                {ad.reviews.length === 0 ? (
+                  <p className="text-sm text-muted-foreground">
+                    {fa.noReviewsYet}
+                  </p>
+                ) : (
                   <div className="space-y-4">
                     {ad.reviews.map((review) => (
-                      <div key={review.id} className="border-b pb-4 last:border-0">
-                        <p className="text-sm">{review.comment || 'بدون نظر'}</p>
+                      <div
+                        key={review.id}
+                        className="border-b pb-4 last:border-0 last:pb-0"
+                      >
+                        <p className="text-sm">
+                          {review.comment || 'بدون نظر'}
+                        </p>
                         <div className="flex items-center gap-1 mt-1 text-xs">
                           <Star className="h-3 w-3 text-yellow-500" />
-                          <span>{review.rating}/{5}</span>
+                          <span>
+                            {review.rating}/{5}
+                          </span>
+                          {review.createdAt && (
+                            <span className="text-muted-foreground ms-2">
+                              {new Date(review.createdAt).toLocaleDateString(
+                                'fa-IR',
+                              )}
+                            </span>
+                          )}
                         </div>
                       </div>
                     ))}
                   </div>
-                </Card>
-              )}
+                )}
+              </Card>
 
               {/* Related ads */}
               {relatedAds.length > 0 && (
@@ -187,7 +292,10 @@ export default async function AdDetailsPage({
                   </h2>
                   <div className="grid grid-cols-2 gap-4">
                     {relatedAds.map((related) => (
-                      <article key={related.id} className="p-4 rounded-card border border-border">
+                      <article
+                        key={related.id}
+                        className="p-4 rounded-card border border-border"
+                      >
                         <Link
                           href={`/ad/${related.id}`}
                           className="text-primary hover:underline"
@@ -207,11 +315,18 @@ export default async function AdDetailsPage({
             {/* Sticky Request Class card (mobile: bottom, desktop: sidebar) */}
             <div className="lg:sticky lg:top-6">
               <Card className="p-5 shadow-sm">
-                <h2 className="mb-4 text-lg font-semibold">{fa.priceDetails}</h2>
+                <h2 className="mb-4 text-lg font-semibold">
+                  {fa.priceDetails}
+                </h2>
                 <div className="space-y-4">
                   <div className="flex items-center gap-2">
                     <Clock className="h-4 w-4 text-muted-foreground" />
-                    <span className="text-sm">{fa.delivery}: {fa.deliveryModes[ad.deliveryMode] || ad.deliveryMode}</span>
+                    <span className="text-sm">
+                      {fa.delivery}:{' '}
+                      {(fa.deliveryModes as Record<string, string>)[
+                        ad.deliveryMode
+                      ] || ad.deliveryMode}
+                    </span>
                   </div>
                   {ad.city && (
                     <div className="flex items-center gap-2">
@@ -226,17 +341,20 @@ export default async function AdDetailsPage({
                     <div className="text-2xl font-bold text-primary">
                       {formatToman(ad.pricePerHour)} / ساعت
                     </div>
-                    <Button
-                      asChild
-                      className="w-full mt-4"
-                    >
-                      <Link
-                        href={`/booking?id=${encodeURIComponent(ad.id)}`}
-                        className="flex items-center justify-center"
-                      >
+                    {isPublished ? (
+                      <Button asChild className="w-full mt-4">
+                        <Link
+                          href={`/booking?id=${encodeURIComponent(ad.id)}`}
+                          className="flex items-center justify-center"
+                        >
+                          {fa.requestClass}
+                        </Link>
+                      </Button>
+                    ) : (
+                      <Button disabled className="w-full mt-4">
                         {fa.requestClass}
-                      </Link>
-                    </Button>
+                      </Button>
+                    )}
                   </div>
                 </div>
               </Card>
@@ -259,22 +377,17 @@ export default async function AdDetailsPage({
   );
 }
 
-function StatusBadgeInline({ status }: { status: string }) {
-  const variants: Record<string, string> = {
-    online: 'bg-blue-100 text-blue-700 border-blue-200',
-    in_person: 'bg-purple-100 text-purple-700 border-purple-200',
-    both: 'bg-green-100 text-green-700 border-green-200',
-  };
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium border ${variants[status] || 'bg-slate-100 text-slate-700 border-slate-200'}`}>
-      {status}
-    </span>
-  );
-}
-
 export async function generateMetadata({ params }: PageProps) {
+  const ad = await fetchAdDetail(params.id);
+  if (!ad) {
+    return {
+      title: `${fa.adNotFound} - ${fa.appName}`,
+      description: fa.adNotFound,
+    };
+  }
   return {
-    title: `${params.id} - ${fa.appName}`,
-    description: fa.adNotFound,
+    title: `${ad.courseTitle} - ${fa.appName}`,
+    description:
+      ad.description?.slice(0, 160) || fa.adDetailsDescription,
   };
 }

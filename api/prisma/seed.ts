@@ -783,6 +783,24 @@ async function main() {
         pageCount: null,
       },
     },
+    {
+      id: '00000000-0000-4000-8000-000000000203',
+      title: 'جزوه پیش‌نویس ریاضی عمومی ۱',
+      course: 'Calculus I',
+      type: 'notes',
+      price: 95000, // 9,500 toman
+      description:
+        'پیش‌نویس جزوه دست‌نویس ریاضی عمومی ۱ که هنوز برای انتشار نهایی بازبینی نشده است.',
+      status: 'draft',
+      stock: null,
+      file: {
+        storageKey: 'resources/demo/calculus1-draft-notes.pdf',
+        fileName: 'calculus1-draft-notes.pdf',
+        mimeType: 'application/pdf',
+        buffer: makeDemoPdf(1),
+        pageCount: 1,
+      },
+    },
   ];
 
   const rightsAttestedAt = new Date();
@@ -840,6 +858,540 @@ async function main() {
     await seedDemoFile({ resourceId: resource.id, ...listing.file });
   }
 
+  // ---------------------------------------------------------------------------
+  // Demo workflow data: bookings across the state machine, payments, ledger
+  // entries, a visible review, notifications and one resource purchase. Every
+  // row has a fixed UUID and is upserted so `pnpm demo:setup` is idempotent.
+  // ---------------------------------------------------------------------------
+  const demoId = (value: number) =>
+    `00000000-0000-4000-8000-${String(value).padStart(12, '0')}`;
+  const seedBase = new Date();
+  seedBase.setUTCHours(0, 0, 0, 0);
+  const seedAt = (days: number, hour: number, minute = 0) => {
+    const date = new Date(seedBase);
+    date.setUTCDate(date.getUTCDate() + days);
+    date.setUTCHours(hour, minute, 0, 0);
+    return date;
+  };
+
+  const learnerSnapshot = {
+    id: learnerUser.id,
+    name: learnerUser.name,
+    username: learnerUser.username,
+  };
+  const tutorSnapshot = {
+    id: tutorUser.id,
+    name: tutorUser.name,
+    username: tutorUser.username,
+  };
+
+  type SeedBookingSpec = {
+    id: number;
+    adIndex: number;
+    status: string;
+    start: Date;
+    end: Date;
+    message?: string;
+    counterStart?: Date;
+    counterEnd?: Date;
+    counterPrice?: number;
+    refundAmount?: number;
+    tutorRelease?: number;
+  };
+
+  const seedBookingSpecs: SeedBookingSpec[] = [
+    {
+      id: 301,
+      adIndex: 0,
+      status: 'completed',
+      start: seedAt(-10, 10),
+      end: seedAt(-10, 11, 30),
+      message: 'مرور فصل‌های سری و انتگرال برای امتحان پایان‌ترم.',
+    },
+    {
+      id: 302,
+      adIndex: 1,
+      status: 'pending',
+      start: seedAt(2, 12),
+      end: seedAt(2, 13),
+      message: 'درخواست جلسه برای مکانیک نیوتنی و لاگرانژی.',
+    },
+    {
+      id: 303,
+      adIndex: 2,
+      status: 'confirmed',
+      start: seedAt(3, 14),
+      end: seedAt(3, 15),
+    },
+    {
+      id: 304,
+      adIndex: 3,
+      status: 'payment_pending',
+      start: seedAt(4, 16),
+      end: seedAt(4, 17),
+    },
+    {
+      id: 305,
+      adIndex: 4,
+      status: 'paid',
+      start: seedAt(5, 18),
+      end: seedAt(5, 19),
+      message: 'تمرین‌های توزیع احتمال و آزمون فرض.',
+    },
+    {
+      id: 306,
+      adIndex: 5,
+      status: 'counter_proposed',
+      start: seedAt(6, 10),
+      end: seedAt(6, 12),
+      counterStart: seedAt(6, 12),
+      counterEnd: seedAt(6, 13),
+      counterPrice: ads[5].pricePerHour,
+      message: 'درخواست دو ساعت مرور مکانیزم‌های واکنش.',
+    },
+    {
+      id: 307,
+      adIndex: 6,
+      status: 'declined',
+      start: seedAt(-2, 10),
+      end: seedAt(-2, 11),
+    },
+    {
+      id: 308,
+      adIndex: 7,
+      status: 'cancelled',
+      start: seedAt(-3, 14),
+      end: seedAt(-3, 15),
+    },
+    {
+      id: 309,
+      adIndex: 8,
+      status: 'completed',
+      start: seedAt(-18, 9),
+      end: seedAt(-18, 10, 30),
+      message: 'جلسه مرور مکانیک کلاسیک و حل تمرین‌های فصل اول.',
+    },
+  ];
+
+  const seededBookings = new Map<number, { id: string; priceTotal: number; commission: number; tutorShare: number }>();
+  for (const spec of seedBookingSpecs) {
+    const ad = ads[spec.adIndex];
+    const adId = demoId(100 + spec.adIndex);
+    const bookingId = demoId(spec.id);
+    const durationMinutes = Math.round((spec.end.getTime() - spec.start.getTime()) / 60000);
+    const priceTotal = Math.round((ad.pricePerHour * durationMinutes) / 60);
+    const commission = Math.round(priceTotal * 0.12);
+    const tutorShare = priceTotal - commission;
+    const cancelled = spec.status === 'cancelled';
+    const common = {
+      learnerId: learnerUser.id,
+      tutorId: tutorUser.id,
+      adId,
+      status: spec.status,
+      startTime: spec.start,
+      endTime: spec.end,
+      priceTotal,
+      commission,
+      tutorShare,
+      commissionPolicySnapshot: {
+        version: 'mvp-12-percent-v1',
+        rateBps: 1200,
+        currency: 'IRR',
+      },
+      learnerSnapshot,
+      tutorSnapshot,
+      adSnapshot: {
+        id: adId,
+        courseTitle: ad.courseTitle,
+        universityId: university.id,
+        deliveryMode: ad.deliveryMode,
+        pricePerHour: ad.pricePerHour,
+      },
+      priceSnapshot: { currency: 'IRR', amount: priceTotal, commission, tutorShare },
+      counterStartTime: spec.counterStart ?? null,
+      counterEndTime: spec.counterEnd ?? null,
+      counterPrice: spec.counterPrice ?? null,
+      message: spec.message ?? null,
+      refundAmount: spec.refundAmount ?? (cancelled ? priceTotal : null),
+      tutorRelease: spec.tutorRelease ?? null,
+    };
+    const seeded = await prisma.booking.upsert({
+      where: { id: bookingId },
+      update: common,
+      create: { id: bookingId, ...common },
+    });
+    seededBookings.set(spec.id, {
+      id: seeded.id,
+      priceTotal,
+      commission,
+      tutorShare,
+    });
+  }
+
+  // Payments linked to seeded bookings, plus one resource purchase payment.
+  const seedPayments = [
+    { id: 401, bookingId: seededBookings.get(301)!, status: 'released', providerRef: 'seed-payment-401' },
+    { id: 402, bookingId: seededBookings.get(304)!, status: 'pending', providerRef: 'seed-payment-402' },
+    { id: 403, bookingId: seededBookings.get(305)!, status: 'held', providerRef: 'seed-payment-403' },
+    { id: 405, bookingId: seededBookings.get(309)!, status: 'released', providerRef: 'seed-payment-405' },
+  ];
+  for (const spec of seedPayments) {
+    const data = {
+      bookingId: spec.bookingId.id,
+      resourceOrderId: null,
+      type: 'class',
+      amount: spec.bookingId.priceTotal,
+      commission: spec.bookingId.commission,
+      tutorShare: spec.bookingId.tutorShare,
+      status: spec.status,
+      provider: 'fake',
+      providerRef: spec.providerRef,
+      createdById: learnerUser.id,
+      idempotencyKey: `seed-payment-${spec.id}`,
+    };
+    await prisma.payment.upsert({
+      where: { id: demoId(spec.id) },
+      update: data,
+      create: { id: demoId(spec.id), ...data },
+    });
+  }
+
+  // Seeded resource purchase: pending order is created by the buyer, then a
+  // payment record and an active entitlement are attached.
+  const resourceOrderId = demoId(601);
+  const resourcePaymentId = demoId(404);
+  const resource = demoListings[0];
+  const resourcePaymentData = {
+    bookingId: null,
+    resourceOrderId,
+    type: 'resource',
+    amount: resource.price,
+    commission: Math.round(resource.price * 0.12),
+    tutorShare: resource.price - Math.round(resource.price * 0.12),
+    status: 'held',
+    provider: 'fake',
+    providerRef: 'seed-payment-404',
+    createdById: learnerUser.id,
+    idempotencyKey: 'seed-payment-404',
+  };
+  await prisma.payment.upsert({
+    where: { id: resourcePaymentId },
+    update: resourcePaymentData,
+    create: { id: resourcePaymentId, ...resourcePaymentData },
+  });
+  const resourceOrderData = {
+    buyerId: learnerUser.id,
+    resourceId: resource.id,
+    status: 'paid',
+    price: resource.price,
+    commission: Math.round(resource.price * 0.12),
+    sellerShare: resource.price - Math.round(resource.price * 0.12),
+    paidAt: seedAt(-1, 9),
+    idempotencyKey: 'seed-resource-order-601',
+    priceSnapshot: { currency: 'IRR', amount: resource.price },
+    commissionPolicySnapshot: {
+      version: 'resource-v1',
+      ratePercent: 12,
+      currency: 'IRR',
+    },
+    buyerSnapshot: learnerSnapshot,
+    sellerSnapshot: tutorSnapshot,
+    resourceSnapshot: {
+      id: resource.id,
+      title: resource.title,
+      course: resource.course,
+      type: resource.type,
+    },
+    createdById: learnerUser.id,
+    paymentId: resourcePaymentId,
+  };
+  await prisma.resourceOrder.upsert({
+    where: { id: resourceOrderId },
+    update: resourceOrderData,
+    create: { id: resourceOrderId, ...resourceOrderData },
+  });
+  await prisma.entitlement.upsert({
+    where: { id: demoId(701) },
+    update: {
+      orderId: resourceOrderId,
+      buyerId: learnerUser.id,
+      status: 'active',
+      idempotencyKey: 'seed-entitlement-701',
+    },
+    create: {
+      id: demoId(701),
+      orderId: resourceOrderId,
+      buyerId: learnerUser.id,
+      status: 'active',
+      idempotencyKey: 'seed-entitlement-701',
+    },
+  });
+
+  // Double-entry ledger rows matching the real payment confirmation/release.
+  let seedAccountSequence = 801;
+  const ledgerAccountIds = new Map<string, string>();
+  const ledgerAccountId = async (
+    code: string,
+    type: string,
+    userId?: string,
+  ) => {
+    const cached = ledgerAccountIds.get(code);
+    if (cached) return cached;
+    const account = await prisma.ledgerAccount.upsert({
+      where: { code },
+      update: { type, userId: userId ?? null },
+      create: {
+        id: demoId(seedAccountSequence++),
+        code,
+        type,
+        userId: userId ?? null,
+      },
+    });
+    ledgerAccountIds.set(code, account.id);
+    return account.id;
+  };
+  const seedLedger = async (
+    idempotencyKey: string,
+    referenceType: string,
+    referenceId: string,
+    entries: {
+      accountCode: string;
+      accountType: string;
+      userId?: string;
+      debit: number;
+      credit: number;
+    }[],
+  ) => {
+    const existing = await prisma.ledgerTransaction.findUnique({
+      where: { idempotencyKey },
+    });
+    if (existing) return;
+    const rows = [];
+    for (const entry of entries) {
+      rows.push({
+        accountId: await ledgerAccountId(
+          entry.accountCode,
+          entry.accountType,
+          entry.userId,
+        ),
+        debit: entry.debit,
+        credit: entry.credit,
+      });
+    }
+    await prisma.ledgerTransaction.create({
+      data: {
+        idempotencyKey,
+        referenceType,
+        referenceId,
+        entries: { create: rows },
+      },
+    });
+  };
+  const completedPayment = seededBookings.get(301)!;
+  await seedLedger('payment-confirm:' + demoId(401), 'payment-confirm', demoId(401), [
+    {
+      accountCode: 'provider_clearing',
+      accountType: 'asset',
+      debit: completedPayment.priceTotal,
+      credit: 0,
+    },
+    {
+      accountCode: `tutor_pending:${tutorUser.id}`,
+      accountType: 'liability',
+      userId: tutorUser.id,
+      debit: 0,
+      credit: completedPayment.tutorShare,
+    },
+    {
+      accountCode: 'platform_commission',
+      accountType: 'revenue',
+      debit: 0,
+      credit: completedPayment.commission,
+    },
+  ]);
+  await seedLedger('payment-release:' + demoId(401), 'payment-release', demoId(401), [
+    {
+      accountCode: `tutor_pending:${tutorUser.id}`,
+      accountType: 'liability',
+      userId: tutorUser.id,
+      debit: completedPayment.tutorShare,
+      credit: 0,
+    },
+    {
+      accountCode: `tutor_withdrawable:${tutorUser.id}`,
+      accountType: 'liability',
+      userId: tutorUser.id,
+      debit: 0,
+      credit: completedPayment.tutorShare,
+    },
+  ]);
+  const secondCompletedPayment = seededBookings.get(309)!;
+  await seedLedger('payment-confirm:' + demoId(405), 'payment-confirm', demoId(405), [
+    {
+      accountCode: 'provider_clearing',
+      accountType: 'asset',
+      debit: secondCompletedPayment.priceTotal,
+      credit: 0,
+    },
+    {
+      accountCode: `tutor_pending:${tutorUser.id}`,
+      accountType: 'liability',
+      userId: tutorUser.id,
+      debit: 0,
+      credit: secondCompletedPayment.tutorShare,
+    },
+    {
+      accountCode: 'platform_commission',
+      accountType: 'revenue',
+      debit: 0,
+      credit: secondCompletedPayment.commission,
+    },
+  ]);
+  await seedLedger('payment-release:' + demoId(405), 'payment-release', demoId(405), [
+    {
+      accountCode: `tutor_pending:${tutorUser.id}`,
+      accountType: 'liability',
+      userId: tutorUser.id,
+      debit: secondCompletedPayment.tutorShare,
+      credit: 0,
+    },
+    {
+      accountCode: `tutor_withdrawable:${tutorUser.id}`,
+      accountType: 'liability',
+      userId: tutorUser.id,
+      debit: 0,
+      credit: secondCompletedPayment.tutorShare,
+    },
+  ]);
+  const heldPayment = seededBookings.get(305)!;
+  await seedLedger('payment-confirm:' + demoId(403), 'payment-confirm', demoId(403), [
+    {
+      accountCode: 'provider_clearing',
+      accountType: 'asset',
+      debit: heldPayment.priceTotal,
+      credit: 0,
+    },
+    {
+      accountCode: `tutor_pending:${tutorUser.id}`,
+      accountType: 'liability',
+      userId: tutorUser.id,
+      debit: 0,
+      credit: heldPayment.tutorShare,
+    },
+    {
+      accountCode: 'platform_commission',
+      accountType: 'revenue',
+      debit: 0,
+      credit: heldPayment.commission,
+    },
+  ]);
+
+  // Visible tutor review for the completed booking.
+  const reviewData = {
+    bookingId: seededBookings.get(301)!.id,
+    adId: demoId(100),
+    tutorId: tutorUser.id,
+    rating: 5,
+    comment: 'توضیح مفاهیم بسیار روشن بود و تمرین‌های کاربردی کمک زیادی کرد.',
+    courseSnapshot: ads[0].courseTitle,
+    status: 'visible',
+    deletedAt: null,
+  };
+  await prisma.review.upsert({
+    where: { id: demoId(501) },
+    update: reviewData,
+    create: { id: demoId(501), ...reviewData },
+  });
+
+  // Hidden review so the moderation review queue has a realistic seeded row.
+  const hiddenReviewData = {
+    bookingId: seededBookings.get(309)!.id,
+    adId: demoId(108),
+    tutorId: tutorUser.id,
+    rating: 2,
+    comment: 'نمونه نظر مخفی‌شده برای صف بازبینی مدیریت.',
+    courseSnapshot: ads[8].courseTitle,
+    status: 'hidden',
+    deletedAt: null,
+    moderationReason: 'بررسی محتوای نامرتبط',
+  };
+  await prisma.review.upsert({
+    where: { id: demoId(502) },
+    update: hiddenReviewData,
+    create: { id: demoId(502), ...hiddenReviewData },
+  });
+
+  // Open financial-dispute report so admin reports and finance disputes show
+  // a realistic seeded case before any user submits a new report.
+  const reportData = {
+    reporterId: learnerUser.id,
+    targetType: 'ad',
+    targetId: demoId(106),
+    category: 'fraud',
+    severity: 'high',
+    reason: 'fraud',
+    explanation: 'درخواست پرداخت خارج از سامانه در توضیحات این آگهی دیده شده است.',
+    targetSnapshot: {
+      kind: 'ad',
+      id: demoId(106),
+      courseTitle: ads[6].courseTitle,
+      status: ads[6].status,
+    },
+    status: 'open',
+    resolvedAt: null,
+    resolvedById: null,
+    resolutionNote: null,
+  };
+  await prisma.report.upsert({
+    where: { id: demoId(801) },
+    update: reportData,
+    create: { id: demoId(801), ...reportData },
+  });
+
+  // Sample notifications for learner and tutor dashboards/API clients.
+  const seedNotifications = [
+    {
+      id: 601,
+      userId: learnerUser.id,
+      type: 'booking',
+      title: 'درخواست کلاس شما پذیرفته شد',
+      message: 'مدرس درخواست کلاس شما را پذیرفت؛ اکنون می‌توانید پرداخت را انجام دهید.',
+      read: false,
+    },
+    {
+      id: 602,
+      userId: learnerUser.id,
+      type: 'payment',
+      title: 'پرداخت شما ثبت شد',
+      message: 'پرداخت کلاس در وضعیت نگهداری قرار گرفت و پس از تأیید پایان کلاس آزاد می‌شود.',
+      read: true,
+    },
+    {
+      id: 603,
+      userId: tutorUser.id,
+      type: 'booking',
+      title: 'درخواست کلاس جدید',
+      message: 'یک دانشجو برای آگهی مکانیک کلاسیک درخواست کلاس ثبت کرده است.',
+      read: false,
+    },
+    {
+      id: 604,
+      userId: tutorUser.id,
+      type: 'ad_visibility',
+      title: 'آگهی شما مخفی شد',
+      message: 'آگهی «Hidden Ad - Discrete Math» توسط مدیریت مخفی شد.',
+      read: false,
+    },
+  ];
+  for (const notification of seedNotifications) {
+    const { id, ...data } = notification;
+    await prisma.notification.upsert({
+      where: { id: demoId(id) },
+      update: data,
+      create: { id: demoId(id), ...data },
+    });
+  }
+
   console.log('✅ Database seeded successfully');
   console.log(`- Admin: ${adminUser.username} (super-admin)`);
   console.log(`- Tutor: ${tutorUser.username} (user)`);
@@ -854,6 +1406,7 @@ async function main() {
   console.log(`- University: ${university.name} (${university.id})`);
   console.log(`- Courses: ${[calculus.title, physics.title, english.title, programming.title, stats.title, chemistry.title, linearAlgebra.title].join(', ')}`);
   console.log(`- Ads: ${ads.length} (${ads.filter(a => a.status === 'published').length} published, ${ads.filter(a => a.status === 'paused').length} paused, ${ads.filter(a => a.status === 'hidden').length} hidden)`);
+  console.log(`- Bookings: ${seedBookingSpecs.length} demo states, ${seedPayments.length + 1} payments, ${seedNotifications.length} notifications`);
 }
 
 main()

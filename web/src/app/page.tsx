@@ -9,40 +9,36 @@ import fa from '@/locales/fa';
 import { Button } from '@/components/ui/Button';
 import { Card } from '@/components/ui/Card';
 import { StatusBadge } from '@/components/ui/StatusBadge';
+import { apiBase } from '@/lib/api-url';
+
+export const dynamic = 'force-dynamic';
 
 type FeaturedAd = {
   id: string;
   courseTitle: string;
   pricePerHour: number;
   deliveryMode: string;
-  user: { name: string | null };
+  user: { name: string | null; username?: string } | null;
 };
 
-const featuredAds: FeaturedAd[] = [
-  {
-    id: '1',
-    courseTitle: 'مرفوعات دیفرانسیل',
-    pricePerHour: 300000,
-    deliveryMode: 'in_person',
-    user: { name: 'علی رضایی' },
-  },
-  {
-    id: '2',
-    courseTitle: 'مکانیک کلاسیک',
-    pricePerHour: 250000,
-    deliveryMode: 'online',
-    user: { name: 'سارا خانی' },
-  },
-  {
-    id: '3',
-    courseTitle: 'مذاکره به زبان انگلیسی',
-    pricePerHour: 150000,
-    deliveryMode: 'online',
-    user: { name: 'میثم curly' },
-  },
-];
+async function fetchFeaturedAds(): Promise<FeaturedAd[]> {
+  try {
+    const response = await fetch(
+      `${apiBase()}/api/v1/ads?limit=3&sort=newest`,
+      { cache: 'no-store' },
+    );
+    if (!response.ok) return [];
+    const payload = (await response.json()) as {
+      data?: FeaturedAd[];
+    };
+    return Array.isArray(payload.data) ? payload.data.slice(0, 3) : [];
+  } catch {
+    return [];
+  }
+}
 
-export default function Home() {
+export default async function Home() {
+  const featuredAds = await fetchFeaturedAds();
   return (
     <main className="min-h-screen bg-background" id="main-content">
       {/* Hero */}
@@ -92,7 +88,7 @@ export default function Home() {
                     ? 'درس مورد نظرتان را پیدا کنید و مدرس را انتخاب کنید.'
                     : step === 2
                     ? 'درخواست کلاس را ارسال کنید و زمان را تنظیم کنید.'
-                    : 'پرداخت نمونه و شروع کلاس در نمایش'}
+                    : 'پس از پذیرش مدرس، پرداخت و شروع کلاس را پیگیری کنید.'}
                 </p>
               </div>
             ))}
@@ -117,14 +113,21 @@ export default function Home() {
           </Link>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
+          {featuredAds.length === 0 && (
+            <Card className="p-5 col-span-full text-center text-muted-foreground">
+              {fa.noResultsDescription}
+            </Card>
+          )}
           {featuredAds.map((ad) => (
             <Card key={ad.id} className="p-5 hover:shadow-md transition-shadow">
               <div className="flex items-center gap-3 mb-4">
                 <div className="w-10 h-10 rounded-full bg-muted flex items-center justify-center">
-                  {(ad.user.name || ' tutor').charAt(0).toUpperCase()}
+                  {(ad.user?.name || ad.user?.username || 'مدرس').charAt(0).toUpperCase()}
                 </div>
                 <div className="flex-1">
-                  <h3 className="font-semibold truncate">{ad.user.name}</h3>
+                  <h3 className="font-semibold truncate">
+                    {ad.user?.name || ad.user?.username || 'مدرس'}
+                  </h3>
                   <StatusBadge status={ad.deliveryMode} size="sm" />
                 </div>
               </div>

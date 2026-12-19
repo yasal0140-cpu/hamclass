@@ -64,7 +64,7 @@ export default class AdService {
         },
         reviews: {
           where: { status: 'visible', deletedAt: null },
-          select: { id: true, rating: true, comment: true },
+          select: { id: true, rating: true, comment: true, createdAt: true },
           orderBy: { createdAt: 'desc' },
         },
       },

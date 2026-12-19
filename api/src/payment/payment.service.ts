@@ -385,6 +385,123 @@ export default class PaymentService {
     });
   }
 
+  /** User-facing transaction history: own payments plus own ledger lines. */
+  async listMyPayments(userId: string) {
+    const ownedOrders = await this.prisma.resourceOrder.findMany({
+      where: {
+        OR: [{ buyerId: userId }, { resource: { sellerId: userId } }],
+      },
+      select: { id: true },
+    });
+    const orderIds = ownedOrders.map((order) => order.id);
+    const payments = await this.prisma.payment.findMany({
+      where: {
+        OR: [
+          { createdById: userId },
+          { booking: { learnerId: userId } },
+          { booking: { tutorId: userId } },
+          ...(orderIds.length
+            ? [{ resourceOrderId: { in: orderIds } }]
+            : []),
+        ],
+      },
+      include: {
+        booking: {
+          include: {
+            ad: { select: { id: true, courseTitle: true } },
+            learner: { select: { id: true, name: true, username: true } },
+            tutor: { select: { id: true, name: true, username: true } },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+    const orders = orderIds.length
+      ? await this.prisma.resourceOrder.findMany({
+          where: { id: { in: orderIds } },
+          include: {
+            resource: { select: { id: true, title: true, course: true } },
+            buyer: { select: { id: true, name: true, username: true } },
+          },
+        })
+      : [];
+    const orderById = new Map(orders.map((order) => [order.id, order]));
+    const ledgerAccounts = await this.prisma.ledgerAccount.findMany({
+      where: { userId },
+      include: {
+        entries: {
+          include: {
+            transaction: {
+              select: {
+                idempotencyKey: true,
+                referenceType: true,
+                referenceId: true,
+                createdAt: true,
+              },
+            },
+          },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+    const ledger = ledgerAccounts
+      .flatMap((account) =>
+        account.entries.map((entry) => ({
+          id: entry.id,
+          accountCode: account.code,
+          accountType: account.type,
+          debit: entry.debit,
+          credit: entry.credit,
+          createdAt: entry.createdAt,
+          referenceType: entry.transaction.referenceType,
+          referenceId: entry.transaction.referenceId,
+          idempotencyKey: entry.transaction.idempotencyKey,
+        })),
+      )
+      .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+
+    return {
+      payments: payments.map((payment) => {
+        const order = payment.resourceOrderId
+          ? orderById.get(payment.resourceOrderId)
+          : undefined;
+        return {
+          id: payment.id,
+          type: payment.type,
+          amount: payment.amount,
+          commission: payment.commission,
+          tutorShare: payment.tutorShare,
+          status: payment.status,
+          provider: payment.provider,
+          createdAt: payment.createdAt,
+          updatedAt: payment.updatedAt,
+          bookingId: payment.bookingId,
+          booking: payment.booking
+            ? {
+                id: payment.booking.id,
+                status: payment.booking.status,
+                startTime: payment.booking.startTime,
+                endTime: payment.booking.endTime,
+                ad: payment.booking.ad,
+                learner: payment.booking.learner,
+                tutor: payment.booking.tutor,
+              }
+            : null,
+          resourceOrder: order
+            ? {
+                id: order.id,
+                status: order.status,
+                price: order.price,
+                resource: order.resource,
+                buyer: order.buyer,
+              }
+            : null,
+        };
+      }),
+      ledger,
+    };
+  }
+
   async confirmPayment(
     paymentId: string,
     providerRef: string,

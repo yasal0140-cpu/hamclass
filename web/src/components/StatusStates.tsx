@@ -7,8 +7,7 @@ type StateKind =
   | 'error'
   | 'deleted'
   | 'suspended'
-  | 'no-permission'
-  | 'coming-soon';
+  | 'no-permission';
 
 type StatusStatesProps = {
   kind: StateKind;
@@ -24,7 +23,6 @@ const defaults: Record<StateKind, string> = {
   deleted: fa.deleted,
   suspended: fa.suspended,
   'no-permission': fa.noPermission,
-  'coming-soon': fa.comingSoon ?? 'به‌زودی',
 };
 
 export function StatusStates({
@@ -67,8 +65,5 @@ export const SuspendedState = (props: Omit<StatusStatesProps, 'kind'>) => (
 export const NoPermissionState = (props: Omit<StatusStatesProps, 'kind'>) => (
   <StatusStates kind="no-permission" {...props} />
 );
-export const ComingSoonState = (props: Omit<StatusStatesProps, 'kind'>) => (
-  <StatusStates kind="coming-soon" {...props} />
-);
 
-export const statusLabels = fa.stateStatus;
+export const statusLabels: Record<string, string> = fa.stateStatus;

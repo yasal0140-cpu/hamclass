@@ -15,24 +15,22 @@ import {
   ChevronRight,
 } from 'lucide-react';
 import fa from '@/locales/fa';
-import { StatusBadge } from '@/components/ui/StatusBadge';
 
 type NavItem = {
   href: string;
   label: string;
   icon: React.ReactNode;
-  real: boolean;
 };
 
 const navItems: NavItem[] = [
-  { href: '/dashboard/my-ads', label: fa.myAds, icon: <FileText />, real: true },
-  { href: '/dashboard/requests-sent', label: fa.requestsSent, icon: <Mail />, real: false },
-  { href: '/dashboard/requests-received', label: fa.requestsReceived, icon: <Mail />, real: false },
-  { href: '/dashboard/my-classes', label: fa.myClasses, icon: <GraduationCap />, real: false },
-  { href: '/dashboard/my-resources', label: fa.myResources, icon: <BookOpen />, real: true },
-  { href: '/dashboard/purchases', label: fa.purchases, icon: <CreditCard />, real: true },
-  { href: '/dashboard/transactions', label: fa.transactions, icon: <Film />, real: false },
-  { href: '/dashboard/settings', label: fa.settings, icon: <Settings />, real: true },
+  { href: '/dashboard/my-ads', label: fa.myAds, icon: <FileText /> },
+  { href: '/dashboard/requests-sent', label: fa.requestsSent, icon: <Mail /> },
+  { href: '/dashboard/requests-received', label: fa.requestsReceived, icon: <Mail /> },
+  { href: '/dashboard/my-classes', label: fa.myClasses, icon: <GraduationCap /> },
+  { href: '/dashboard/my-resources', label: fa.myResources, icon: <BookOpen /> },
+  { href: '/dashboard/purchases', label: fa.purchases, icon: <CreditCard /> },
+  { href: '/dashboard/transactions', label: fa.transactions, icon: <Film /> },
+  { href: '/dashboard/settings', label: fa.settings, icon: <Settings /> },
 ];
 
 export default function DashboardLayout({
@@ -41,6 +39,10 @@ export default function DashboardLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  const currentLabel =
+    navItems.find((item) => item.href === pathname)?.label ||
+    navItems.find((item) => item.href === '/dashboard/my-ads')?.label ||
+    '';
 
   return (
     <main className="min-h-screen bg-background p-4" id="main-content">
@@ -87,10 +89,12 @@ export default function DashboardLayout({
 
           {/* Main content */}
           <div className="lg:col-span-9">
-            <nav className="flex items-center gap-1 mb-6 text-sm text-muted-foreground">
-              <span>{fa.dashboard}</span>
+            <nav aria-label={fa.dashboardBreadcrumb} className="flex items-center gap-1 mb-6 text-sm text-muted-foreground">
+              <Link href="/dashboard" className="hover:text-primary">
+                {fa.dashboard}
+              </Link>
               <ChevronRight className="h-3 w-3" />
-              <span>{pathname.split('/').pop() || ''}</span>
+              <span>{currentLabel}</span>
             </nav>
             {children}
           </div>
