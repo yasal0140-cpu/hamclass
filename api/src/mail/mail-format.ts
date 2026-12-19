@@ -1,3 +1,5 @@
+import { getSupportEmail } from '../config/demo-flags';
+
 const HTML_ESCAPES: Record<string, string> = {
   '&': '&amp;',
   '<': '&lt;',
@@ -73,7 +75,7 @@ function buttonHtml(url: string, label: string): string {
 }
 
 export function renderMailLayout(content: MailContent): string {
-  const support = content.supportEmail || 'support@hamclass.local';
+  const support = content.supportEmail || getSupportEmail();
   const preheader = content.preheader
     ? `<div style="display:none;max-height:0;overflow:hidden;opacity:0">${escapeHtml(
         content.preheader,
@@ -167,7 +169,7 @@ export function renderMailText(content: MailContent): string {
   }
   lines.push(
     '',
-    `پشتیبانی: ${content.supportEmail || 'support@hamclass.local'}`,
+    `پشتیبانی: ${content.supportEmail || getSupportEmail()}`,
     'این ایمیل توسط سامانه هم‌کلاس ارسال شده است.',
   );
   return lines.join('\n');

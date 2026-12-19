@@ -2,6 +2,7 @@ import { randomUUID } from 'crypto';
 import * as fs from 'fs';
 import * as path from 'path';
 import type { MailTemplateName } from './mail.types';
+import { getSupportEmail } from '../config/demo-flags';
 
 export type MailTransportConfig = {
   transport: 'console' | 'smtp';
@@ -120,7 +121,7 @@ export class SmtpMailTransport implements MailTransport {
       from: `"${process.env.MAIL_FROM_NAME || 'هم‌کلاس'}" <${
         process.env.MAIL_FROM || 'no-reply@hamclass.local'
       }>`,
-      replyTo: process.env.MAIL_REPLY_TO || 'support@hamclass.local',
+      replyTo: getSupportEmail(),
       to: mail.to,
       subject: mail.subject,
       text: mail.text,
@@ -138,7 +139,7 @@ export function getMailTransportConfig(): MailTransportConfig {
     transport,
     from: process.env.MAIL_FROM || 'no-reply@hamclass.local',
     fromName: process.env.MAIL_FROM_NAME || 'هم‌کلاس',
-    replyTo: process.env.MAIL_REPLY_TO || 'support@hamclass.local',
+    replyTo: getSupportEmail(),
     senderDomain: process.env.MAIL_SENDER_DOMAIN || 'hamclass.local',
     smtpConfigured: Boolean(
       process.env.SMTP_URL || (process.env.SMTP_HOST && process.env.SMTP_PORT),

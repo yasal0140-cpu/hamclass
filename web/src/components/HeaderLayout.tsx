@@ -1,5 +1,9 @@
 'use client';
 import { apiBase } from '../lib/api-url';
+import {
+  DEFAULT_PUBLIC_CONFIG,
+  fetchPublicConfig,
+} from '../lib/public-config';
 import * as React from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
@@ -14,8 +18,21 @@ type LayoutProps = { children: React.ReactNode };
 export default function HeaderLayout({ children }: LayoutProps) {
   const [mobileMenuOpen, setMobileMenuOpen] = React.useState(false);
   const [userMenuOpen, setUserMenuOpen] = React.useState(false);
+  const [supportEmail, setSupportEmail] = React.useState(
+    DEFAULT_PUBLIC_CONFIG.supportEmail,
+  );
   const pathname = usePathname();
   const router = useRouter();
+
+  React.useEffect(() => {
+    let active = true;
+    void fetchPublicConfig().then((config) => {
+      if (active) setSupportEmail(config.supportEmail);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const signOut = async () => {
     try {
@@ -224,11 +241,15 @@ export default function HeaderLayout({ children }: LayoutProps) {
           </nav>
           <div className="flex items-center gap-3 text-sm">
             <a
-              href="mailto:support@example.com"
-              className="flex items-center gap-1 text-muted-text hover:text-indigo"
+              href={`mailto:${supportEmail}`}
+              aria-label={`${fa.support}: ${supportEmail}`}
+              className="flex items-center gap-2 text-muted-text hover:text-indigo"
             >
-              <Mail className="h-4 w-4" />
-              <span>پشتیبانی</span>
+              <Mail className="h-4 w-4 shrink-0" />
+              <span>{fa.support}</span>
+              <span dir="ltr" className="font-mono text-xs">
+                {supportEmail}
+              </span>
             </a>
           </div>
         </div>

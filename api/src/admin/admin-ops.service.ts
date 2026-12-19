@@ -12,7 +12,7 @@ import { OutboxService } from '../mail/outbox.service';
 import { MailService } from '../mail/mail.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { OpsEventsService } from '../observability/ops-events.service';
-import { treatEmailAsVerified } from '../config/demo-flags';
+import { getSupportEmail, treatEmailAsVerified } from '../config/demo-flags';
 import {
   isMailTemplateName,
   type MailTemplateName,
@@ -716,7 +716,7 @@ export default class AdminOpsService {
       startTime: new Date(),
       amountRials: 1_200_000,
       refundRials: 600_000,
-      supportEmail: process.env.MAIL_REPLY_TO || 'support@hamclass.local',
+      supportEmail: getSupportEmail(),
     });
   }
 }

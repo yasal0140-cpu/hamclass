@@ -60,6 +60,7 @@ const fa = {
   forgotPasswordUnavailableBody:
     'ارسال ایمیل در این محیط پیکربندی نشده است؛ برای بازیابی گذرواژه با پشتیبانی تماس بگیرید.',
   contactSupport: 'تماس با پشتیبانی',
+  supportEmailLabel: 'نشانی ایمیل پشتیبانی:',
   passwordResetLinkHelp:
     'پیوند بازنشانی در صندوق ایمیل توسعه‌دهنده یا گزارش کنسول API ثبت می‌شود.',
   welcomeBack: 'خوش آمدید',
@@ -395,6 +396,7 @@ const fa = {
   },
   skipToContent: 'رفتن به محتوا',
   mobileMenu: 'منو',
+  support: 'پشتیبانی',
   policies: 'سیاست‌ها',
   becomeTutor: 'مدرس شوید',
   paginationAria: 'بندهایش',

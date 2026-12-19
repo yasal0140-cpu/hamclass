@@ -96,6 +96,20 @@ describe('Persian transactional templates', () => {
     expect(withoutLink.text).not.toContain('لغو دریافت ایمیل‌های اختیاری');
   });
 
+  it('falls back to the configured support email in mail footers', () => {
+    const previous = process.env.SUPPORT_EMAIL;
+    process.env.SUPPORT_EMAIL = 'help@example.org';
+    try {
+      const rendered = renderMailTemplate('password-reset', {});
+      expect(rendered.html).toContain('mailto:help@example.org');
+      expect(rendered.html).toContain('help@example.org');
+      expect(rendered.text).toContain('پشتیبانی: help@example.org');
+    } finally {
+      if (previous === undefined) delete process.env.SUPPORT_EMAIL;
+      else process.env.SUPPORT_EMAIL = previous;
+    }
+  });
+
   it('marks only review reminders as optional', () => {
     const optional = MAIL_TEMPLATE_NAMES.filter(
       (name) => !MAIL_TEMPLATES[name].essential,

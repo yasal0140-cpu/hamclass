@@ -1129,7 +1129,11 @@ async function runGuestChecks(browser, attach) {
       {
         path: '/forgot-password',
         waitText: 'بازنشانی گذرواژه با ایمیل در این نسخه غیرفعال است',
-        includes: ['تماس با پشتیبانی'],
+        includes: [
+          'تماس با پشتیبانی',
+          'نشانی ایمیل پشتیبانی:',
+          'yasal0140@gmail.com',
+        ],
       },
       { path: `/profile/${TUTOR_ID}`, waitText: 'Ali Rezaei' },
       {
@@ -1320,6 +1324,47 @@ async function runGuestChecks(browser, attach) {
       pass: new URL(page.url()).pathname === '/policies' && loaded,
       detail: `url=${new URL(page.url()).pathname} loaded=${loaded}`,
     };
+  });
+
+  await runStep('guest footer support link uses configured mailto and address', async () => {
+    const failures = [];
+    for (const path of ['/', '/search', '/policies']) {
+      await gotoApp(page, path);
+      await page.waitForLoadState('networkidle').catch(() => {});
+      const supportLink = page
+        .locator('footer a[href="mailto:yasal0140@gmail.com"]')
+        .first();
+      if (!(await supportLink.count())) {
+        failures.push(`${path} missing footer mailto support link`);
+        continue;
+      }
+      const text = (await supportLink.innerText()).replace(/\s+/g, ' ').trim();
+      if (!text.includes('پشتیبانی')) {
+        failures.push(`${path} support link label missing`);
+      }
+      if (!text.includes('yasal0140@gmail.com')) {
+        failures.push(`${path} support email address not visible (${text})`);
+      }
+      const href = await supportLink.getAttribute('href');
+      if (href !== 'mailto:yasal0140@gmail.com') {
+        failures.push(`${path} unexpected support href=${href}`);
+      }
+    }
+
+    await gotoApp(page, '/forgot-password');
+    await page.waitForLoadState('networkidle').catch(() => {});
+    const forgotMailto = page
+      .locator('a[href="mailto:yasal0140@gmail.com"]')
+      .first();
+    if (!(await forgotMailto.count())) {
+      failures.push('/forgot-password missing mailto support link');
+    } else {
+      const forgotText = await bodyText(page);
+      if (!forgotText.includes('yasal0140@gmail.com')) {
+        failures.push('/forgot-password does not display support address');
+      }
+    }
+    return { pass: failures.length === 0, detail: formatFailures(failures) };
   });
 
   await runStep('legal disclaimer text is absent from public pages', async () => {

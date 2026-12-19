@@ -84,7 +84,9 @@ and hidden ads also open with a status notice instead of a not-found page).
 Clicking "Request Class" while signed out sends you to login and returns you to
 the ad afterwards. The footer "Policies" link opens `/policies`, which contains
 the neutral usage, privacy, content, payment, resource, and reporting rules
-without legal/coursework disclaimers.
+without legal/coursework disclaimers. The footer support link opens a `mailto:` to
+the configured `SUPPORT_EMAIL` (`yasal0140@gmail.com` by default) and displays
+the address next to the support label.
 
 ### Register and log in
 
@@ -98,7 +100,8 @@ flow and the existing verification API endpoints.
 
 The forgot-password-by-email link is hidden while `MAIL_TRANSPORT=console`,
 because mail cannot actually be delivered. Opening `/forgot-password` directly
-shows an unavailable notice with the support email. Try `suspended_user` to see
+shows an unavailable notice with the support email (`SUPPORT_EMAIL`, default
+`yasal0140@gmail.com`) and a mailto contact button. Try `suspended_user` to see
 the suspended message without a resend action. A wrong password keeps the
 generic invalid-credentials message.
 

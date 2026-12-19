@@ -94,6 +94,14 @@ export default function ForgotPasswordPage() {
                   {fa.contactSupport}
                 </a>
               </Button>
+              <p className="text-sm text-muted-foreground">{fa.supportEmailLabel}</p>
+              <a
+                href={`mailto:${config.supportEmail}`}
+                dir="ltr"
+                className="block font-mono text-sm text-primary underline"
+              >
+                {config.supportEmail}
+              </a>
             </Card>
           )}
 

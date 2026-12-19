@@ -122,6 +122,8 @@ const en = {
   reportDuplicate: 'You already reported this item.',
   reportFailed: 'Report submission failed.',
   activeAds: 'Active ads',
+  support: 'Support',
+  supportEmailLabel: 'Support email:',
   policyTitle: 'Policies and guides',
   stateStatus: {
     active: 'Active',
