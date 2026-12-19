@@ -27,6 +27,7 @@ type ClassBooking = {
 const CLASS_STATUSES = [
   'confirmed',
   'payment_pending',
+  'payment_submitted',
   'paid',
   'completed',
   'disputed',

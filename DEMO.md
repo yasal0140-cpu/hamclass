@@ -2,7 +2,8 @@
 
 This guide walks through the Hamclass course project on Windows + PowerShell.
 PostgreSQL runs in Docker; the API and web app run on the host. No real
-payments, email providers, or secrets are used.
+payment gateway, email provider, or secrets are used; card-to-card payments
+are manual transfers that a finance admin confirms in the app.
 
 ## 1. Start from scratch
 
@@ -135,18 +136,29 @@ Log in as `learner_physics` / `learner123`.
    request (or opens `/booking/<id>` directly) and can also respond with a
    counter-proposal, which the learner accepts or declines on the booking page.
    Only the tutor can accept/decline.
-3. After acceptance, the learner opens the same booking page and completes the
-   mock payment. The web app sends only the created payment's `providerRef`;
-   the server hardcodes the fake provider.
+3. After acceptance, the learner opens the same booking page to see the
+   card-to-card transfer details (`CARD_NUMBER` default
+   `6037 0000 0000 0000`, `CARD_HOLDER_NAME` default `[نام صاحب کارت]`),
+   optionally enters a tracking code, clicks «پرداخت کردم», and the booking
+   moves to «در انتظار تأیید پرداخت» (`payment_submitted`). The transfer is
+   outside the app; no card data is collected. A finance admin then reviews
+   and confirms it (or rejects it so the learner can retry) under
+   `/admin/finance` → `کارت به کارت`, requiring recent password confirmation.
+   Confirmation marks the payment held, the booking paid, and posts the ledger
+   split (12% platform commission, 88% tutor share).
+   The seed includes booking 310 / payment 406 as a pending manual-card
+   submission (tracking code `seed-tracking-406`) ready for finance review.
 4. After the scheduled end time, confirm completion and leave a review. The
    review edit action sends only `rating` and `comment`.
 5. `/dashboard/transactions` shows your payments and ledger lines, and
    `/dashboard/purchases` lists the seeded resource purchase with a download
    action.
 
-Payments are simulated (`provider: fake`); no money moves. There is no
-account-export web screen; `pnpm smoke:api` covers that and deeper API-only
-edge cases against the real API and PostgreSQL.
+Card-to-card settings live in `api/.env` (`CARD_NUMBER`, `CARD_HOLDER_NAME`,
+`SUPPORT_EMAIL`) and are exposed through `GET /api/v1/config/public`. There
+is no account-export web screen; `pnpm smoke:api` covers that and deeper
+API-only edge cases against the real API and PostgreSQL. The `fake` payment
+provider and its mock scenarios remain for seeded fixtures and tests.
 
 ### Admin console, moderator, support, finance
 
@@ -157,7 +169,9 @@ edge cases against the real API and PostgreSQL.
   queues (ad rows support hide and restore), suspend/reactivate with a reason.
 - `support_agent` / `support123`: user search, profile and internal notes only.
 - `finance_admin` / `finance123`: finance views, capped exports, refunds,
-  releases, payouts and the second approval for finance settings.
+  releases, payouts, manual card-to-card review under `/admin/finance` →
+  `کارت به کارت` (confirm/reject submitted payments, with recent password
+  confirmation), and the second approval for finance settings.
 - `/admin/universities` lists pending university suggestions and supports
   approve/reject (reject requires a reason and keeps the catalogue intact).
 - `/admin` other screens (finance, queues, outbox, ops, analytics, settings,
@@ -212,15 +226,17 @@ With `pnpm dev:api` running in another terminal:
 pnpm smoke:api
 ```
 
-The smoke test verifies `/docs`, the public demo config, the public university
-list (including `/api/universities?search=`), registration, the email
-verification flag behavior, login states (including `ACCOUNT_SUSPENDED`), profile and
-avatar validation, ad create/edit/lifecycle/delete and guest search filters,
-booking accept/decline authorization, payments, review editing, reports,
-moderator hide/restore, university suggestions, account export, malformed-UUID
-400 handling, wrong-role 401/403 checks, every seeded demo account, and a broad
-GET sweep for 500 errors. It prints a PASS/FAIL table; on 2026-12-18 it passed
-**727/727** checks.
+The smoke test verifies `/docs`, the public demo config (email-verification
+flag, support email, card number and card holder), the public university
+list (including `/api/universities?search=`), registration, login states
+(including `ACCOUNT_SUSPENDED`), profile and avatar validation, ad
+create/edit/lifecycle/delete and guest search filters, booking
+accept/decline authorization, manual card-to-card submission and finance
+confirm/reject with the 12% commission and tutor share ledger split, review
+editing, reports, moderator hide/restore, university suggestions, account
+export, malformed-UUID 400 handling, wrong-role 401/403 checks, every seeded
+demo account, and a broad GET sweep for 500 errors. It prints a PASS/FAIL
+table; on 2026-12-19 it passed **749/749** checks.
 
 ### Browser end-to-end checks
 
@@ -231,19 +247,23 @@ pnpm e2e
 ```
 
 This runs `pnpm e2e:create-ad` (real browser create-ad with Persian per-field
-errors, HTTP 201 assertion, My Ads listing, and a direct PostgreSQL row check)
-and `pnpm e2e:ui` (guest, learner, tutor, and admin flows: login states, hidden
-forgot-password link, profile/avatar validation, dashboard pages with seeded
-data, ad lifecycle buttons, tutor inbox accept, report submission, admin
-pages/finance tabs/moderation queues/user search, all seeded ad details,
-home/search/footer navigation, and console/page/CSP cleanliness). Both print
-PASS/FAIL tables. Playwright is installed by `pnpm install`; if Chromium is not
-downloaded, the scripts use an installed Edge/Chrome (set `BROWSER_EXECUTABLE`
-to override). In the 2026-12-18 local run, Playwright's Chromium download was
-blocked with HTTP 403, so the scripts used installed Microsoft Edge. The suites
-mutate demo data (fresh ads, a booking, reports, and a temporary blank-major
-check); run `pnpm db:reset` for a clean seed. Logs/screenshots are written to
-the ignored `e2e-artifacts/` folder.
+errors, HTTP 201 assertion, My Ads listing, and a direct PostgreSQL row check;
+10/10 checks) and `pnpm e2e:ui` (33 checks: guest, learner, tutor,
+finance-admin, and admin flows — login states, hidden forgot-password link,
+profile/avatar validation, dashboard pages with seeded data, ad lifecycle
+buttons, tutor inbox accept, report submission, the full manual card-to-card
+flow including seeded booking 310 and a fresh booking submitted → rejected →
+retried → confirmed with ledger and paid booking page, admin
+pages/finance tabs including `کارت به کارت`/moderation queues/user search, all
+seeded ad details, home/search/footer navigation, and console/page/CSP
+cleanliness). Both print PASS/FAIL tables. Playwright is installed by
+`pnpm install`; if Chromium is not downloaded, the scripts use an installed
+Edge/Chrome (set `BROWSER_EXECUTABLE` to override). In the 2026-12-19 local
+runs, Playwright's Chromium download was blocked with HTTP 403, so the
+scripts used installed Microsoft Edge. The suites mutate demo data (fresh ads,
+bookings, manual-card payments, reports, and a temporary blank-major check);
+run `pnpm db:reset` for a clean seed. Logs/screenshots are written to the
+ignored `e2e-artifacts/` folder.
 
 Because the login limiter is in-memory and fixed-window (5 attempts/15 min per
 identity, 20/15 min per IP), running smoke and e2e repeatedly within 15 minutes

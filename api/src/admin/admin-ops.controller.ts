@@ -12,6 +12,7 @@ import {
 } from '@nestjs/common';
 import {
   IsIn,
+  IsOptional,
   IsString,
   MaxLength,
   MinLength,
@@ -40,6 +41,13 @@ class AliasDto {
   @MinLength(2)
   @MaxLength(255)
   name!: string;
+}
+
+class RejectManualCardPaymentDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  reason?: string;
 }
 
 function pageNumber(value: string | undefined, fallback: number) {
@@ -222,6 +230,42 @@ export default class AdminOpsController {
   @RequirePermissions('finance:read')
   async payouts(@Request() request: any) {
     return this.ops.getPayouts({
+      id: request.user.id,
+      roles: request.user.roles ?? [],
+    });
+  }
+
+  @Get('finance/manual-card')
+  @RequirePermissions('finance:read')
+  async manualCardPayments(@Request() request: any) {
+    return this.ops.getManualCardPayments({
+      id: request.user.id,
+      roles: request.user.roles ?? [],
+    });
+  }
+
+  @Post('finance/manual-card/:paymentId/confirm')
+  @RequirePermissions('payouts:manage')
+  @UseGuards(RecentAuthGuard)
+  async confirmManualCardPayment(
+    @Param('paymentId', ParseUUIDPipe) paymentId: string,
+    @Request() request: any,
+  ) {
+    return this.ops.confirmManualCardPayment(paymentId, {
+      id: request.user.id,
+      roles: request.user.roles ?? [],
+    });
+  }
+
+  @Post('finance/manual-card/:paymentId/reject')
+  @RequirePermissions('payouts:manage')
+  @UseGuards(RecentAuthGuard)
+  async rejectManualCardPayment(
+    @Param('paymentId', ParseUUIDPipe) paymentId: string,
+    @Body() dto: RejectManualCardPaymentDto,
+    @Request() request: any,
+  ) {
+    return this.ops.rejectManualCardPayment(paymentId, dto?.reason, {
       id: request.user.id,
       roles: request.user.roles ?? [],
     });

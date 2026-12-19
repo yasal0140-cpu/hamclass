@@ -326,6 +326,404 @@ export default class PaymentService {
     return `${process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3001'}/api/v1/payments/webhook`;
   }
 
+  /**
+   * Learner declares a manual card-to-card transfer for an accepted booking.
+   * The booking moves to PAYMENT_SUBMITTED and waits for finance review; the
+   * payment row is reused on retry after a rejection instead of duplicating
+   * (Payment.bookingId is unique).
+   */
+  async submitManualCardPayment(data: {
+    bookingId: string;
+    trackingCode?: string;
+    actorId: string;
+  }) {
+    if (await this.settings?.isCheckoutPaused()) {
+      throw new ServiceUnavailableException(
+        'New payments are temporarily paused by the platform',
+      );
+    }
+    if (!data.bookingId) {
+      throw new BadRequestException('Class payments require a booking');
+    }
+    const rawTrackingCode = data.trackingCode?.trim();
+    if (rawTrackingCode && rawTrackingCode.length > 255) {
+      throw new BadRequestException('Tracking code is too long');
+    }
+    const trackingCode = rawTrackingCode || null;
+    const provider = this.providerFactory.getProvider('manual_card');
+
+    return this.prisma.$transaction(async (transaction) => {
+      await transaction.$queryRaw`
+        SELECT "id" FROM "Booking" WHERE "id" = ${data.bookingId}::uuid FOR UPDATE
+      `;
+      const booking = await transaction.booking.findUnique({
+        where: { id: data.bookingId },
+      });
+      if (!booking) throw new NotFoundException('Booking not found');
+      if (booking.learnerId !== data.actorId) {
+        throw new ForbiddenException('Only the learner can submit payment');
+      }
+      const existing = await transaction.payment.findUnique({
+        where: { bookingId: booking.id },
+      });
+      const currentState = bookingStateFromStatus(booking.status);
+      if (currentState === 'PAYMENT_SUBMITTED') {
+        if (
+          existing &&
+          existing.provider === 'manual_card' &&
+          existing.status === 'pending'
+        ) {
+          return existing;
+        }
+        throw new BadRequestException('Booking payment is already submitted');
+      }
+      if (currentState !== 'ACCEPTED') {
+        // Produce the state-machine error for any non-accepted booking.
+        this.transitionBooking(currentState, 'submit_payment', 'learner');
+        throw new BadRequestException('Booking is not awaiting payment');
+      }
+      if (existing) {
+        if (
+          existing.status === 'pending' &&
+          existing.provider !== 'manual_card'
+        ) {
+          throw new BadRequestException(
+            'Another payment is already pending for this booking',
+          );
+        }
+        if (!['pending', 'cancelled', 'failed'].includes(existing.status)) {
+          throw new BadRequestException('Payment already processed');
+        }
+      }
+      const amount = booking.priceTotal;
+      if (
+        !Number.isSafeInteger(amount) ||
+        amount <= 0 ||
+        !Number.isSafeInteger(booking.commission) ||
+        booking.commission < 0 ||
+        !Number.isSafeInteger(booking.tutorShare) ||
+        booking.tutorShare < 0 ||
+        amount !== booking.commission + booking.tutorShare
+      ) {
+        throw new BadRequestException('Invalid payment amount split');
+      }
+
+      const providerResult = await provider.createPayment({
+        amount,
+        currency: 'IRR',
+        orderId: booking.id,
+        description: `Manual card payment for booking ${booking.id}`,
+        callbackUrl: this.getDefaultCallbackUrl(),
+      });
+      const payloadHash = createHash('sha256')
+        .update(JSON.stringify(providerResult.rawResponse))
+        .digest('hex');
+      const transition = this.transitionBooking(
+        currentState,
+        'submit_payment',
+        'learner',
+      );
+      const bookingChanged = await transaction.booking.updateMany({
+        where: { id: booking.id, status: booking.status },
+        data: { status: bookingStatusFromState(transition.state) },
+      });
+      if (bookingChanged.count !== 1) {
+        throw new BadRequestException('Booking state changed during payment');
+      }
+
+      if (existing) {
+        const changed = await transaction.payment.updateMany({
+          where: { id: existing.id, status: existing.status },
+          data: {
+            provider: 'manual_card',
+            providerRef: providerResult.providerRef,
+            trackingCode,
+            status: 'pending',
+            createdById: data.actorId,
+            gatewayFee: null,
+            payloadHash,
+            updatedAt: new Date(),
+          },
+        });
+        if (changed.count !== 1) {
+          throw new BadRequestException(
+            'Payment state changed during submission',
+          );
+        }
+        return transaction.payment.findUnique({
+          where: { id: existing.id },
+          include: { booking: true },
+        });
+      }
+      return transaction.payment.create({
+        data: {
+          bookingId: booking.id,
+          type: 'class',
+          amount,
+          commission: booking.commission,
+          tutorShare: booking.tutorShare,
+          status: 'pending',
+          provider: 'manual_card',
+          providerRef: providerResult.providerRef,
+          trackingCode,
+          createdById: data.actorId,
+          idempotencyKey: `manual-card:${booking.id}`,
+          payloadHash,
+        },
+        include: { booking: true },
+      });
+    });
+  }
+
+  /**
+   * Finance confirms a declared card-to-card transfer: the booking becomes
+   * PAID, the payment becomes held, and the same 12% commission / tutor share
+   * ledger posting as online confirmation is recorded exactly once.
+   */
+  async confirmManualCardPayment(
+    paymentId: string,
+    actorId: string,
+    roles: readonly string[] = [],
+  ) {
+    if (!hasPermission(roles, 'payouts:manage')) {
+      throw new ForbiddenException(
+        'Only finance can confirm manual card payments',
+      );
+    }
+    const outcome = await this.withLockedPayment(
+      paymentId,
+      'manual_card',
+      async (transaction) => {
+        const payment = await transaction.payment.findUnique({
+          where: { id: paymentId },
+          include: { booking: true },
+        });
+        if (!payment) throw new NotFoundException('Payment not found');
+        if (payment.provider !== 'manual_card') {
+          throw new BadRequestException(
+            'Only manual card payments can be confirmed here',
+          );
+        }
+        if (payment.status === 'held' || payment.status === 'released') {
+          return { payment, changed: false };
+        }
+        if (payment.status !== 'pending') {
+          throw new BadRequestException(
+            'Only pending manual card payments can be confirmed',
+          );
+        }
+        if (!payment.booking) {
+          throw new BadRequestException(
+            'Manual card payment is not associated with a class booking',
+          );
+        }
+        await transaction.$queryRaw`
+          SELECT "id" FROM "Booking" WHERE "id" = ${payment.booking.id}::uuid FOR UPDATE
+        `;
+        const booking = await transaction.booking.findUnique({
+          where: { id: payment.booking.id },
+        });
+        if (!booking) throw new NotFoundException('Booking not found');
+        const bookingState = bookingStateFromStatus(booking.status);
+        if (bookingState !== 'PAYMENT_SUBMITTED') {
+          throw new BadRequestException(
+            'Booking is not awaiting payment confirmation',
+          );
+        }
+        const bookingTransition = this.transitionBooking(
+          bookingState,
+          'pay',
+          'finance',
+        );
+        const bookingChanged = await transaction.booking.updateMany({
+          where: { id: booking.id, status: booking.status },
+          data: { status: bookingStatusFromState(bookingTransition.state) },
+        });
+        if (bookingChanged.count !== 1) {
+          throw new BadRequestException(
+            'Booking state changed during payment',
+          );
+        }
+        const changed = await transaction.payment.updateMany({
+          where: { id: paymentId, status: 'pending' },
+          data: { status: 'held', updatedAt: new Date() },
+        });
+        if (changed.count !== 1) {
+          throw new BadRequestException('Payment is no longer pending');
+        }
+        await this.ledgerPosting.postInTransaction(transaction, {
+          idempotencyKey: `payment-confirm:${payment.id}`,
+          referenceType: 'payment-confirm',
+          referenceId: payment.id,
+          entries: [
+            {
+              accountCode: 'provider_clearing',
+              accountType: 'asset',
+              debit: payment.amount,
+              credit: 0,
+            },
+            {
+              accountCode: `tutor_pending:${booking.tutorId}`,
+              accountType: 'liability',
+              userId: booking.tutorId,
+              debit: 0,
+              credit: payment.tutorShare,
+            },
+            {
+              accountCode: 'platform_commission',
+              accountType: 'revenue',
+              debit: 0,
+              credit: payment.commission,
+            },
+          ].filter((entry) => entry.debit > 0 || entry.credit > 0),
+        });
+        await this.enqueueMail(transaction, {
+          userId: booking.learnerId,
+          template: 'payment-receipt',
+          dedupeKey: `payment-receipt:${payment.id}`,
+          data: {
+            actionUrl: `${process.env.FRONTEND_URL || 'http://localhost:3000'}/dashboard/my-classes`,
+            actionLabel: 'مشاهده کلاس',
+            courseTitle: this.snapshotValue(booking.adSnapshot, 'courseTitle'),
+            startTime: booking.startTime,
+            endTime: booking.endTime,
+            amountRials: payment.amount,
+            reference: payment.id,
+            status: 'held',
+          },
+        });
+        return {
+          payment: await transaction.payment.findUnique({
+            where: { id: paymentId },
+          }),
+          changed: true,
+        };
+      },
+    );
+    if (outcome.changed) {
+      if (actorId) {
+        await this.audit?.record({
+          actorId,
+          action: 'finance.manual_card.confirm',
+          targetType: 'payment',
+          targetId: paymentId,
+        });
+      }
+      await this.analytics?.track('payment_verified', {
+        eventKey: `payment-verified:${paymentId}`,
+      });
+      this.outbox?.kick();
+    }
+    return outcome.payment;
+  }
+
+  /**
+   * Finance rejects a declared card-to-card transfer: the pending payment is
+   * cancelled and the booking returns to confirmed so the learner can retry.
+   */
+  async rejectManualCardPayment(
+    paymentId: string,
+    actorId: string,
+    roles: readonly string[] = [],
+    reason?: string,
+  ) {
+    if (!hasPermission(roles, 'payouts:manage')) {
+      throw new ForbiddenException(
+        'Only finance can reject manual card payments',
+      );
+    }
+    const trimmedReason = reason?.trim();
+    if (trimmedReason && trimmedReason.length > 500) {
+      throw new BadRequestException('Rejection reason is too long');
+    }
+    const outcome = await this.withLockedPayment(
+      paymentId,
+      'manual_card',
+      async (transaction) => {
+        const payment = await transaction.payment.findUnique({
+          where: { id: paymentId },
+          include: { booking: true },
+        });
+        if (!payment) throw new NotFoundException('Payment not found');
+        if (payment.provider !== 'manual_card') {
+          throw new BadRequestException(
+            'Only manual card payments can be rejected here',
+          );
+        }
+        if (payment.status === 'cancelled') {
+          return { payment, changed: false };
+        }
+        if (payment.status !== 'pending') {
+          throw new BadRequestException(
+            'Only pending manual card payments can be rejected',
+          );
+        }
+        if (!payment.booking) {
+          throw new BadRequestException(
+            'Manual card payment is not associated with a class booking',
+          );
+        }
+        await transaction.$queryRaw`
+          SELECT "id" FROM "Booking" WHERE "id" = ${payment.booking.id}::uuid FOR UPDATE
+        `;
+        const booking = await transaction.booking.findUnique({
+          where: { id: payment.booking.id },
+        });
+        if (!booking) throw new NotFoundException('Booking not found');
+        const bookingState = bookingStateFromStatus(booking.status);
+        if (bookingState !== 'PAYMENT_SUBMITTED') {
+          throw new BadRequestException(
+            'Booking is not awaiting payment confirmation',
+          );
+        }
+        const bookingTransition = this.transitionBooking(
+          bookingState,
+          'reject_payment',
+          'finance',
+        );
+        const bookingChanged = await transaction.booking.updateMany({
+          where: { id: booking.id, status: booking.status },
+          data: { status: bookingStatusFromState(bookingTransition.state) },
+        });
+        if (bookingChanged.count !== 1) {
+          throw new BadRequestException(
+            'Booking state changed during payment',
+          );
+        }
+        const transition = transitionPaymentAttempt(
+          'pending',
+          'cancel',
+          'system',
+        );
+        const changed = await transaction.payment.updateMany({
+          where: { id: paymentId, status: 'pending' },
+          data: { status: transition.state, updatedAt: new Date() },
+        });
+        if (changed.count !== 1) {
+          throw new BadRequestException('Payment is no longer pending');
+        }
+        return {
+          payment: await transaction.payment.findUnique({
+            where: { id: paymentId },
+          }),
+          changed: true,
+        };
+      },
+    );
+    if (outcome.changed && actorId) {
+      await this.audit?.record({
+        actorId,
+        action: 'finance.manual_card.reject',
+        targetType: 'payment',
+        targetId: paymentId,
+        details: trimmedReason
+          ? JSON.stringify({ reason: trimmedReason })
+          : undefined,
+      });
+    }
+    return outcome.payment;
+  }
+
   async findById(
     paymentId: string,
     actorId?: string,
@@ -1674,7 +2072,12 @@ export default class PaymentService {
 
   private async withLockedPayment<T>(
     paymentId: string,
-    operationName: 'confirm' | 'release' | 'refund' | 'callback',
+    operationName:
+      | 'confirm'
+      | 'release'
+      | 'refund'
+      | 'callback'
+      | 'manual_card',
     operation: (transaction: Prisma.TransactionClient) => Promise<T>,
   ) {
     try {

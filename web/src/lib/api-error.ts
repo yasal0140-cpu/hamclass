@@ -57,6 +57,7 @@ const FIELD_LABELS: Record<string, string> = {
   resourceId: 'شناسه منبع',
   resourceOrderId: 'شناسه سفارش منبع',
   providerRef: 'مرجع پرداخت',
+  trackingCode: 'کد پیگیری واریز',
   refundAmount: 'مبلغ بازپرداخت',
   ttlMinutes: 'مدت اعتبار لینک دانلود',
   fileId: 'شناسه فایل',
@@ -105,6 +106,34 @@ const EXACT_MESSAGES: Record<string, string> = {
     'پرداخت‌های جدید موقتاً توسط سامانه متوقف شده است.',
   'Payment already processed': 'این پرداخت قبلاً پردازش شده است.',
   'Payment is no longer pending': 'این پرداخت دیگر در انتظار نیست.',
+  'Only the learner can submit payment':
+    'فقط زبان‌آموز می‌تواند پرداخت این درخواست را ثبت کند.',
+  'Booking payment is already submitted':
+    'اطلاع واریز این درخواست قبلاً ثبت شده است.',
+  'Booking is not awaiting payment':
+    'این درخواست کلاس در وضعیت پرداخت‌نشده مناسب نیست.',
+  'Another payment is already pending for this booking':
+    'برای این درخواست کلاس پرداخت دیگری در انتظار است.',
+  'Invalid payment amount split':
+    'تقسیم مبلغ پرداخت بین مدرس و سامانه معتبر نیست.',
+  'Tracking code is too long': 'کد پیگیری واریز بیش از حد طولانی است.',
+  'Payment state changed during submission':
+    'وضعیت پرداخت هنگام ثبت تغییر کرد؛ دوباره تلاش کنید.',
+  'Only finance can confirm manual card payments':
+    'فقط کارشناس مالی می‌تواند پرداخت کارت به کارت را تأیید کند.',
+  'Only manual card payments can be confirmed here':
+    'این مسیر فقط برای تأیید پرداخت‌های کارت به کارت است.',
+  'Only pending manual card payments can be confirmed':
+    'فقط پرداخت‌های کارت به کارت در انتظار قابل تأیید هستند.',
+  'Booking is not awaiting payment confirmation':
+    'این درخواست کلاس در انتظار تأیید پرداخت نیست.',
+  'Only finance can reject manual card payments':
+    'فقط کارشناس مالی می‌تواند پرداخت کارت به کارت را رد کند.',
+  'Rejection reason is too long': 'دلیل رد بیش از حد طولانی است.',
+  'Only manual card payments can be rejected here':
+    'این مسیر فقط برای رد پرداخت‌های کارت به کارت است.',
+  'Only pending manual card payments can be rejected':
+    'فقط پرداخت‌های کارت به کارت در انتظار قابل رد هستند.',
   'Payment amounts are calculated server-side and do not match':
     'مبلغ پرداخت با مقدار محاسبه‌شده در سرور مطابقت ندارد.',
   'Provider reference does not match this payment':

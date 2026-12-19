@@ -4,12 +4,16 @@ export type PublicConfig = {
   requireEmailVerification: boolean;
   emailDeliveryConfigured: boolean;
   supportEmail: string;
+  cardNumber: string;
+  cardHolderName: string;
 };
 
 export const DEFAULT_PUBLIC_CONFIG: PublicConfig = {
   requireEmailVerification: false,
   emailDeliveryConfigured: false,
   supportEmail: 'yasal0140@gmail.com',
+  cardNumber: '6037 0000 0000 0000',
+  cardHolderName: '[نام صاحب کارت]',
 };
 
 declare global {
@@ -32,6 +36,14 @@ export async function fetchPublicConfig(): Promise<PublicConfig> {
         typeof body.supportEmail === 'string' && body.supportEmail.trim()
           ? body.supportEmail
           : DEFAULT_PUBLIC_CONFIG.supportEmail,
+      cardNumber:
+        typeof body.cardNumber === 'string' && body.cardNumber.trim()
+          ? body.cardNumber
+          : DEFAULT_PUBLIC_CONFIG.cardNumber,
+      cardHolderName:
+        typeof body.cardHolderName === 'string' && body.cardHolderName.trim()
+          ? body.cardHolderName
+          : DEFAULT_PUBLIC_CONFIG.cardHolderName,
     };
     if (typeof window !== 'undefined') {
       globalThis.__hamclassPublicConfig = config;

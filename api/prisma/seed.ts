@@ -897,6 +897,7 @@ async function main() {
     counterPrice?: number;
     refundAmount?: number;
     tutorRelease?: number;
+    learner?: 'unverified';
   };
 
   const seedBookingSpecs: SeedBookingSpec[] = [
@@ -971,6 +972,15 @@ async function main() {
       end: seedAt(-18, 10, 30),
       message: 'جلسه مرور مکانیک کلاسیک و حل تمرین‌های فصل اول.',
     },
+    {
+      id: 310,
+      adIndex: 0,
+      status: 'payment_submitted',
+      start: seedAt(7, 10),
+      end: seedAt(7, 11),
+      learner: 'unverified',
+      message: 'واریز کارت به کارت ثبت شده و در انتظار تأیید مالی است.',
+    },
   ];
 
   const seededBookings = new Map<number, { id: string; priceTotal: number; commission: number; tutorShare: number }>();
@@ -983,8 +993,18 @@ async function main() {
     const commission = Math.round(priceTotal * 0.12);
     const tutorShare = priceTotal - commission;
     const cancelled = spec.status === 'cancelled';
+    const bookingLearner =
+      spec.learner === 'unverified' ? unverifiedUser : learnerUser;
+    const bookingLearnerSnapshot =
+      spec.learner === 'unverified'
+        ? {
+            id: unverifiedUser.id,
+            name: unverifiedUser.name,
+            username: unverifiedUser.username,
+          }
+        : learnerSnapshot;
     const common = {
-      learnerId: learnerUser.id,
+      learnerId: bookingLearner.id,
       tutorId: tutorUser.id,
       adId,
       status: spec.status,
@@ -998,7 +1018,7 @@ async function main() {
         rateBps: 1200,
         currency: 'IRR',
       },
-      learnerSnapshot,
+      learnerSnapshot: bookingLearnerSnapshot,
       tutorSnapshot,
       adSnapshot: {
         id: adId,
@@ -1029,11 +1049,33 @@ async function main() {
   }
 
   // Payments linked to seeded bookings, plus one resource purchase payment.
-  const seedPayments = [
+  const seedPayments: {
+    id: number;
+    bookingId: {
+      id: string;
+      priceTotal: number;
+      commission: number;
+      tutorShare: number;
+    };
+    status: string;
+    providerRef: string;
+    provider?: string;
+    trackingCode?: string;
+    createdById?: string;
+  }[] = [
     { id: 401, bookingId: seededBookings.get(301)!, status: 'released', providerRef: 'seed-payment-401' },
     { id: 402, bookingId: seededBookings.get(304)!, status: 'pending', providerRef: 'seed-payment-402' },
     { id: 403, bookingId: seededBookings.get(305)!, status: 'held', providerRef: 'seed-payment-403' },
     { id: 405, bookingId: seededBookings.get(309)!, status: 'released', providerRef: 'seed-payment-405' },
+    {
+      id: 406,
+      bookingId: seededBookings.get(310)!,
+      status: 'pending',
+      provider: 'manual_card',
+      providerRef: 'manual_card_seed_406',
+      trackingCode: 'seed-tracking-406',
+      createdById: unverifiedUser.id,
+    },
   ];
   for (const spec of seedPayments) {
     const data = {
@@ -1044,9 +1086,10 @@ async function main() {
       commission: spec.bookingId.commission,
       tutorShare: spec.bookingId.tutorShare,
       status: spec.status,
-      provider: 'fake',
+      provider: spec.provider ?? 'fake',
       providerRef: spec.providerRef,
-      createdById: learnerUser.id,
+      trackingCode: spec.trackingCode ?? null,
+      createdById: spec.createdById ?? learnerUser.id,
       idempotencyKey: `seed-payment-${spec.id}`,
     };
     await prisma.payment.upsert({

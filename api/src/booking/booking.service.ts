@@ -29,14 +29,16 @@ import {
 /**
  * Booking statuses that reserve the tutor's time, matching the DB exclusion
  * constraint `Booking_tutor_time_no_overlap` (ACCEPTED, CONFIRMED,
- * PAYMENT_PENDING, PAID, COMPLETED, DISPUTED in SQL). Availability pre-checks
- * must use exactly this list; a narrower list lets a conflicting booking
- * through the pre-check only to crash on the constraint with a 500.
+ * PAYMENT_PENDING, PAYMENT_SUBMITTED, PAID, COMPLETED, DISPUTED in SQL).
+ * Availability pre-checks must use exactly this list; a narrower list lets a
+ * conflicting booking through the pre-check only to crash on the constraint
+ * with a 500.
  */
 const TUTOR_BUSY_STATUSES = [
   'accepted',
   'confirmed',
   'payment_pending',
+  'payment_submitted',
   'paid',
   'completed',
   'disputed',
@@ -1017,6 +1019,7 @@ export default class BookingService {
             'counter_proposed',
             'confirmed',
             'payment_pending',
+            'payment_submitted',
             'paid',
           ],
         },

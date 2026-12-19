@@ -17,6 +17,7 @@ const STATUS_LABELS: Record<string, string> = {
   accepted: 'پذیرفته شد',
   counter_proposed: 'پیشنهاد متقابل',
   payment_pending: 'در انتظار پرداخت',
+  payment_submitted: 'در انتظار تأیید پرداخت',
   paid: 'پرداخت شد',
   completed: 'تکمیل شد',
   cancelled: 'لغو شد',

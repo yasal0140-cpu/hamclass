@@ -7,8 +7,14 @@ import { useSearchParams } from 'next/navigation';
 import { formatToman, formatTehranTime } from 'shared';
 import { ErrorState, LoadingState } from '../../../components/StatusStates';
 import { Button } from '../../../components/ui/Button';
+import { Input } from '../../../components/ui/Input';
 import { Textarea } from '../../../components/ui/Textarea';
 import { parseApiError } from '../../../lib/api-error';
+import {
+  DEFAULT_PUBLIC_CONFIG,
+  fetchPublicConfig,
+  type PublicConfig,
+} from '../../../lib/public-config';
 import fa from '../../../locales/fa';
 import { statusLabels } from '../../../components/StatusStates';
 
@@ -32,6 +38,14 @@ type Eligibility = {
   editDeadline?: string;
 };
 
+type PaymentDetails = {
+  id: string;
+  status: string;
+  provider: string;
+  amount: number;
+  trackingCode?: string | null;
+};
+
 export default function BookingDetailsPage({
   params,
 }: {
@@ -50,6 +64,11 @@ export default function BookingDetailsPage({
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [paying, setPaying] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [paymentMessage, setPaymentMessage] = useState<string | null>(null);
+  const [publicConfig, setPublicConfig] =
+    useState<PublicConfig>(DEFAULT_PUBLIC_CONFIG);
+  const [payment, setPayment] = useState<PaymentDetails | null>(null);
+  const [trackingCode, setTrackingCode] = useState('');
   const [bookingAction, setBookingAction] = useState<
     'confirm' | 'decline' | 'accept-counter' | 'decline-counter' | null
   >(null);
@@ -71,6 +90,41 @@ export default function BookingDetailsPage({
       .catch(() => undefined);
     return () => controller.abort();
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    void fetchPublicConfig().then((config) => {
+      if (active) setPublicConfig(config);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const loadPayment = useCallback(() => {
+    const apiUrl = apiBase();
+    fetch(
+      `${apiUrl}/api/v1/payments/booking/${encodeURIComponent(params.id)}`,
+      { credentials: 'include' },
+    )
+      .then(async (response) => {
+        if (!response.ok) {
+          setPayment(null);
+          return;
+        }
+        const text = await response.text();
+        if (!text) {
+          setPayment(null);
+          return;
+        }
+        try {
+          setPayment(JSON.parse(text) as PaymentDetails);
+        } catch {
+          setPayment(null);
+        }
+      })
+      .catch(() => undefined);
+  }, [params.id]);
 
   useEffect(() => {
     const apiUrl = apiBase();
@@ -127,8 +181,9 @@ export default function BookingDetailsPage({
   useEffect(() => {
     if (booking && !loading && !error) {
       loadEligibility();
+      loadPayment();
     }
-  }, [booking, loading, error, loadEligibility]);
+  }, [booking, loading, error, loadEligibility, loadPayment]);
 
   const actOnBooking = async (
     action: 'confirm' | 'decline' | 'accept-counter' | 'decline-counter',
@@ -162,50 +217,45 @@ export default function BookingDetailsPage({
     }
   };
 
-  const payBooking = async () => {
+  const submitManualCardPayment = async (event: React.FormEvent) => {
+    event.preventDefault();
     if (!booking) return;
     setPaying(true);
     setPaymentError(null);
+    setPaymentMessage(null);
     try {
       const apiUrl = apiBase();
-      const paymentResponse = await fetch(`${apiUrl}/api/v1/payments`, {
+      const response = await fetch(`${apiUrl}/api/v1/payments/manual-card`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           bookingId: booking.id,
-          type: 'class',
-          amount: booking.priceTotal,
+          trackingCode: trackingCode.trim() || undefined,
         }),
       });
-      if (!paymentResponse.ok) {
-        const failure = await parseApiError(paymentResponse, fa.paymentFailed);
+      if (response.status === 401) {
+        window.location.assign(
+          `/login?returnTo=${encodeURIComponent(`/booking/${booking.id}`)}`,
+        );
+        return;
+      }
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.paymentFailed);
         setPaymentError(failure.message);
         return;
       }
-      const payment = (await paymentResponse.json()) as {
-        id: string;
-        providerRef?: string | null;
-      };
-      if (!payment.providerRef) {
-        setPaymentError(fa.paymentVerification);
-        return;
-      }
-      const confirmResponse = await fetch(
-        `${apiUrl}/api/v1/payments/${payment.id}/confirm`,
-        {
-          method: 'POST',
-          credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ providerRef: payment.providerRef }),
-        },
+      const submitted = (await response.json()) as PaymentDetails;
+      setPayment(submitted);
+      setTrackingCode('');
+      setPaymentMessage(fa.manualCardSubmitted);
+      const refresh = await fetch(
+        `${apiUrl}/api/v1/bookings/${encodeURIComponent(booking.id)}`,
+        { credentials: 'include' },
       );
-      if (!confirmResponse.ok) {
-        const failure = await parseApiError(confirmResponse, fa.paymentFailed);
-        setPaymentError(failure.message);
-        return;
+      if (refresh.ok) {
+        setBooking((await refresh.json()) as BookingDetails);
       }
-      window.location.assign(`/booking/${booking.id}?paid=true`);
     } catch {
       setPaymentError(fa.paymentFailed);
     } finally {
@@ -386,22 +436,79 @@ export default function BookingDetailsPage({
               </div>
             </div>
           )}
+        {booking.status === 'payment_submitted' && (
+          <p role="status" className="rounded border p-3">
+            {fa.manualCardAwaitingConfirmation}
+          </p>
+        )}
         {booking.status === 'confirmed' &&
           currentUserId &&
           booking.learnerId === currentUserId && (
-            <div className="space-y-2">
+            <section
+              aria-labelledby="manual-payment-heading"
+              className="space-y-3"
+            >
+              <h2 id="manual-payment-heading" className="text-lg font-semibold">
+                {fa.manualCardTitle}
+              </h2>
+              <p>{fa.manualCardInstructions}</p>
+              <dl className="space-y-2 rounded border p-3">
+                <div>
+                  <dt className="font-medium">{fa.cardNumber}</dt>
+                  <dd dir="ltr" className="text-left font-mono sm:text-right">
+                    {publicConfig.cardNumber}
+                  </dd>
+                </div>
+                <div>
+                  <dt className="font-medium">{fa.cardHolderName}</dt>
+                  <dd>{publicConfig.cardHolderName}</dd>
+                </div>
+                <div>
+                  <dt className="font-medium">{fa.amount}</dt>
+                  <dd>{formatToman(booking.priceTotal)}</dd>
+                </div>
+              </dl>
+              {payment?.provider === 'manual_card' &&
+                payment.status === 'pending' && (
+                  <p role="status" className="rounded border p-3">
+                    {fa.manualCardPaymentPending}
+                  </p>
+                )}
+              {payment?.provider === 'manual_card' &&
+                payment.status === 'cancelled' && (
+                  <p role="status" className="rounded border p-3">
+                    {fa.manualCardPaymentCancelled}
+                  </p>
+                )}
               {paymentError && (
                 <p role="alert" className="rounded border p-3 text-red-700">
                   {paymentError}
                 </p>
               )}
-              <Button onClick={() => void payBooking()} isLoading={paying}>
-                {fa.requestPayment}
-              </Button>
-              <p className="text-xs text-muted-foreground">
-                {fa.demoTransaction}
-              </p>
-            </div>
+              {paymentMessage && (
+                <p role="status" className="rounded border p-3 text-green-700">
+                  {paymentMessage}
+                </p>
+              )}
+              <form
+                onSubmit={submitManualCardPayment}
+                className="space-y-3"
+                noValidate
+              >
+                <Input
+                  id="manual-card-tracking"
+                  label={fa.manualCardTrackingLabel}
+                  placeholder={fa.manualCardTrackingPlaceholder}
+                  value={trackingCode}
+                  onChange={(event) => setTrackingCode(event.target.value)}
+                  maxLength={255}
+                  dir="ltr"
+                />
+                <Button type="submit" isLoading={paying} disabled={paying}>
+                  {fa.manualCardPaidButton}
+                </Button>
+              </form>
+            </section>
           )}
         <p>{fa.paymentVerification}</p>
         <p>{fa.release}</p>

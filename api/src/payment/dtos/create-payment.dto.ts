@@ -58,3 +58,17 @@ export class ConfirmPaymentDto {
   @MaxLength(255)
   providerRef!: string;
 }
+
+/**
+ * Learner declaration of a manual card-to-card transfer. Tracking code is
+ * optional and free-form (card receipt number, last digits, etc.).
+ */
+export class SubmitManualCardPaymentDto {
+  @IsUUID()
+  bookingId!: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  trackingCode?: string;
+}

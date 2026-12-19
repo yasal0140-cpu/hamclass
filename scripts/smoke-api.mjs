@@ -287,12 +287,14 @@ async function main() {
   // --- registration -> login -> protected -> logout (verification off) -----
   r = await call('/api/v1/config/public');
   record(
-    'public config: email verification off by default, support email present',
+    'public config: email verification off, support email and manual card defaults present',
     r.status === 200 &&
       r.body?.requireEmailVerification === false &&
       r.body?.emailDeliveryConfigured === false &&
-      r.body?.supportEmail === 'yasal0140@gmail.com',
-    `status=${r.status} body=${JSON.stringify(r.body).slice(0, 160)}`,
+      r.body?.supportEmail === 'yasal0140@gmail.com' &&
+      r.body?.cardNumber === '6037 0000 0000 0000' &&
+      r.body?.cardHolderName === '[نام صاحب کارت]',
+    `status=${r.status} body=${JSON.stringify(r.body).slice(0, 200)}`,
   );
 
   cookies = {};
@@ -1272,6 +1274,7 @@ async function main() {
     ['finance disputes', '/api/v1/admin/finance/disputes'],
     ['finance refunds', '/api/v1/admin/finance/refunds'],
     ['finance payouts', '/api/v1/admin/finance/payouts'],
+    ['finance manual-card', '/api/v1/admin/finance/manual-card'],
   ];
   for (const [label, path] of financePaths) {
     r = await call(path);

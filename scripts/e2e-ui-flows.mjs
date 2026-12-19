@@ -405,6 +405,8 @@ const LEARNER_ID = '00000000-0000-4000-8000-000000000003';
 const AD_100_ID = '00000000-0000-4000-8000-000000000100';
 const RESOURCE_201_ID = '00000000-0000-4000-8000-000000000201';
 const BOOKING_305_ID = '00000000-0000-4000-8000-000000000305';
+const BOOKING_310_ID = '00000000-0000-4000-8000-000000000310';
+const SEEDED_MANUAL_PAYMENT_TRACKING = 'seed-tracking-406';
 
 async function runStep(name, fn) {
   try {
@@ -863,6 +865,414 @@ async function runLearnerChecks(session) {
   });
 }
 
+async function runManualCardChecks(browser, attach, tutorContext, learnerSession) {
+  const learnerPage = learnerSession.page;
+  const learnerContext = learnerSession.context;
+
+  await runStep(
+    'manual card flow: card details, learner submit, finance reject, retry and confirm with ledger',
+    async () => {
+      const title = `E2E Manual Card Ad ${Date.now().toString(36)}`;
+      const created = await createAdThroughApi(tutorContext, title);
+      if (created.response.status() >= 300 || !created.body?.id) {
+        return {
+          pass: false,
+          detail: `create status=${created.response.status()} body=${JSON.stringify(created.body).slice(0, 140)}`,
+        };
+      }
+      const adId = created.body.id;
+      const published = await apiCall(tutorContext, `/api/v1/ads/${adId}/publish`, {
+        method: 'POST',
+      });
+      if (published.status() >= 300) {
+        return { pass: false, detail: `publish status=${published.status()}` };
+      }
+
+      const dayOffset =
+        400 + (Math.floor(Date.now() / 1000) % 50000);
+      const start = new Date(Date.now() + dayOffset * 24 * 3600 * 1000);
+      start.setUTCHours(10, 0, 0, 0);
+      const end = new Date(start.getTime() + 3600 * 1000);
+      const bookingResp = await apiCall(learnerContext, '/api/v1/bookings', {
+        method: 'POST',
+        data: {
+          adId,
+          startTime: start.toISOString(),
+          endTime: end.toISOString(),
+        },
+      });
+      const booking = await readJson(bookingResp);
+      if (bookingResp.status() >= 300 || !booking?.id) {
+        return {
+          pass: false,
+          detail: `booking status=${bookingResp.status()} body=${JSON.stringify(booking).slice(0, 140)}`,
+        };
+      }
+      const bookingId = booking.id;
+      const accepted = await apiCall(
+        tutorContext,
+        `/api/v1/bookings/${bookingId}/confirm`,
+        { method: 'POST' },
+      );
+      if (accepted.status() >= 300) {
+        return {
+          pass: false,
+          detail: `accept status=${accepted.status()}`,
+        };
+      }
+
+      await gotoApp(learnerPage, `/booking/${bookingId}`);
+      const detailsShown = await waitText(
+        learnerPage,
+        'پرداخت کارت به کارت',
+        20000,
+      );
+      await learnerPage.waitForLoadState('networkidle').catch(() => {});
+      const initialText = await bodyText(learnerPage);
+      const cardShown = initialText.includes('6037 0000 0000 0000');
+      const holderShown = initialText.includes('[نام صاحب کارت]');
+      const paidButton = learnerPage.getByRole('button', {
+        name: 'پرداخت کردم',
+        exact: true,
+      });
+      const paidButtonShown = await paidButton.isVisible().catch(() => false);
+      if (
+        !detailsShown ||
+        !cardShown ||
+        !holderShown ||
+        !paidButtonShown
+      ) {
+        return {
+          pass: false,
+          detail: `details=${detailsShown} card=${cardShown} holder=${holderShown} paidButton=${paidButtonShown}`,
+        };
+      }
+
+      const tracking1 = `E2E-${Date.now().toString(36)}-1`;
+      await learnerPage.locator('#manual-card-tracking').fill(tracking1);
+      const submit1Promise = learnerPage.waitForResponse(
+        (response) =>
+          response.url().includes('/api/v1/payments/manual-card') &&
+          response.request().method() === 'POST',
+        { timeout: 30000 },
+      );
+      await paidButton.click();
+      const submit1 = await submit1Promise;
+      const submit1Body = await readJson(submit1);
+      const submit1StatusShown = await waitText(
+        learnerPage,
+        'در انتظار تأیید پرداخت',
+        15000,
+      );
+      const submit1Text = await bodyText(learnerPage);
+      const awaiting1 =
+        submit1StatusShown &&
+        submit1Text.includes('در انتظار تأیید کارشناس مالی');
+      const submit1FormHidden = !submit1Text.includes('پرداخت کردم');
+      if (
+        submit1.status() >= 300 ||
+        !submit1Body?.id ||
+        !awaiting1 ||
+        !submit1FormHidden
+      ) {
+        return {
+          pass: false,
+          detail: `submit1=${submit1.status()} awaiting=${awaiting1} statusLabel=${submit1StatusShown} formHidden=${submit1FormHidden}`,
+        };
+      }
+
+      const finance = await openRoleSession(
+        browser,
+        attach,
+        'finance_admin',
+        'finance123',
+      );
+      try {
+        const financePage = finance.page;
+        const financeLoggedIn =
+          finance.login.status < 300 && finance.leftLogin;
+        await gotoApp(financePage, '/admin/finance');
+        await waitText(financePage, 'مالی و تسویه', 20000);
+        await financePage.waitForLoadState('networkidle').catch(() => {});
+        await financePage.waitForTimeout(500);
+        const manualTab = financePage
+          .locator('button[aria-pressed]')
+          .filter({ hasText: 'کارت به کارت' })
+          .first();
+        const tabResp = await clickAndWaitForResponse(
+          financePage,
+          manualTab,
+          'GET',
+          '/api/v1/admin/finance/manual-card',
+        );
+        const expectedRow1 = `tr[data-payment-tracking="${tracking1}"]`;
+        await financePage
+          .waitForFunction(
+            (selector) => Boolean(document.querySelector(selector)),
+            expectedRow1,
+            { timeout: 15000 },
+          )
+          .catch(() => {});
+        const seededRowText = await financePage
+          .locator(
+            `tr[data-payment-tracking="${SEEDED_MANUAL_PAYMENT_TRACKING}"]`,
+          )
+          .innerText()
+          .catch(() => '');
+        const seededRowShown = seededRowText.includes('در انتظار');
+        const row1 = financePage.locator(expectedRow1);
+        const row1Visible = await row1.isVisible().catch(() => false);
+        if (
+          !financeLoggedIn ||
+          tabResp.status() !== 200 ||
+          !seededRowShown ||
+          !row1Visible
+        ) {
+          return {
+            pass: false,
+            detail: `financeLogin=${financeLoggedIn} tab=${tabResp.status()} seededRow=${seededRowShown} freshRow=${row1Visible}`,
+          };
+        }
+
+        financePage.once('dialog', (dialog) => dialog.accept());
+        const rejectRespPromise = financePage.waitForResponse(
+          (response) =>
+            response.url().includes('/api/v1/admin/finance/manual-card/') &&
+            response.url().endsWith('/reject') &&
+            response.request().method() === 'POST',
+          { timeout: 30000 },
+        );
+        const rejectReloadPromise = financePage.waitForResponse(
+          (response) =>
+            response.url().endsWith('/api/v1/admin/finance/manual-card') &&
+            response.request().method() === 'GET',
+          { timeout: 30000 },
+        );
+        await row1.getByRole('button', { name: 'رد پرداخت', exact: true }).click();
+        const rejectResp = await rejectRespPromise;
+        await rejectReloadPromise;
+        const rejectedNotice = await waitText(
+          financePage,
+          'پرداخت کارت به کارت رد شد.',
+          15000,
+        );
+        const row1Cancelled = await financePage
+          .waitForFunction(
+            (selector) => {
+              const row = document.querySelector(selector);
+              return Boolean(row && row.innerText.includes('لغوشده'));
+            },
+            expectedRow1,
+            { timeout: 15000 },
+          )
+          .then(() => true)
+          .catch(() => false);
+        if (rejectResp.status() >= 300 || !rejectedNotice || !row1Cancelled) {
+          return {
+            pass: false,
+            detail: `reject=${rejectResp.status()} notice=${rejectedNotice} rowCancelled=${row1Cancelled}`,
+          };
+        }
+
+        await gotoApp(learnerPage, `/booking/${bookingId}`);
+        const retryReady = await waitText(learnerPage, 'پرداخت کارت به کارت', 20000);
+        const cancelledNotice = await waitText(
+          learnerPage,
+          'پرداخت قبلی رد شد',
+          15000,
+        );
+        const tracking2 = `E2E-${Date.now().toString(36)}-2`;
+        const trackingInput = learnerPage.locator('#manual-card-tracking');
+        await trackingInput.waitFor({ timeout: 15000 });
+        await trackingInput.fill(tracking2);
+        const submit2Promise = learnerPage.waitForResponse(
+          (response) =>
+            response.url().includes('/api/v1/payments/manual-card') &&
+            response.request().method() === 'POST',
+          { timeout: 30000 },
+        );
+        await learnerPage
+          .getByRole('button', { name: 'پرداخت کردم', exact: true })
+          .click();
+        const submit2 = await submit2Promise;
+        const submit2Body = await readJson(submit2);
+        const submit2StatusShown = await waitText(
+          learnerPage,
+          'در انتظار تأیید پرداخت',
+          15000,
+        );
+        const submit2Text = await bodyText(learnerPage);
+        const awaiting2 =
+          submit2StatusShown &&
+          submit2Text.includes('در انتظار تأیید کارشناس مالی') &&
+          !submit2Text.includes('پرداخت کردم');
+        if (
+          !retryReady ||
+          !cancelledNotice ||
+          submit2.status() >= 300 ||
+          !submit2Body?.id ||
+          !awaiting2
+        ) {
+          return {
+            pass: false,
+            detail: `retryReady=${retryReady} cancelledNotice=${cancelledNotice} submit2=${submit2.status()} awaiting=${awaiting2} statusLabel=${submit2StatusShown}`,
+          };
+        }
+
+        const summaryTab = financePage
+          .locator('button[aria-pressed]')
+          .filter({ hasText: 'موجودی و خلاصه' })
+          .first();
+        await clickAndWaitForResponse(
+          financePage,
+          summaryTab,
+          'GET',
+          '/api/v1/admin/finance/summary',
+        );
+        const manualTabAgain = financePage
+          .locator('button[aria-pressed]')
+          .filter({ hasText: 'کارت به کارت' })
+          .first();
+        const retryTabResp = await clickAndWaitForResponse(
+          financePage,
+          manualTabAgain,
+          'GET',
+          '/api/v1/admin/finance/manual-card',
+        );
+        const expectedRow2 = `tr[data-payment-tracking="${tracking2}"]`;
+        await financePage
+          .waitForFunction(
+            (selector) => Boolean(document.querySelector(selector)),
+            expectedRow2,
+            { timeout: 15000 },
+          )
+          .catch(() => {});
+        const row2 = financePage.locator(expectedRow2);
+        const row2Visible = await row2.isVisible().catch(() => false);
+        if (retryTabResp.status() !== 200 || !row2Visible) {
+          return {
+            pass: false,
+            detail: `retryTab=${retryTabResp.status()} retryRow=${row2Visible}`,
+          };
+        }
+
+        financePage.once('dialog', (dialog) => dialog.accept());
+        const confirmRespPromise = financePage.waitForResponse(
+          (response) =>
+            response.url().includes('/api/v1/admin/finance/manual-card/') &&
+            response.url().endsWith('/confirm') &&
+            response.request().method() === 'POST',
+          { timeout: 30000 },
+        );
+        const confirmReloadPromise = financePage.waitForResponse(
+          (response) =>
+            response.url().endsWith('/api/v1/admin/finance/manual-card') &&
+            response.request().method() === 'GET',
+          { timeout: 30000 },
+        );
+        await row2
+          .getByRole('button', { name: 'تأیید پرداخت', exact: true })
+          .click();
+        const confirmResp = await confirmRespPromise;
+        await confirmReloadPromise;
+        const confirmedNotice = await waitText(
+          financePage,
+          'پرداخت کارت به کارت تأیید شد.',
+          15000,
+        );
+        const row2Held = await financePage
+          .waitForFunction(
+            (selector) => {
+              const row = document.querySelector(selector);
+              return Boolean(
+                row && row.innerText.includes('در انتظار آزادسازی'),
+              );
+            },
+            expectedRow2,
+            { timeout: 15000 },
+          )
+          .then(() => true)
+          .catch(() => false);
+        if (confirmResp.status() >= 300 || !confirmedNotice || !row2Held) {
+          return {
+            pass: false,
+            detail: `confirm=${confirmResp.status()} notice=${confirmedNotice} rowHeld=${row2Held}`,
+          };
+        }
+
+        const paymentResp = await apiCall(
+          learnerContext,
+          `/api/v1/payments/booking/${bookingId}`,
+        );
+        const paymentBody = await readJson(paymentResp);
+        const bookingAfter = await apiCall(
+          learnerContext,
+          `/api/v1/bookings/${bookingId}`,
+        );
+        const bookingAfterBody = await readJson(bookingAfter);
+        const ledgerResp = await apiCall(
+          finance.context,
+          '/api/v1/admin/finance/ledger?limit=100',
+        );
+        const ledgerBody = await readJson(ledgerResp);
+        const confirmTx = Array.isArray(ledgerBody?.data)
+          ? ledgerBody.data.find(
+              (tx) => tx.idempotencyKey === `payment-confirm:${paymentBody?.id}`,
+            )
+          : null;
+        const entries = Array.isArray(confirmTx?.entries)
+          ? confirmTx.entries
+          : [];
+        const clearingDebit = entries
+          .filter((entry) => entry.account?.code === 'provider_clearing')
+          .reduce((sum, entry) => sum + entry.debit, 0);
+        const commissionCredit = entries
+          .filter((entry) => entry.account?.code === 'platform_commission')
+          .reduce((sum, entry) => sum + entry.credit, 0);
+        const tutorCredit = entries
+          .filter(
+            (entry) => entry.account?.code === `tutor_pending:${TUTOR_ID}`,
+          )
+          .reduce((sum, entry) => sum + entry.credit, 0);
+        const expectedAmount = paymentBody?.amount ?? 0;
+        const expectedCommission = paymentBody?.commission ?? 0;
+        const expectedTutorShare = paymentBody?.tutorShare ?? 0;
+        const ledgerOk =
+          Boolean(confirmTx) &&
+          entries.length === 3 &&
+          clearingDebit === expectedAmount &&
+          commissionCredit === expectedCommission &&
+          tutorCredit === expectedTutorShare &&
+          expectedAmount === expectedCommission + expectedTutorShare &&
+          expectedCommission === Math.round(expectedAmount * 0.12);
+
+        await gotoApp(learnerPage, `/booking/${bookingId}`);
+        const paidShown = await waitText(learnerPage, 'پرداخت‌شده', 20000);
+        const finalText = await bodyText(learnerPage);
+        const formHidden = !finalText.includes('پرداخت کردم');
+        const backendOk =
+          paymentResp.status() === 200 &&
+          paymentBody?.status === 'held' &&
+          paymentBody?.provider === 'manual_card' &&
+          paymentBody?.trackingCode === tracking2 &&
+          bookingAfter.status() === 200 &&
+          bookingAfterBody?.status === 'paid';
+        return {
+          pass:
+            backendOk &&
+            ledgerOk &&
+            paidShown &&
+            formHidden &&
+            submit1Body.id === submit2Body.id,
+          detail: `backend=${backendOk} ledger=${ledgerOk} paidUI=${paidShown} formHidden=${formHidden} amount=${expectedAmount} commission=${expectedCommission} tutor=${expectedTutorShare} clearing=${clearingDebit} commissionLedger=${commissionCredit} tutorLedger=${tutorCredit}`,
+        };
+      } finally {
+        await finance.context.close().catch(() => {});
+      }
+    },
+  );
+}
+
 async function runAdminChecks(browser, attach, diagnostics) {
   const session = await openRoleSession(
     browser,
@@ -975,6 +1385,7 @@ async function runAdminChecks(browser, attach, diagnostics) {
       ['اختلاف‌ها', '/api/v1/admin/finance/disputes'],
       ['بازپرداخت‌ها', '/api/v1/admin/finance/refunds'],
       ['تسویه‌ها', '/api/v1/admin/finance/payouts'],
+      ['کارت به کارت', '/api/v1/admin/finance/manual-card'],
     ];
     const failures = [];
     for (const [label, endpoint] of tabs) {
@@ -1476,6 +1887,23 @@ async function main() {
       `status=${unverifiedLogin.status} url=${page.url()} resend=${resendButtonShown}`,
     );
 
+    const seededManualDetail = await visitPath(page, `/booking/${BOOKING_310_ID}`, {
+      waitText: 'در انتظار تأیید کارشناس مالی',
+    });
+    const seededManualClasses = await visitPath(page, '/dashboard/my-classes', {
+      waitText: 'کلاس‌های من',
+    });
+    record(
+      'seeded manual-card booking 310 awaits finance confirmation',
+      seededManualDetail.status === 200 &&
+        seededManualDetail.text.includes('در انتظار تأیید کارشناس مالی') &&
+        !seededManualDetail.text.includes('پرداخت کردم') &&
+        seededManualClasses.status === 200 &&
+        seededManualClasses.text.includes('Calculus II Private Tutoring') &&
+        seededManualClasses.text.includes('در انتظار تأیید پرداخت'),
+      `detail=${seededManualDetail.status} classes=${seededManualClasses.status} awaitingClass=${seededManualClasses.text.includes('در انتظار تأیید پرداخت')}`,
+    );
+
     await context.clearCookies();
     await page.waitForTimeout(300);
     await gotoApp(page, '/login');
@@ -1675,6 +2103,7 @@ async function main() {
     );
 
     await runTutorChecks(page, context, learnerSession);
+    await runManualCardChecks(browser, attach, context, learnerSession);
 
     // Return to profile settings before logging out through the UI.
     await gotoApp(page, '/profile/settings');

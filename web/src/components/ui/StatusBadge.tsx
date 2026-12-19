@@ -28,6 +28,7 @@ export function StatusBadge({ status, size = 'md' }: StatusBadgeProps) {
     success: 'bg-teal-tint text-teal-dark border border-hairline',
     payment: 'bg-indigo-tint text-indigo-dark border border-hairline',
     payment_pending: 'bg-indigo-tint text-indigo-dark border border-hairline',
+    payment_submitted: 'bg-gold-tint text-gold-ink border border-hairline',
     info: 'bg-indigo-tint text-indigo-dark border border-hairline',
     paid: 'bg-teal-tint text-teal-dark border border-hairline',
     completed: 'bg-teal-tint text-teal-dark border border-hairline',

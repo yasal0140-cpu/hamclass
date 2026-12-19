@@ -13,6 +13,7 @@ import { MailService } from '../mail/mail.service';
 import { AnalyticsService } from '../analytics/analytics.service';
 import { OpsEventsService } from '../observability/ops-events.service';
 import { getSupportEmail, treatEmailAsVerified } from '../config/demo-flags';
+import PaymentService from '../payment/payment.service';
 import {
   isMailTemplateName,
   type MailTemplateName,
@@ -62,6 +63,7 @@ export default class AdminOpsService {
     @Optional() private mail?: MailService,
     @Optional() private analytics?: AnalyticsService,
     @Optional() private opsEvents?: OpsEventsService,
+    @Optional() private payments?: PaymentService,
   ) {}
 
   private async record(
@@ -507,6 +509,76 @@ export default class AdminOpsService {
     });
     await this.record(actor.id, 'admin.finance.payouts.view');
     return payouts;
+  }
+
+  async getManualCardPayments(actor: Actor) {
+    this.assertFinance(actor);
+    const payments = await this.prisma.payment.findMany({
+      where: { provider: 'manual_card' },
+      orderBy: [{ status: 'asc' }, { updatedAt: 'desc' }],
+      take: 100,
+      select: {
+        id: true,
+        type: true,
+        amount: true,
+        commission: true,
+        tutorShare: true,
+        status: true,
+        provider: true,
+        providerRef: true,
+        trackingCode: true,
+        bookingId: true,
+        createdAt: true,
+        updatedAt: true,
+        booking: {
+          select: {
+            id: true,
+            status: true,
+            startTime: true,
+            endTime: true,
+            learner: { select: { id: true, username: true, name: true } },
+            tutor: { select: { id: true, username: true, name: true } },
+            ad: { select: { id: true, courseTitle: true } },
+          },
+        },
+      },
+    });
+    await this.record(actor.id, 'admin.finance.manual_card.view');
+    return payments;
+  }
+
+  async confirmManualCardPayment(paymentId: string, actor: Actor) {
+    assertPermission(actor.roles, 'payouts:manage');
+    if (!this.payments) throw new BadRequestException('Payments are unavailable');
+    const result = await this.payments.confirmManualCardPayment(
+      paymentId,
+      actor.id,
+      actor.roles,
+    );
+    await this.record(actor.id, 'admin.finance.manual_card.confirm', 'payment', paymentId, {
+      status: result?.status,
+    });
+    return result;
+  }
+
+  async rejectManualCardPayment(
+    paymentId: string,
+    reason: string | undefined,
+    actor: Actor,
+  ) {
+    assertPermission(actor.roles, 'payouts:manage');
+    if (!this.payments) throw new BadRequestException('Payments are unavailable');
+    const result = await this.payments.rejectManualCardPayment(
+      paymentId,
+      actor.id,
+      actor.roles,
+      reason,
+    );
+    await this.record(actor.id, 'admin.finance.manual_card.reject', 'payment', paymentId, {
+      reason: reason?.trim() || null,
+      status: result?.status,
+    });
+    return result;
   }
 
   // --------------------------------------------------------------- exports

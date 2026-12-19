@@ -18,7 +18,10 @@ import { VerifiedUserGuard } from '../auth/verified-user.guard';
 import { RecentAuthGuard } from '../auth/recent-auth.guard';
 import { RateLimit } from '../security/rate-limit.decorator';
 import { webhookSecretMatches } from '../security/webhook-secret';
-import CreatePaymentDto, { ConfirmPaymentDto } from './dtos/create-payment.dto';
+import CreatePaymentDto, {
+  ConfirmPaymentDto,
+  SubmitManualCardPaymentDto,
+} from './dtos/create-payment.dto';
 import { PaymentWebhookDto } from './dtos/payment-webhook.dto';
 
 @Controller('payments')
@@ -39,6 +42,20 @@ export default class PaymentController {
       provider: 'fake',
       actorId: req.user.id,
       idempotencyKey: body.idempotencyKey,
+    });
+  }
+
+  @Post('manual-card')
+  @UseGuards(AuthGuard, VerifiedUserGuard)
+  @RateLimit({ name: 'payments:manual-card', limit: 30, windowMs: 60_000 })
+  async submitManualCard(
+    @Body() body: SubmitManualCardPaymentDto,
+    @Request() req: any,
+  ) {
+    return this.paymentService.submitManualCardPayment({
+      bookingId: body.bookingId,
+      trackingCode: body.trackingCode,
+      actorId: req.user.id,
     });
   }
 

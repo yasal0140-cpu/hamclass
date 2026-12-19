@@ -331,6 +331,7 @@ model Payment {
   gatewayFee  Int? // gateway fee in minor units
   provider    String // payment provider name
   providerRef String? // gateway reference ID
+  trackingCode String? // optional learner-supplied card transfer tracking code
   payloadHash String?
   idempotencyKey String? @unique
   createdById String? @db.Uuid

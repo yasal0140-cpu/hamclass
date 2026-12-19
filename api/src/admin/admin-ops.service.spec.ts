@@ -205,4 +205,129 @@ describe('AdminOpsService', () => {
       expect.objectContaining({ action: 'university.alias.add' }),
     );
   });
+
+  describe('manual card finance review', () => {
+    it('lists manual_card payments for finance roles and audits the read', async () => {
+      prisma.payment.findMany.mockResolvedValue([
+        {
+          id: 'payment-406',
+          provider: 'manual_card',
+          trackingCode: 'seed-tracking-406',
+          status: 'pending',
+        },
+      ]);
+      const result = await service.getManualCardPayments({
+        id: 'finance-1',
+        roles: ['finance-admin'],
+      });
+      expect(result).toHaveLength(1);
+      expect(prisma.payment.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { provider: 'manual_card' },
+          select: expect.objectContaining({
+            trackingCode: true,
+            status: true,
+          }),
+        }),
+      );
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: 'finance-1',
+          action: 'admin.finance.manual_card.view',
+        }),
+      );
+
+      await expect(
+        service.getManualCardPayments({ id: 'mod-1', roles: ['moderator'] }),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        service.confirmManualCardPayment('payment-406', {
+          id: 'mod-1',
+          roles: ['moderator'],
+        }),
+      ).rejects.toThrow(ForbiddenException);
+      await expect(
+        service.rejectManualCardPayment('payment-406', 'reason', {
+          id: 'support-1',
+          roles: ['support'],
+        }),
+      ).rejects.toThrow(ForbiddenException);
+    });
+
+    it('delegates confirm/reject to PaymentService with roles and audits both', async () => {
+      const payments = {
+        confirmManualCardPayment: jest
+          .fn()
+          .mockResolvedValue({ id: 'payment-1', status: 'held' }),
+        rejectManualCardPayment: jest
+          .fn()
+          .mockResolvedValue({ id: 'payment-2', status: 'cancelled' }),
+      };
+      const withPayments = new AdminOpsService(
+        prisma as any,
+        audit as any,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        payments as any,
+      );
+
+      const confirmed = await withPayments.confirmManualCardPayment(
+        'payment-1',
+        { id: 'finance-1', roles: ['finance-admin'] },
+      );
+      expect(confirmed).toEqual({ id: 'payment-1', status: 'held' });
+      expect(payments.confirmManualCardPayment).toHaveBeenCalledWith(
+        'payment-1',
+        'finance-1',
+        ['finance-admin'],
+      );
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: 'finance-1',
+          action: 'admin.finance.manual_card.confirm',
+          targetType: 'payment',
+          targetId: 'payment-1',
+        }),
+      );
+
+      const rejected = await withPayments.rejectManualCardPayment(
+        'payment-2',
+        '  no transfer found  ',
+        { id: 'finance-1', roles: ['super-admin'] },
+      );
+      expect(rejected).toEqual({ id: 'payment-2', status: 'cancelled' });
+      expect(payments.rejectManualCardPayment).toHaveBeenCalledWith(
+        'payment-2',
+        'finance-1',
+        ['super-admin'],
+        '  no transfer found  ',
+      );
+      expect(audit.record).toHaveBeenCalledWith(
+        expect.objectContaining({
+          actorId: 'finance-1',
+          action: 'admin.finance.manual_card.reject',
+          targetType: 'payment',
+          targetId: 'payment-2',
+          details: JSON.stringify({ reason: 'no transfer found', status: 'cancelled' }),
+        }),
+      );
+    });
+
+    it('fails clearly when the payment service is unavailable', async () => {
+      await expect(
+        service.confirmManualCardPayment('payment-1', {
+          id: 'finance-1',
+          roles: ['finance-admin'],
+        }),
+      ).rejects.toThrow(BadRequestException);
+      await expect(
+        service.rejectManualCardPayment('payment-1', undefined, {
+          id: 'finance-1',
+          roles: ['finance-admin'],
+        }),
+      ).rejects.toThrow(BadRequestException);
+    });
+  });
 });

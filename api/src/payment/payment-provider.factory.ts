@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { PaymentProvider } from './payment-provider.interface';
 import { NextPayAdapter } from './nextpay.adapter';
 import { FakePaymentAdapter } from './fake-payment.adapter';
+import { ManualCardPaymentAdapter } from './manual-card-payment.adapter';
 
 @Injectable()
 export class PaymentProviderFactory {
@@ -12,9 +13,11 @@ export class PaymentProviderFactory {
     private readonly configService: ConfigService,
     private readonly nextPayAdapter: NextPayAdapter,
     private readonly fakePaymentAdapter: FakePaymentAdapter,
+    private readonly manualCardPaymentAdapter: ManualCardPaymentAdapter,
   ) {
     this.providers.set('nextpay', nextPayAdapter);
     this.providers.set('fake', fakePaymentAdapter);
+    this.providers.set('manual_card', manualCardPaymentAdapter);
   }
 
   getProvider(name: string): PaymentProvider {

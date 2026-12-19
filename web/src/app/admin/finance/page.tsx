@@ -18,7 +18,8 @@ type Tab =
   | 'reconciliation'
   | 'disputes'
   | 'refunds'
-  | 'payouts';
+  | 'payouts'
+  | 'manual-card';
 
 const TABS: { id: Tab; label: string }[] = [
   { id: 'summary', label: 'موجودی و خلاصه' },
@@ -28,6 +29,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'disputes', label: 'اختلاف‌ها' },
   { id: 'refunds', label: 'بازپرداخت‌ها' },
   { id: 'payouts', label: 'تسویه‌ها' },
+  { id: 'manual-card', label: 'کارت به کارت' },
 ];
 
 export default function AdminFinancePage() {
@@ -37,6 +39,9 @@ export default function AdminFinancePage() {
   const [data, setData] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [actionMessage, setActionMessage] = useState<string | null>(null);
+  const [actingId, setActingId] = useState<string | null>(null);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
 
   const pathFor = useCallback(
@@ -56,6 +61,8 @@ export default function AdminFinancePage() {
           return '/api/v1/admin/finance/refunds';
         case 'payouts':
           return '/api/v1/admin/finance/payouts';
+        case 'manual-card':
+          return '/api/v1/admin/finance/manual-card';
       }
     },
     [date],
@@ -89,6 +96,46 @@ export default function AdminFinancePage() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  const reviewManualCard = async (
+    paymentId: string,
+    action: 'confirm' | 'reject',
+  ) => {
+    const question =
+      action === 'confirm'
+        ? fa.manualCardConfirmQuestion
+        : fa.manualCardRejectQuestion;
+    if (!window.confirm(question)) return;
+    setActionError(null);
+    setActionMessage(null);
+    setActingId(paymentId);
+    try {
+      const response = await fetchWithReauth(
+        `${apiBase()}/api/v1/admin/finance/manual-card/${encodeURIComponent(paymentId)}/${action}`,
+        {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        },
+      );
+      if (!response.ok) {
+        const failure = await parseApiError(response, fa.loadingError);
+        setActionError(failure.message);
+        return;
+      }
+      setActionMessage(
+        action === 'confirm' ? fa.manualCardConfirmed : fa.manualCardRejected,
+      );
+      await load();
+    } catch (requestError) {
+      setActionError(
+        requestError instanceof Error ? requestError.message : fa.loadingError,
+      );
+    } finally {
+      setActingId(null);
+    }
+  };
 
   const exportCsv = async (type: string) => {
     setError(null);
@@ -138,6 +185,8 @@ export default function AdminFinancePage() {
               if (item.id === tab) return;
               setData(null);
               setDataTab(null);
+              setActionError(null);
+              setActionMessage(null);
               setTab(item.id);
             }}
             className={`rounded-card border px-3 py-1.5 text-sm ${
@@ -440,6 +489,123 @@ export default function AdminFinancePage() {
             </table>
           )}
         </Card>
+      )}
+
+      {!loading && data && dataTab === tab && tab === 'manual-card' && (
+        <div className="space-y-3">
+          {actionError && (
+            <p className="text-sm text-coral-dark" role="alert">
+              {actionError}
+            </p>
+          )}
+          {actionMessage && (
+            <p className="text-sm text-teal-dark" role="status">
+              {actionMessage}
+            </p>
+          )}
+          <Card className="p-0 overflow-x-auto">
+            {data.length === 0 ? (
+              <div className="p-8">
+                <EmptyState title={fa.manualCardEmpty} />
+              </div>
+            ) : (
+              <table className="w-full text-sm">
+                <caption className="sr-only">{fa.manualCardTitle}</caption>
+                <thead className="bg-neutral-chip">
+                  <tr>
+                    <th scope="col" className="p-2 text-right">
+                      {fa.manualCardTrackingHeader}
+                    </th>
+                    <th scope="col" className="p-2 text-right">
+                      {fa.manualCardLearner}
+                    </th>
+                    <th scope="col" className="p-2 text-right">
+                      {fa.manualCardTutor}
+                    </th>
+                    <th scope="col" className="p-2 text-right">
+                      {fa.course}
+                    </th>
+                    <th scope="col" className="p-2 text-right">
+                      {fa.amount}
+                    </th>
+                    <th scope="col" className="p-2 text-right">
+                      {fa.manualCardStatus}
+                    </th>
+                    <th scope="col" className="p-2 text-right">
+                      {fa.manualCardActions}
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.map((payment: any) => (
+                    <tr
+                      key={payment.id}
+                      data-payment-tracking={
+                        payment.trackingCode || payment.id
+                      }
+                    >
+                      <td className="p-2">
+                        <span className="font-mono text-xs">
+                          {payment.trackingCode || '—'}
+                        </span>
+                        <div className="font-mono text-[10px] text-muted-foreground">
+                          {payment.id}
+                        </div>
+                      </td>
+                      <td className="p-2">
+                        {payment.booking?.learner?.username ??
+                          payment.booking?.learner?.name ??
+                          '—'}
+                      </td>
+                      <td className="p-2">
+                        {payment.booking?.tutor?.username ??
+                          payment.booking?.tutor?.name ??
+                          '—'}
+                      </td>
+                      <td className="p-2">
+                        {payment.booking?.ad?.courseTitle ?? '—'}
+                      </td>
+                      <td className="p-2">
+                        {payment.amount.toLocaleString('fa-IR')}
+                      </td>
+                      <td className="p-2">
+                        <StatusBadge status={payment.status} />
+                      </td>
+                      <td className="p-2">
+                        {payment.status === 'pending' ? (
+                          <div className="flex flex-wrap gap-2">
+                            <Button
+                              size="sm"
+                              isLoading={actingId === payment.id}
+                              disabled={actingId !== null}
+                              onClick={() =>
+                                void reviewManualCard(payment.id, 'confirm')
+                              }
+                            >
+                              {fa.manualCardConfirm}
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={actingId !== null}
+                              onClick={() =>
+                                void reviewManualCard(payment.id, 'reject')
+                              }
+                            >
+                              {fa.manualCardReject}
+                            </Button>
+                          </div>
+                        ) : (
+                          '—'
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </Card>
+        </div>
       )}
 
       {dialog}

@@ -3,6 +3,7 @@ export type BookingState =
   | 'COUNTER_PROPOSED'
   | 'ACCEPTED'
   | 'PAYMENT_PENDING'
+  | 'PAYMENT_SUBMITTED'
   | 'PAID'
   | 'COMPLETED'
   | 'CANCELLED'
@@ -11,11 +12,18 @@ export type BookingState =
   | 'DISPUTED';
 
 export type BookingActor =
-  'learner' | 'tutor' | 'provider' | 'system' | 'moderator';
+  | 'learner'
+  | 'tutor'
+  | 'provider'
+  | 'finance'
+  | 'system'
+  | 'moderator';
 export type BookingEvent =
   | 'counter_propose'
   | 'accept'
   | 'payment_pending'
+  | 'submit_payment'
+  | 'reject_payment'
   | 'pay'
   | 'complete'
   | 'cancel'
@@ -114,6 +122,27 @@ const rules: BookingRule[] = [
     effects: ['release_slot'],
   },
   {
+    from: 'ACCEPTED',
+    event: 'submit_payment',
+    actors: ['learner'],
+    to: 'PAYMENT_SUBMITTED',
+    effects: ['create_payment_attempt', 'notify_finance'],
+  },
+  {
+    from: 'PAYMENT_SUBMITTED',
+    event: 'reject_payment',
+    actors: ['finance'],
+    to: 'ACCEPTED',
+    effects: ['cancel_payment'],
+  },
+  {
+    from: 'PAYMENT_SUBMITTED',
+    event: 'pay',
+    actors: ['finance', 'system'],
+    to: 'PAID',
+    effects: ['post_payment_ledger', 'hold_funds'],
+  },
+  {
     from: 'PAYMENT_PENDING',
     event: 'pay',
     actors: ['provider', 'system'],
@@ -185,6 +214,7 @@ export function bookingStateFromStatus(status: string): BookingState {
     accepted: 'ACCEPTED',
     confirmed: 'ACCEPTED',
     payment_pending: 'PAYMENT_PENDING',
+    payment_submitted: 'PAYMENT_SUBMITTED',
     paid: 'PAID',
     completed: 'COMPLETED',
     cancelled: 'CANCELLED',
