@@ -16,7 +16,6 @@ export default function PoliciesPage() {
       <article className="mx-auto max-w-3xl space-y-8 py-8">
         <header className="space-y-3">
           <h1 className="text-3xl font-bold">{fa.policyTitle}</h1>
-          <p>{fa.policyNotice}</p>
           <Link className="text-primary underline" href="/register">
             {fa.createAccount}
           </Link>
@@ -37,7 +36,6 @@ export default function PoliciesPage() {
           <p>{fa.dispute}</p>
           <p>{fa.reportHelp}</p>
           <p>{fa.materialRights}</p>
-          <p>{fa.informationalOnly}</p>
         </section>
       </article>
     </main>

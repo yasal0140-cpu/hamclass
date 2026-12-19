@@ -25,8 +25,14 @@ describe('field encryption', () => {
 
   it('rejects tampered ciphertext and the wrong key', () => {
     const encrypted = encryptField('sensitive-reference', KEY);
-    const lastChar = encrypted.slice(-1);
-    const tampered = `${encrypted.slice(0, -1)}${lastChar === 'A' ? 'B' : 'A'}`;
+    // The final base64url character carries unused padding bits, so changing
+    // it can decode to the same bytes. Tamper the character before it instead,
+    // which always flips meaningful ciphertext/auth-tag bits.
+    const index = encrypted.length - 2;
+    const tampered = `${encrypted.slice(0, index)}${
+      encrypted[index] === 'A' ? 'B' : 'A'
+    }${encrypted.slice(index + 1)}`;
+    expect(tampered).not.toBe(encrypted);
     expect(() => decryptField(tampered, KEY)).toThrow();
     expect(() => decryptField(encrypted, Buffer.alloc(32, 8))).toThrow();
   });

@@ -792,7 +792,7 @@ async function runLearnerChecks(session) {
       {
         path: `/resource/${RESOURCE_201_ID}`,
         waitText: 'جزوه دست‌نویس حسابان ۲ (متن اصل خودم)',
-        includes: ['خرید (پرداخت نمونه)'],
+        includes: ['خرید'],
       },
       { path: `/profile/${TUTOR_ID}`, waitText: 'Ali Rezaei' },
       {
@@ -1118,11 +1118,11 @@ async function runGuestChecks(browser, attach) {
       {
         path: `/resource/${RESOURCE_201_ID}`,
         waitText: 'جزوه دست‌نویس حسابان ۲ (متن اصل خودم)',
-        includes: ['خرید (پرداخت نمونه)'],
+        includes: ['خرید'],
       },
       {
         path: '/policies',
-        waitText: 'راهنمای پروژه درسی',
+        waitText: 'سیاست‌ها و راهنما',
       },
       { path: '/login', waitText: 'خوش آمدید' },
       { path: '/register', waitText: 'ساخت حساب' },
@@ -1315,11 +1315,45 @@ async function runGuestChecks(browser, attach) {
     await policyLink.click();
     await page.waitForURL('**/policies', { timeout: 15000 }).catch(() => {});
     await page.waitForLoadState('networkidle').catch(() => {});
-    const loaded = await waitText(page, 'راهنمای پروژه درسی', 15000);
+    const loaded = await waitText(page, 'سیاست‌ها و راهنما', 15000);
     return {
       pass: new URL(page.url()).pathname === '/policies' && loaded,
       detail: `url=${new URL(page.url()).pathname} loaded=${loaded}`,
     };
+  });
+
+  await runStep('legal disclaimer text is absent from public pages', async () => {
+    const disclaimers = [
+      'این توضیحات برای پروژه درسی است و مشاوره حقوقی نیست',
+      'مشاوره حقوقی',
+      'پروژه درسی',
+      'تراکنش واقعی نیستند',
+      'شبیه‌سازی',
+      'نمونه‌ای برای پروژه',
+    ];
+    const failures = [];
+    for (const path of [
+      '/',
+      '/policies',
+      '/resource/00000000-0000-4000-8000-000000000201',
+    ]) {
+      await gotoApp(page, path);
+      await page.waitForLoadState('networkidle').catch(() => {});
+      const text = await bodyText(page);
+      const footerText = await page
+        .locator('footer')
+        .innerText()
+        .catch(() => '');
+      for (const phrase of disclaimers) {
+        if (text.includes(phrase)) {
+          failures.push(`${path} still contains "${phrase}"`);
+        }
+        if (footerText.includes(phrase)) {
+          failures.push(`${path} footer still contains "${phrase}"`);
+        }
+      }
+    }
+    return { pass: failures.length === 0, detail: formatFailures(failures) };
   });
 
   await context.close();

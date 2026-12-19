@@ -82,7 +82,9 @@ same live API as search, so every card opens a real seeded ad. Open an ad to see
 its detail page, tutor summary, price, review section, and review data (paused
 and hidden ads also open with a status notice instead of a not-found page).
 Clicking "Request Class" while signed out sends you to login and returns you to
-the ad afterwards. The footer "Policies" link opens `/policies`.
+the ad afterwards. The footer "Policies" link opens `/policies`, which contains
+the neutral usage, privacy, content, payment, resource, and reporting rules
+without legal/coursework disclaimers.
 
 ### Register and log in
 

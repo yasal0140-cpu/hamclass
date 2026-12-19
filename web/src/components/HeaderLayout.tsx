@@ -232,9 +232,6 @@ export default function HeaderLayout({ children }: LayoutProps) {
             </a>
           </div>
         </div>
-        <p className="mt-6 text-center text-xs text-muted-text">
-          {fa.informationalOnly || 'این پروژه صرفاً برای آموزش است.'}
-        </p>
       </footer>
     </div>
   );
